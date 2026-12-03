@@ -1,0 +1,348 @@
+# X-Factor: Project Audit & Engineering Foundation (Stage 0)
+
+> **Audit Scope:** Repository inspection, defect/risk analysis, target modular-monolith architecture, engineering conventions, and Stage 1–9 implementation roadmap.  
+> **Runtime Status:** Existing hackathon prototype preserved untouched (`python main.py` verified under Python 3.12.5).
+
+---
+
+## 1. Existing Architecture
+
+### Verified Repository Inventory
+
+| Path | Size | Role / Actual State |
+| --- | --- | --- |
+| `main.py` | 448 B | CLI entry point; instantiates `CustomerResolutionAgent(order_id="ORD-9921")` and prints summary. |
+| `app.py` | 1,538 B | Streamlit UI dashboard; collects `order_id` and `issue_desc`, runs `CustomerResolutionAgent`, renders step history. |
+| `agent/__init__.py` | 0 B | Empty package marker. |
+| `agent/controller.py` | 2,651 B | `CustomerResolutionAgent` class with hardcoded sequential + single-fallback `run()` loop. |
+| `agent/state.py` | 0 B | Empty file; no state schema or dataclass/TypedDict/Pydantic model defined. |
+| `tools/enterprise_db.py` | 1,639 B | In-memory dictionaries (`MOCK_ORDERS`, `MOCK_INVENTORY`, `MOCK_CUSTOMER_ACCOUNTS`) and 4 CRUD/action functions. |
+| `tools/policy_rules.py` | 483 B | `query_policy_rag(topic)` static dictionary lookup with 3 hardcoded policy strings. |
+| `tools/verification.py` | 626 B | `verify_resolution(order_id, expected_action)` post-action check against `MOCK_ORDERS` and `MOCK_CUSTOMER_ACCOUNTS`. |
+| `requirements.txt` | 41 B | Declares `openai>=1.0.0`, `pydantic>=2.0`, `python-dotenv`. |
+| `README.md` | 8,344 B | Hackathon documentation describing a ReAct + Policy RAG architecture. |
+| `image-1400x390.png` | 142,320 B | Banner image asset; unreferenced in `README.md` and code. |
+| `venv/` | — | Local Python 3.12.5 virtual environment. |
+
+**Notable Structural Observations:**
+- `tools/__init__.py` is **absent** (relies on PEP 420 implicit namespace package), despite `README.md` listing it.
+- No `tests/` directory, `.gitignore`, `.env.example`, or configuration module exists.
+
+### Component Coupling
+
+```text
+main.py / app.py
+       │
+       ▼
+agent/controller.py (CustomerResolutionAgent)
+  ├──► tools/enterprise_db.py (get_order_details, check_inventory [unused], execute_replacement, execute_refund)
+  ├──► tools/policy_rules.py  (query_policy_rag)
+  └──► tools/verification.py  (verify_resolution ──► reads MOCK_ORDERS, MOCK_CUSTOMER_ACCOUNTS)
+```
+
+There is no separation between UI, orchestration, business services, and data access. `CustomerResolutionAgent` directly mutates and inspects global module-level dictionaries through `tools/*`.
+
+---
+
+## 2. Current Execution Flow
+
+Running `python main.py` (verified in `venv`, Python 3.12.5) executes the following deterministic sequence for `ORD-9921`:
+
+1. **Initialize State (`agent/controller.py`):** Sets `status = "IN_PROGRESS"`, empty `history = []`, and a static string `current_plan`.
+2. **Step 1 — Fetch Order (`1_fetch_order_info`):** Calls `get_order_details("ORD-9921")` → returns `ITEM-55` (`Wireless Headphones`, `$120.0`, `status: "DELIVERED"`, `return_eligible: True`).
+3. **Step 2 — Policy Lookup (`2_check_policy`):** Calls `query_policy_rag("replacement")` and logs the returned string. The string is not evaluated.
+4. **Step 3 — Attempt Replacement (`3_attempt_replacement`):** Extracts `order_info["item_id"]` and calls `execute_replacement("ORD-9921", "ITEM-55")`. Internally calls `check_inventory("ITEM-55")`, which sees stock `0` and returns `{"status": "FAILED", "reason": "Replacement item ITEM-55 is OUT OF STOCK."}`.
+5. **Step 4 — Hardcoded Fallback (`4_replanning_policy_check`, `5_execute_fallback_refund`):** On `status == "FAILED"`, calls `query_policy_rag("out_of_stock")`, logs it, then calls `execute_refund("ORD-9921", 120.0)`. `MOCK_CUSTOMER_ACCOUNTS["CUST-101"]["balance"]` increases to `120.0` and `MOCK_ORDERS["ORD-9921"]["status"]` becomes `"REFUNDED"`.
+6. **Step 5 — Verification (`6_verify_final_outcome`):** Calls `verify_resolution("ORD-9921", expected_action="REFUND")`, which returns `verified: True`.
+7. **Finalize:** Sets `self.state["status"] = "COMPLETED"` and returns `self.state`.
+
+---
+
+## 3. Confirmed Defects
+
+All defects below were directly observed in the source files or runtime environment:
+
+| # | Defect | Location | Observed Evidence & Impact |
+| --- | --- | --- | --- |
+| 1 | **Invalid order `KeyError` crash** | `tools/enterprise_db.py:23-24`, `agent/controller.py:39` | `get_order_details()` returns `{"error": "Order not found"}` for unknown IDs, but `controller.py` unconditionally accesses `order_info["item_id"]`, raising `KeyError`. |
+| 2 | **Missing `streamlit` dependency** | `app.py:1`, `requirements.txt` | `app.py` imports `streamlit`, and `README.md` instructs `streamlit run app.py`, but `streamlit` is omitted from `requirements.txt` and not installed in `venv`. |
+| 3 | **Unused declared dependencies** | `requirements.txt` | `openai`, `pydantic`, and `python-dotenv` are declared and installed in `venv`, but none are imported anywhere in the codebase. |
+| 4 | **Empty `agent/state.py` & missing `tools/__init__.py`** | `agent/state.py`, `tools/` | `agent/state.py` is 0 bytes; state is an untyped `dict`. `tools/__init__.py` does not exist despite being documented in `README.md`. |
+| 5 | **Replacement path never mutates state & always fails verification** | `tools/enterprise_db.py:32-39`, `tools/verification.py:4-14` | `execute_replacement()` neither updates order status nor decrements `MOCK_INVENTORY`. `verify_resolution()` only handles `expected_action == "REFUND"`, so `expected_action == "REPLACEMENT"` always returns `verified: False`. |
+| 6 | **Unconditional `COMPLETED` status** | `agent/controller.py:60,67`, `app.py:26` | `self.state["status"]` is set to `"COMPLETED"` even if `execute_refund()` fails or `verify_resolution()` returns `verified: False`. `app.py` unconditionally renders `st.success("Workflow Complete!")`. |
+| 7 | **Refund duplication / no idempotency** | `tools/enterprise_db.py:42-56` | `execute_refund()` does not check if `order["status"] == "REFUNDED"` or track refund records. Re-running for the same order repeatedly credits `balance`. Also lacks `amount > 0` and `cust_id` existence checks. |
+| 8 | **Missing refund eligibility & limit enforcement** | `agent/controller.py`, `tools/enterprise_db.py` | `order["return_eligible"]`, `order["status"]`, and the `$500` `refund_limit` policy are never checked before issuing a refund. |
+| 9 | **Unused policy results & ignored `issue_desc` UI input** | `agent/controller.py:35-36,48-49`, `app.py:13,19` | `query_policy_rag()` output is only logged, never parsed or reasoned over. `app.py` collects `issue_desc` from the sidebar selectbox but never passes it to `CustomerResolutionAgent`. |
+| 10 | **Unused imports** | `app.py:2`, `agent/controller.py:4` | `json` in `app.py` and `check_inventory` in `agent/controller.py` are imported but never called. |
+| 11 | **Documentation drift** | `README.md` | Claims an LLM/ReAct agent, Policy RAG engine, and `tools/__init__.py`; actual code is a deterministic `if/else` script with static dicts. |
+
+---
+
+## 4. Technical Debt & Potential Risks
+
+1. **In-Memory Ephemeral State:** Global dicts (`MOCK_ORDERS`, `MOCK_INVENTORY`, `MOCK_CUSTOMER_ACCOUNTS`) reset on process restart, are unsafe under concurrent requests, and have no ACID transaction boundaries (partial writes between customer balance and order status).
+2. **Non-Agentic Control Flow:** `CustomerResolutionAgent.run()` is a hardcoded two-branch script. It cannot handle multiple issue types (cancellations, wrong items, partial refunds), dynamic tool selection, or multi-step replanning.
+3. **No Audit Trail or Persistence:** Execution steps exist only in `self.state["history"]` in memory; nothing is persisted for compliance, debugging, or replay.
+4. **Security & Governance Gaps:**
+   - No authentication, authorization, or API boundary.
+   - No human-in-the-loop approval gate for sensitive or high-value actions (e.g., refunds exceeding policy limits).
+   - No input validation schemas (Pydantic models) on inputs or tool outputs.
+   - No `.gitignore` or `.env.example` to prevent accidental credential leaks when OpenAI and PostgreSQL are introduced.
+5. **Testing & Observability Gaps:** Zero automated tests (`pytest` not configured), and observability relies on `print()` statements rather than structured logging.
+
+---
+
+## 5. Recommended Target Architecture
+
+The target system is a **Modular Monolith** built on Python 3.12, FastAPI, LangGraph, OpenAI, Pydantic 2, SQLAlchemy 2, Alembic, PostgreSQL + `pgvector`, Pytest, and Streamlit.
+
+### Component Responsibilities & Boundaries
+
+| Component | Responsibility | Strict Boundaries |
+| --- | --- | --- |
+| **1. Agent Core** (`app/agent/`) | LangGraph state graph, OpenAI tool-calling loop, dynamic replanning, human-in-the-loop interrupts, checkpointed execution state. | Calls **Enterprise Tools** and **Policy Intelligence**; never imports FastAPI, Streamlit, or raw SQLAlchemy sessions directly. |
+| **2. Enterprise Tools** (`app/tools/`) | Typed, Pydantic-validated tool wrappers exposed to LangGraph (orders, customers, inventory, payments, refunds, returns). | Thin adapters over **Business Services**; no direct DB queries or HTTP/UI concerns. |
+| **3. Business Services** (`app/services/`) | Core domain logic, idempotency checks, eligibility rules, state transitions, and transactional orchestration. | Operates on **Database Layer** repositories/UoW; independent of LLM prompts, LangGraph, FastAPI, and Streamlit. |
+| **4. Policy Intelligence** (`app/policy/`) | Policy document ingestion, chunking, OpenAI embeddings, `pgvector` similarity search, and structured policy retrieval (RAG). | Read-only knowledge retrieval; does not mutate order/payment state. |
+| **5. Verification Engine** (`app/verification/`) | Independent post-action auditing: validates DB state mutations, financial balances, inventory deltas, and audit logs before marking a case `COMPLETED`. | Read-only against domain tables + write-only to audit/verification tables; decoupled from **Agent Core** execution. |
+| **6. Database Layer** (`app/db/`) | SQLAlchemy 2 ORM models, async/sync session management, Unit of Work, Alembic migrations, `pgvector` extension support. | No business rules, LLM calls, or API routing. |
+| **7. API Layer** (`app/api/`) | FastAPI routers, request/response Pydantic schemas, dependency injection, health checks, approval endpoints, error mapping. | Delegates to **Agent Core** / **Business Services**; contains no domain logic. |
+| **8. Config & Shared Infra** (`app/core/`) | `pydantic-settings` configuration, structured logging, custom domain exceptions, correlation/trace IDs. | Imported across layers; zero dependencies on upper layers. |
+| **9. Demonstration UI** (`ui/`) | Streamlit dashboard consuming the FastAPI backend to trigger cases, inspect LangGraph steps, and approve sensitive actions. | Communicates strictly via FastAPI HTTP endpoints; never imports `app/services/` or `app/db/` directly. |
+
+### Capability Alignment
+
+- **Multiple customer issues & tools:** LangGraph router + typed tool registry (`orders`, `customers`, `inventory`, `payments`, `refunds`, `returns`).
+- **Dynamic replanning & failure recovery:** Graph conditional edges + structured tool error contracts + retry/idempotency keys.
+- **Persistent state:** PostgreSQL-backed execution checkpoints + domain tables.
+- **Policy-aware decisions:** `pgvector` RAG retrieval injected into agent context and enforced in Business Services.
+- **Human approval:** LangGraph interrupt / `AWAITING_APPROVAL` state + FastAPI approval endpoint + Streamlit action control.
+- **Verified mutations & audit history:** Independent Verification Engine + immutable `execution_logs` / `audit_events` tables.
+
+---
+
+## 6. Proposed Directory Structure
+
+```text
+X-factor_Github_Agentic-main/
+├── app/
+│   ├── __init__.py
+│   ├── main.py                  # FastAPI application factory & lifespan
+│   ├── core/
+│   │   ├── config.py            # pydantic-settings environment config
+│   │   ├── logging.py           # Structured JSON/console logging
+│   │   └── exceptions.py        # Domain & tool exception hierarchy
+│   ├── db/
+│   │   ├── base.py              # SQLAlchemy 2 DeclarativeBase
+│   │   ├── session.py           # Engine & session factory
+│   │   └── models/              # ORM models (Order, Customer, Inventory, Refund, AuditLog, etc.)
+│   ├── schemas/                 # Pydantic 2 API & domain DTOs
+│   ├── services/                # Business services (Order, Inventory, Refund, Return, Approval)
+│   ├── policy/                  # Document ingestion, embeddings, pgvector RAG
+│   ├── tools/                   # LangGraph-compatible tool wrappers
+│   ├── verification/            # Independent post-action state & integrity verifier
+│   ├── agent/                   # LangGraph state, nodes, edges, OpenAI client, checkpointer
+│   └── api/
+│       └── v1/                  # FastAPI routers (resolutions, approvals, health)
+├── alembic/                     # Database migrations
+├── ui/
+│   └── streamlit_app.py         # Streamlit dashboard (API client)
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   └── e2e/
+├── docs/
+│   └── PROJECT_AUDIT.md
+├── alembic.ini
+├── pyproject.toml               # Project metadata, pytest, ruff/typing config
+├── requirements.txt
+├── .env.example
+└── .gitignore
+```
+
+> **Note:** Existing root files (`main.py`, `app.py`, `agent/`, `tools/`) remain intact during Stage 0 and can be cleanly bridged or retired in Stage 8 once the new FastAPI + Streamlit integration is verified.
+
+---
+
+## 7. Technology Stack
+
+| Layer | Confirmed Technology | Purpose |
+| --- | --- | --- |
+| **Language** | Python 3.12 | Core runtime, modern type syntax, performance. |
+| **Agent Orchestration** | LangGraph | Stateful cyclic graphs, conditional replanning, human-in-the-loop interrupts. |
+| **LLM & Embeddings** | OpenAI API | Reasoning, structured tool calling, policy text embeddings. |
+| **Backend API** | FastAPI | Typed REST endpoints, OpenAPI docs, dependency injection. |
+| **Validation & Config** | Pydantic 2 (`pydantic`, `pydantic-settings`) | Strict schema validation for APIs, tools, agent state, and env vars. |
+| **Database & Vector Store** | PostgreSQL + `pgvector` | ACID persistence for enterprise state, audit logs, and vector embeddings. |
+| **ORM & Migrations** | SQLAlchemy 2 + Alembic | Declarative models, transactional Unit of Work, versioned schema migrations. |
+| **Testing** | Pytest | Unit, integration, and end-to-end test suites. |
+| **Demo UI** | Streamlit | Interactive demonstration and human-approval dashboard. |
+| **Packaging / Deployment** | Docker (Stage 9) | Containerized local/CI deployment for API, UI, and PostgreSQL+pgvector. |
+
+---
+
+## 8. Engineering Conventions
+
+- **Naming & Structure:** `snake_case` for modules, functions, variables; `PascalCase` for classes/Pydantic models/ORM models; `UPPER_SNAKE_CASE` for constants. Keep business logic in `app/services/` completely decoupled from `app/api/` and `ui/`.
+- **Type Hints:** Mandatory type annotations on all function signatures, class attributes, and return types (Python 3.12 syntax, e.g., `str | None`, `list[dict[str, Any]]`).
+- **Pydantic 2 Schemas:** Use `BaseModel` with `ConfigDict(from_attributes=True)` for ORM mapping. Separate Create/Update/Response schemas from ORM models. Validate all tool inputs and outputs.
+- **Configuration & Secrets:** Centralize all env vars in `app/core/config.py` using `pydantic-settings`. Provide `.env.example` with placeholder keys; never commit `.env` or hardcode API keys/DB credentials.
+- **Logging:** Use Python standard `logging` configured in `app/core/logging.py` with structured context (`resolution_id`, `order_id`, `step_name`). Never use `print()` in application code.
+- **Exception Handling:** Define explicit domain exceptions (`OrderNotFoundError`, `InsufficientStockError`, `RefundLimitExceededError`, `IdempotencyConflictError`) in `app/core/exceptions.py`. Map domain exceptions to HTTP status codes in FastAPI exception handlers and to structured tool error payloads for LangGraph.
+- **Testing:** Mirror `app/` under `tests/`. Use `pytest` fixtures for DB sessions (transactional rollback), mocked OpenAI responses for deterministic unit tests, and real PostgreSQL for integration tests.
+- **Documentation & Git:** Concise docstrings on public classes/functions; keep `README.md` and `docs/` synced with actual code. Use conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`) on feature branches per stage.
+
+---
+
+## 9. Stage-by-Stage Implementation Roadmap
+
+### Stage 1: Backend Foundation
+- **Objectives:** Establish `app/` package layout, `pydantic-settings` config, structured logging, domain exceptions, and FastAPI app with `/health` endpoint.
+- **Implementation Files:** `app/main.py`, `app/core/config.py`, `app/core/logging.py`, `app/core/exceptions.py`, `app/api/v1/health.py`, `pyproject.toml`, `.env.example`, `.gitignore`.
+- **Dependencies:** Stage 0 complete.
+- **Acceptance Criteria:** `uvicorn app.main:app` starts cleanly; `GET /api/v1/health` returns `200 OK`; config loads from `.env` without hardcoded secrets; unit tests for config and health pass.
+
+### Stage 2: PostgreSQL Persistence
+- **Objectives:** Set up SQLAlchemy 2 engine/session, Alembic migrations, `pgvector` extension, and core domain ORM models.
+- **Implementation Files:** `app/db/base.py`, `app/db/session.py`, `app/db/models/*.py` (Customer, Order, Inventory, Refund, Return, AgentRun, AuditLog), `alembic.ini`, `alembic/env.py`, initial migration.
+- **Dependencies:** Stage 1; PostgreSQL + `pgvector` instance available.
+- **Acceptance Criteria:** `alembic upgrade head` creates all tables cleanly; seed script populates sample data; DB session tests pass.
+
+### Stage 3: Enterprise Tool Ecosystem
+- **Objectives:** Implement transactional Business Services and Pydantic-validated Enterprise Tools for orders, customers, inventory, payments, refunds, and returns.
+- **Implementation Files:** `app/services/*.py`, `app/schemas/*.py`, `app/tools/*.py`.
+- **Dependencies:** Stage 2.
+- **Acceptance Criteria:** All mutations execute inside DB transactions; inventory decrements on replacement; duplicate refunds are blocked; invalid orders raise structured domain errors; unit/integration tests cover happy and error paths.
+
+### Stage 4: Intelligent Agent Core
+- **Objectives:** Build LangGraph state machine (`TypedDict`/Pydantic state), OpenAI LLM integration, dynamic tool calling, and persistent graph state.
+- **Implementation Files:** `app/agent/state.py`, `app/agent/nodes.py`, `app/agent/graph.py`, `app/agent/llm.py`.
+- **Dependencies:** Stage 3; OpenAI API key.
+- **Acceptance Criteria:** Agent resolves multiple issue types (damaged item replacement, cancellation, wrong item) via OpenAI tool calling rather than hardcoded `if/else`; state transitions are persisted.
+
+### Stage 5: Policy Intelligence
+- **Objectives:** Implement policy document ingestion, chunking, OpenAI embeddings, `pgvector` storage, and RAG retrieval integrated into agent reasoning.
+- **Implementation Files:** `app/policy/ingest.py`, `app/policy/retriever.py`, `app/db/models/policy.py`, policy markdown/text fixtures.
+- **Dependencies:** Stage 2 (`pgvector`), Stage 4.
+- **Acceptance Criteria:** Policy documents are embedded and stored in PostgreSQL; semantic queries return relevant rules (e.g., `$500` refund limit, out-of-stock fallback); agent decisions cite retrieved policy constraints.
+
+### Stage 6: Autonomous Failure Recovery
+- **Objectives:** Add dynamic replanning on tool failures, bounded retries, idempotency keys on mutating operations, and human-in-the-loop approval (`AWAITING_APPROVAL`) for sensitive/high-value actions.
+- **Implementation Files:** `app/agent/graph.py` (conditional recovery edges & interrupts), `app/services/approval_service.py`, `app/api/v1/approvals.py`.
+- **Dependencies:** Stage 4, Stage 5.
+- **Acceptance Criteria:** Out-of-stock replacement automatically replans to refund; refunds over policy threshold pause for human approval and resume upon approval/rejection; repeated requests with same idempotency key do not duplicate mutations.
+
+### Stage 7: Verification and Audit
+- **Objectives:** Build independent Verification Engine to audit DB state post-resolution and record immutable execution/audit history.
+- **Implementation Files:** `app/verification/verifier.py`, `app/services/audit_service.py`, `app/db/models/audit.py`.
+- **Dependencies:** Stage 3, Stage 6.
+- **Acceptance Criteria:** Verification checks both replacement (order status + inventory delta) and refund (order status + customer balance/payment record); `COMPLETED` status is only assigned when verification passes; full audit trail is queryable.
+
+### Stage 8: Interface and Integration
+- **Objectives:** Expose full FastAPI resolution/audit/approval endpoints and build the Streamlit demonstration dashboard as an API client.
+- **Implementation Files:** `app/api/v1/resolutions.py`, `ui/streamlit_app.py`.
+- **Dependencies:** Stage 6, Stage 7.
+- **Acceptance Criteria:** Streamlit UI submits `order_id` and `issue_desc` to FastAPI, displays live/persisted execution steps, verification status, and allows human approval of paused runs.
+
+### Stage 9: Testing and Deployment
+- **Objectives:** Complete integration and end-to-end test suites, containerize with Docker (`Dockerfile`, `docker-compose.yml`), and configure CI/CD checks.
+- **Implementation Files:** `tests/integration/*.py`, `tests/e2e/*.py`, `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`.
+- **Dependencies:** Stage 8.
+- **Acceptance Criteria:** `pytest` passes unit, integration, and E2E suites; `docker compose up` launches PostgreSQL (`pgvector`), FastAPI, and Streamlit cleanly.
+
+---
+
+## 10. Risks and Dependencies
+
+| Risk / Dependency | Impact | Mitigation |
+| --- | --- | --- |
+| **OpenAI API latency, rate limits, or quota** | Agent execution stalls or fails mid-workflow. | Bounded retries with exponential backoff; deterministic mock LLM provider for CI/unit tests. |
+| **LLM non-determinism on financial mutations** | Incorrect tool arguments or skipped policy checks. | Enforce Pydantic tool schemas, Business Service validation, idempotency keys, and independent Verification Engine. |
+| **PostgreSQL + `pgvector` local setup friction** | Blocks Stage 2 and Stage 5 development. | Provide Docker Compose service definition early or clear local Postgres+pgvector setup instructions. |
+| **Legacy `app.py` / `main.py` coexistence** | Confusion between hackathon prototype and new modular monolith. | Keep legacy files untouched until Stage 8, then deprecate or point to the new service layer cleanly. |
+
+---
+
+## 11. Stage 1 Completion Record (Backend Foundation)
+
+Stage 1 has been implemented independently of the existing hackathon prototype (`agent/`, `tools/`, `app.py`, `main.py` remain preserved).
+
+### Implemented Files
+
+- `backend/app/main.py` — `create_app()` FastAPI application factory, module-level `app`, and `AppException` HTTP error handler.
+- `backend/app/core/config.py` — `pydantic-settings` `Settings` (`APP_NAME`, `APP_VERSION`, `APP_ENV`, `DEBUG`, `LOG_LEVEL`) and `get_settings()`.
+- `backend/app/core/logging.py` — Centralized standard-library `logging` setup with configurable level, timestamp, and logger name.
+- `backend/app/exceptions/base.py` — Transport-agnostic `AppException` base class (`message`, `error_code`, `status_code`, `details`).
+- `backend/app/api/routes/health.py` — `GET /health` endpoint returning `status`, `application`, and `version` from centralized configuration.
+- `backend/tests/test_health.py` — Pytest suite covering `/health` status/schema, configuration overrides, and independent `create_app()` instances.
+- `pyproject.toml`, `requirements.txt`, `.env.example` — Project metadata, runtime/dev dependencies (including `streamlit`), pytest config, and environment template.
+
+### How to Run
+
+- **Start Backend API:**
+  ```bash
+  .\venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload
+  ```
+- **Run Backend Tests:**
+  ```bash
+  .\venv\Scripts\python.exe -m pytest
+  ```
+- **Run Existing CLI Demo:**
+  ```bash
+  .\venv\Scripts\python.exe main.py
+  ```
+
+---
+
+## 12. Stage 2 Completion Record (PostgreSQL & Database Architecture)
+
+Stage 2 implements the SQLAlchemy 2.x database infrastructure, all eight core domain ORM models, Alembic migrations, and the `/health/ready` database readiness endpoint.
+
+### Database Architecture
+
+- **`backend/app/db/base.py`:** `Base(DeclarativeBase)` with deterministic `MetaData` constraint naming (`pk_`, `fk_`, `uq_`, `ck_`, `ix_`) and `utc_now()` helper.
+- **`backend/app/db/session.py`:** `create_db_engine()`, `create_session_factory()`, cached `get_engine()` / `get_session_factory()`, FastAPI `get_db()` session dependency (with rollback-on-error and guaranteed close), and `check_database_connectivity()`.
+- **`backend/app/api/routes/health.py`:** Added `GET /health/ready` returning `200 OK` (`{"status": "ready", "database": "connected"}`) when connected, or `503 Service Unavailable` when unconfigured or disconnected. `GET /health` remains lightweight without DB dependency.
+
+### Entity Relationships (`backend/app/models/`)
+
+- `Customer (1) ──< (N) Order` (`customers.id` ← `orders.customer_id`, `ON DELETE RESTRICT`)
+- `Order (1) ──< (N) OrderItem` (`orders.id` ← `order_items.order_id`, `ON DELETE CASCADE`)
+- `Product (1) ──< (N) OrderItem` (`products.id` ← `order_items.product_id`, `ON DELETE RESTRICT`)
+- `Product (1) ──< (N) Inventory >── (1) Warehouse` (`uq_inventories_product_warehouse` unique pair, `ON DELETE CASCADE`)
+- `Order (1) ──< (N) Payment` (`orders.id` ← `payments.order_id`, `ON DELETE RESTRICT`)
+- `Payment (1) ──< (N) Refund` (`payments.id` ← `refunds.payment_id`, `ON DELETE RESTRICT`)
+- Controlled enums (`StrEnum` stored via `SAEnum(..., native_enum=False, create_constraint=True)`): `OrderStatus`, `PaymentStatus`, `RefundStatus`.
+- Financial fields use `Numeric(12, 2)` mapped to `Decimal`.
+
+### Environment Configuration
+
+- Extended `Settings` in `backend/app/core/config.py` with `DATABASE_URL: str | None = None`.
+- Updated `.env.example` with `DATABASE_URL=postgresql+psycopg://USER:PASSWORD@localhost:5432/xfactor` (no credentials committed).
+- Added `sqlalchemy>=2.0.0`, `alembic>=1.13.0`, and `psycopg[binary]>=3.1.0` to `requirements.txt` and `pyproject.toml`.
+
+### Database Setup & Migration Commands
+
+- **Start PostgreSQL (local Windows service or Docker):**
+  - Windows Service (Admin PowerShell): `Start-Service postgresql-x64-*`
+  - Docker: `docker run -d --name xfactor-pg -e POSTGRES_USER=xfactor -e POSTGRES_PASSWORD=<password> -e POSTGRES_DB=xfactor -p 5432:5432 postgres:16`
+- **Apply Migrations:**
+  ```bash
+  .\venv\Scripts\alembic.exe upgrade head
+  ```
+- **Rollback Last Migration:**
+  ```bash
+  .\venv\Scripts\alembic.exe downgrade -1
+  ```
+- **Autogenerate New Migration:**
+  ```bash
+  .\venv\Scripts\alembic.exe revision --autogenerate -m "describe_change"
+  ```
+
+### Test Setup & Known Limitations
+
+- **Unit & Schema Tests (`backend/tests/test_database.py`):** Run against an isolated in-memory SQLite database (with `PRAGMA foreign_keys=ON`) and a temporary file-backed SQLite database for Alembic `upgrade head` / `downgrade base` verification.
+- **PostgreSQL Live Integration Test:** `test_postgresql_live_connectivity_and_migrations` runs when `TEST_DATABASE_URL` is set in the environment; skipped when PostgreSQL is unavailable.
+- **Known Limitations:** PostgreSQL was not running on `localhost:5432` during Stage 2 verification, so live PostgreSQL migration execution remains blocked until a PostgreSQL instance is started and `DATABASE_URL` / `TEST_DATABASE_URL` are provided. Offline PostgreSQL DDL generation (`alembic upgrade head --sql`) was verified.
+
+
