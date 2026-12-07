@@ -15,9 +15,8 @@ dependencies = [
     "python-dotenv",
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
-    "sqlalchemy>=2.0.0",
+    "SQLAlchemy>=2.0.0,<3",
     "alembic>=1.13.0",
-    "psycopg[binary]>=3.1.0",
     "streamlit>=1.35.0",
 ]
 

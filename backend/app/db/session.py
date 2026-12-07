@@ -1,74 +1,110 @@
 from collections.abc import Generator
-from functools import lru_cache
-import logging
+from pathlib import Path
+from sqlite3 import Connection as SQLiteConnection
+from threading import Lock
 
 from fastapi import Request
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import Pool
 
-from backend.app.core.config import get_settings
 from backend.app.exceptions.base import AppException
 
-logger = logging.getLogger(__name__)
+
+def _enable_sqlite_foreign_keys(connection: SQLiteConnection, _record: object) -> None:
+    # SQLite ignores changes to foreign_keys inside a transaction.
+    previous_autocommit = connection.autocommit
+    connection.autocommit = True
+    try:
+        connection.execute("PRAGMA foreign_keys=ON").close()
+    finally:
+        connection.autocommit = previous_autocommit
 
 
-def create_db_engine(database_url: str) -> Engine:
-    """Create a SQLAlchemy Engine for the given database URL."""
-    return create_engine(database_url, pool_pre_ping=True)
+def create_db_engine(database_url: str, *, poolclass: type[Pool] | None = None) -> Engine:
+    """Build an engine and prepare ordinary SQLite file paths before connecting."""
+    url = make_url(database_url)
+    if url.get_backend_name() != "sqlite":
+        return create_engine(url, pool_pre_ping=True, poolclass=poolclass)
+
+    database = url.database
+    uses_file_uri = (
+        database is not None
+        and database.startswith("file:")
+        and str(url.query.get("uri", "false")).lower() in ("true", "1", "yes", "on")
+    )
+    if database and database != ":memory:" and not uses_file_uri:
+        Path(database).parent.mkdir(parents=True, exist_ok=True)
+
+    engine = create_engine(
+        url,
+        pool_pre_ping=True,
+        poolclass=poolclass,
+        connect_args={"autocommit": False},
+    )
+    event.listen(engine, "connect", _enable_sqlite_foreign_keys)
+    return engine
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:
-    """Create a configured SQLAlchemy session factory."""
-    return sessionmaker(
-        bind=engine,
-        autocommit=False,
-        autoflush=False,
-        expire_on_commit=False,
-    )
+    """Create sessions whose callers explicitly control write transactions."""
+    return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
-@lru_cache
-def get_engine() -> Engine:
-    """Return the cached application Engine from centralized configuration."""
-    settings = get_settings()
-    if not settings.DATABASE_URL:
-        raise AppException(
-            message="DATABASE_URL is not configured.",
-            error_code="DATABASE_NOT_CONFIGURED",
-            status_code=503,
-        )
-    return create_db_engine(settings.DATABASE_URL)
+class Database:
+    """Own one lazily initialized engine and session factory per application."""
+
+    def __init__(self, database_url: str | None) -> None:
+        self._url = database_url
+        self._resources: tuple[Engine, sessionmaker[Session]] | None = None
+        self._lock = Lock()
+
+    def _initialize(self) -> tuple[Engine, sessionmaker[Session]]:
+        with self._lock:
+            if self._resources is None:
+                if not self._url:
+                    raise AppException(
+                        message="DATABASE_URL is not configured.",
+                        error_code="DATABASE_NOT_CONFIGURED",
+                        status_code=503,
+                    )
+                engine = create_db_engine(self._url)
+                self._resources = (engine, create_session_factory(engine))
+            return self._resources
+
+    @property
+    def engine(self) -> Engine:
+        engine, _ = self._initialize()
+        return engine
+
+    def session(self) -> Session:
+        _, sessions = self._initialize()
+        return sessions()
+
+    def dispose(self) -> None:
+        with self._lock:
+            if self._resources is not None:
+                engine, _ = self._resources
+                engine.dispose()
 
 
-@lru_cache
-def get_session_factory() -> sessionmaker[Session]:
-    """Return the cached session factory."""
-    return create_session_factory(get_engine())
-
-
-def get_db(request: Request | None = None) -> Generator[Session, None, None]:
-    """FastAPI dependency yielding a managed database session."""
-    if request is not None and getattr(request.app.state, "session_factory", None):
-        session_factory: sessionmaker[Session] = request.app.state.session_factory
-    else:
-        session_factory = get_session_factory()
-
-    session = session_factory()
-    try:
+def get_db(request: Request) -> Generator[Session, None, None]:
+    """Yield a request session. Closing rolls back any uncommitted work."""
+    database: Database = request.app.state.database
+    with database.session() as session:
         yield session
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()
 
 
 def check_database_connectivity(engine: Engine) -> bool:
     """Execute a lightweight query to verify database connectivity."""
     try:
         with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
-        return True
-    except Exception as exc:
-        logger.error("Database connectivity check failed: %s", exc)
+            if connection.dialect.name == "sqlite":
+                # Read the database header so a corrupt file fails the probe.
+                connection.exec_driver_sql("PRAGMA schema_version").scalar_one()
+                return True
+            return connection.scalar(text("SELECT 1")) == 1
+    except SQLAlchemyError:
         return False

@@ -1,11 +1,14 @@
+import logging
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
-from backend.app.core.config import Settings, get_settings
-from backend.app.db.session import check_database_connectivity, create_db_engine, get_engine
+from backend.app.core.config import Settings
+from backend.app.db.session import Database, check_database_connectivity
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Health"])
 
 
@@ -42,25 +45,25 @@ def health_check(request: Request) -> HealthResponse:
 )
 def readiness_check(request: Request) -> JSONResponse | ReadinessResponse:
     """Verify actual database connectivity before marking service ready."""
-    db_engine: Engine | None = getattr(request.app.state, "db_engine", None)
-    if db_engine is None:
-        settings: Settings = request.app.state.settings
-        if not settings.DATABASE_URL:
-            return JSONResponse(
-                status_code=503,
-                content=ReadinessResponse(
-                    status="unhealthy", database="unconfigured"
-                ).model_dump(),
-            )
-        db_engine = (
-            get_engine()
-            if settings.DATABASE_URL == get_settings().DATABASE_URL
-            else create_db_engine(settings.DATABASE_URL)
+    settings: Settings = request.app.state.settings
+    if not settings.DATABASE_URL:
+        return JSONResponse(
+            status_code=503,
+            content=ReadinessResponse(
+                status="unhealthy", database="unconfigured"
+            ).model_dump(),
         )
 
-    if check_database_connectivity(db_engine):
+    database: Database = request.app.state.database
+    try:
+        connected = check_database_connectivity(database.engine)
+    except (SQLAlchemyError, OSError, ValueError, ImportError):
+        connected = False
+
+    if connected:
         return ReadinessResponse(status="ready", database="connected")
 
+    logger.warning("Database connectivity check failed")
     return JSONResponse(
         status_code=503,
         content=ReadinessResponse(

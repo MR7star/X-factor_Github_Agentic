@@ -1,7 +1,9 @@
-# X-Factor: Project Audit & Engineering Foundation (Stage 0)
+# X-Factor Project Audit and Engineering Foundation
 
 > **Audit Scope:** Repository inspection, defect/risk analysis, target modular-monolith architecture, engineering conventions, and Stage 1–9 implementation roadmap.  
 > **Runtime Status:** Existing hackathon prototype preserved untouched (`python main.py` verified under Python 3.12.5).
+
+Sections 1–4 record the original Stage 0 prototype audit. Sections 11 and 12 describe the implemented backend.
 
 ---
 
@@ -94,7 +96,7 @@ All defects below were directly observed in the source files or runtime environm
 
 ## 5. Recommended Target Architecture
 
-The target system is a **Modular Monolith** built on Python 3.12, FastAPI, LangGraph, OpenAI, Pydantic 2, SQLAlchemy 2, Alembic, PostgreSQL + `pgvector`, Pytest, and Streamlit.
+The backend follows a modular monolith design. Stage 2 runs on Python 3.12, FastAPI, Pydantic 2, SQLite, SQLAlchemy 2, Alembic, and Pytest. LangGraph, OpenAI integration, and FAISS are planned for later stages.
 
 ### Component Responsibilities & Boundaries
 
@@ -103,9 +105,9 @@ The target system is a **Modular Monolith** built on Python 3.12, FastAPI, LangG
 | **1. Agent Core** (`app/agent/`) | LangGraph state graph, OpenAI tool-calling loop, dynamic replanning, human-in-the-loop interrupts, checkpointed execution state. | Calls **Enterprise Tools** and **Policy Intelligence**; never imports FastAPI, Streamlit, or raw SQLAlchemy sessions directly. |
 | **2. Enterprise Tools** (`app/tools/`) | Typed, Pydantic-validated tool wrappers exposed to LangGraph (orders, customers, inventory, payments, refunds, returns). | Thin adapters over **Business Services**; no direct DB queries or HTTP/UI concerns. |
 | **3. Business Services** (`app/services/`) | Core domain logic, idempotency checks, eligibility rules, state transitions, and transactional orchestration. | Operates on **Database Layer** repositories/UoW; independent of LLM prompts, LangGraph, FastAPI, and Streamlit. |
-| **4. Policy Intelligence** (`app/policy/`) | Policy document ingestion, chunking, OpenAI embeddings, `pgvector` similarity search, and structured policy retrieval (RAG). | Read-only knowledge retrieval; does not mutate order/payment state. |
+| **4. Policy Intelligence** (`app/policy/`) | Policy document ingestion, chunking, OpenAI embeddings, FAISS similarity search, and structured policy retrieval (RAG). | Read-only knowledge retrieval; does not mutate order/payment state. |
 | **5. Verification Engine** (`app/verification/`) | Independent post-action auditing: validates DB state mutations, financial balances, inventory deltas, and audit logs before marking a case `COMPLETED`. | Read-only against domain tables + write-only to audit/verification tables; decoupled from **Agent Core** execution. |
-| **6. Database Layer** (`app/db/`) | SQLAlchemy 2 ORM models, async/sync session management, Unit of Work, Alembic migrations, `pgvector` extension support. | No business rules, LLM calls, or API routing. |
+| **6. Database Layer** (`backend/app/db/`, `backend/app/models/`) | SQLite, SQLAlchemy 2 models and synchronous sessions, explicit transactions, and Alembic migrations. | No business rules, LLM calls, or API routing. |
 | **7. API Layer** (`app/api/`) | FastAPI routers, request/response Pydantic schemas, dependency injection, health checks, approval endpoints, error mapping. | Delegates to **Agent Core** / **Business Services**; contains no domain logic. |
 | **8. Config & Shared Infra** (`app/core/`) | `pydantic-settings` configuration, structured logging, custom domain exceptions, correlation/trace IDs. | Imported across layers; zero dependencies on upper layers. |
 | **9. Demonstration UI** (`ui/`) | Streamlit dashboard consuming the FastAPI backend to trigger cases, inspect LangGraph steps, and approve sensitive actions. | Communicates strictly via FastAPI HTTP endpoints; never imports `app/services/` or `app/db/` directly. |
@@ -114,8 +116,8 @@ The target system is a **Modular Monolith** built on Python 3.12, FastAPI, LangG
 
 - **Multiple customer issues & tools:** LangGraph router + typed tool registry (`orders`, `customers`, `inventory`, `payments`, `refunds`, `returns`).
 - **Dynamic replanning & failure recovery:** Graph conditional edges + structured tool error contracts + retry/idempotency keys.
-- **Persistent state:** PostgreSQL-backed execution checkpoints + domain tables.
-- **Policy-aware decisions:** `pgvector` RAG retrieval injected into agent context and enforced in Business Services.
+- **Persistent state:** SQLite domain tables and planned execution checkpoints.
+- **Policy-aware decisions:** FAISS retrieval injected into agent context and enforced in Business Services when the policy stage is implemented.
 - **Human approval:** LangGraph interrupt / `AWAITING_APPROVAL` state + FastAPI approval endpoint + Streamlit action control.
 - **Verified mutations & audit history:** Independent Verification Engine + immutable `execution_logs` / `audit_events` tables.
 
@@ -138,7 +140,7 @@ X-factor_Github_Agentic-main/
 │   │   └── models/              # ORM models (Order, Customer, Inventory, Refund, AuditLog, etc.)
 │   ├── schemas/                 # Pydantic 2 API & domain DTOs
 │   ├── services/                # Business services (Order, Inventory, Refund, Return, Approval)
-│   ├── policy/                  # Document ingestion, embeddings, pgvector RAG
+│   ├── policy/                  # Document ingestion, embeddings, FAISS retrieval
 │   ├── tools/                   # LangGraph-compatible tool wrappers
 │   ├── verification/            # Independent post-action state & integrity verifier
 │   ├── agent/                   # LangGraph state, nodes, edges, OpenAI client, checkpointer
@@ -166,18 +168,19 @@ X-factor_Github_Agentic-main/
 
 ## 7. Technology Stack
 
-| Layer | Confirmed Technology | Purpose |
+| Layer | Technology | Purpose |
 | --- | --- | --- |
 | **Language** | Python 3.12 | Core runtime, modern type syntax, performance. |
-| **Agent Orchestration** | LangGraph | Stateful cyclic graphs, conditional replanning, human-in-the-loop interrupts. |
-| **LLM & Embeddings** | OpenAI API | Reasoning, structured tool calling, policy text embeddings. |
+| **Agent Orchestration** | LangGraph (Stage 4) | Stateful cyclic graphs, conditional replanning, and approval interrupts. |
+| **LLM & Embeddings** | OpenAI API (Stages 4–5) | Reasoning, structured tool calling, and policy text embeddings. |
 | **Backend API** | FastAPI | Typed REST endpoints, OpenAPI docs, dependency injection. |
 | **Validation & Config** | Pydantic 2 (`pydantic`, `pydantic-settings`) | Strict schema validation for APIs, tools, agent state, and env vars. |
-| **Database & Vector Store** | PostgreSQL + `pgvector` | ACID persistence for enterprise state, audit logs, and vector embeddings. |
+| **Relational Database** | SQLite | Transactional persistence for enterprise records. |
+| **Vector Index** | FAISS (Stage 5) | Similarity search over policy embeddings. |
 | **ORM & Migrations** | SQLAlchemy 2 + Alembic | Declarative models, transactional Unit of Work, versioned schema migrations. |
 | **Testing** | Pytest | Unit, integration, and end-to-end test suites. |
 | **Demo UI** | Streamlit | Interactive demonstration and human-approval dashboard. |
-| **Packaging / Deployment** | Docker (Stage 9) | Containerized local/CI deployment for API, UI, and PostgreSQL+pgvector. |
+| **Packaging / Deployment** | Docker (Stage 9) | Containerized deployment with a persistent volume for SQLite. |
 
 ---
 
@@ -189,7 +192,7 @@ X-factor_Github_Agentic-main/
 - **Configuration & Secrets:** Centralize all env vars in `app/core/config.py` using `pydantic-settings`. Provide `.env.example` with placeholder keys; never commit `.env` or hardcode API keys/DB credentials.
 - **Logging:** Use Python standard `logging` configured in `app/core/logging.py` with structured context (`resolution_id`, `order_id`, `step_name`). Never use `print()` in application code.
 - **Exception Handling:** Define explicit domain exceptions (`OrderNotFoundError`, `InsufficientStockError`, `RefundLimitExceededError`, `IdempotencyConflictError`) in `app/core/exceptions.py`. Map domain exceptions to HTTP status codes in FastAPI exception handlers and to structured tool error payloads for LangGraph.
-- **Testing:** Mirror `app/` under `tests/`. Use `pytest` fixtures for DB sessions (transactional rollback), mocked OpenAI responses for deterministic unit tests, and real PostgreSQL for integration tests.
+- **Testing:** Use Pytest with migrated temporary SQLite files for database integration tests. Use deterministic provider mocks when later stages introduce external APIs.
 - **Documentation & Git:** Concise docstrings on public classes/functions; keep `README.md` and `docs/` synced with actual code. Use conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`) on feature branches per stage.
 
 ---
@@ -198,15 +201,16 @@ X-factor_Github_Agentic-main/
 
 ### Stage 1: Backend Foundation
 - **Objectives:** Establish `app/` package layout, `pydantic-settings` config, structured logging, domain exceptions, and FastAPI app with `/health` endpoint.
-- **Implementation Files:** `app/main.py`, `app/core/config.py`, `app/core/logging.py`, `app/core/exceptions.py`, `app/api/v1/health.py`, `pyproject.toml`, `.env.example`, `.gitignore`.
+- **Implementation Files:** `backend/app/main.py`, `backend/app/core/`, `backend/app/exceptions/`, `backend/app/api/routes/health.py`, `pyproject.toml`, `.env.example`, `.gitignore`.
 - **Dependencies:** Stage 0 complete.
-- **Acceptance Criteria:** `uvicorn app.main:app` starts cleanly; `GET /api/v1/health` returns `200 OK`; config loads from `.env` without hardcoded secrets; unit tests for config and health pass.
+- **Acceptance Criteria:** `uvicorn backend.app.main:app` starts cleanly, `GET /health` returns HTTP 200, settings load from `.env`, and health tests pass.
 
-### Stage 2: PostgreSQL Persistence
-- **Objectives:** Set up SQLAlchemy 2 engine/session, Alembic migrations, `pgvector` extension, and core domain ORM models.
-- **Implementation Files:** `app/db/base.py`, `app/db/session.py`, `app/db/models/*.py` (Customer, Order, Inventory, Refund, Return, AgentRun, AuditLog), `alembic.ini`, `alembic/env.py`, initial migration.
-- **Dependencies:** Stage 1; PostgreSQL + `pgvector` instance available.
-- **Acceptance Criteria:** `alembic upgrade head` creates all tables cleanly; seed script populates sample data; DB session tests pass.
+### Stage 2 SQLite Persistence
+
+- **Objectives** — Implement SQLite persistence, eight domain models, Alembic migrations, and database readiness.
+- **Implementation files** — `backend/app/db/`, `backend/app/models/`, `alembic.ini`, `alembic/`, and `backend/tests/test_database.py`.
+- **Dependencies** — Stage 1 and the Python 3.12 SQLite driver.
+- **Acceptance criteria** — Upgrade the development database, verify downgrade and re-upgrade in an isolated database, and pass the full Pytest suite.
 
 ### Stage 3: Enterprise Tool Ecosystem
 - **Objectives:** Implement transactional Business Services and Pydantic-validated Enterprise Tools for orders, customers, inventory, payments, refunds, and returns.
@@ -221,10 +225,10 @@ X-factor_Github_Agentic-main/
 - **Acceptance Criteria:** Agent resolves multiple issue types (damaged item replacement, cancellation, wrong item) via OpenAI tool calling rather than hardcoded `if/else`; state transitions are persisted.
 
 ### Stage 5: Policy Intelligence
-- **Objectives:** Implement policy document ingestion, chunking, OpenAI embeddings, `pgvector` storage, and RAG retrieval integrated into agent reasoning.
-- **Implementation Files:** `app/policy/ingest.py`, `app/policy/retriever.py`, `app/db/models/policy.py`, policy markdown/text fixtures.
-- **Dependencies:** Stage 2 (`pgvector`), Stage 4.
-- **Acceptance Criteria:** Policy documents are embedded and stored in PostgreSQL; semantic queries return relevant rules (e.g., `$500` refund limit, out-of-stock fallback); agent decisions cite retrieved policy constraints.
+- **Objectives** — Implement policy document ingestion, chunking, OpenAI embeddings, FAISS indexing, and retrieval integrated into agent reasoning.
+- **Implementation files** — `app/policy/ingest.py`, `app/policy/retriever.py`, and policy fixtures.
+- **Dependencies** — Stage 4.
+- **Acceptance criteria** — Semantic queries return relevant rules from the FAISS index, and agent decisions cite retrieved policy constraints.
 
 ### Stage 6: Autonomous Failure Recovery
 - **Objectives:** Add dynamic replanning on tool failures, bounded retries, idempotency keys on mutating operations, and human-in-the-loop approval (`AWAITING_APPROVAL`) for sensitive/high-value actions.
@@ -248,7 +252,7 @@ X-factor_Github_Agentic-main/
 - **Objectives:** Complete integration and end-to-end test suites, containerize with Docker (`Dockerfile`, `docker-compose.yml`), and configure CI/CD checks.
 - **Implementation Files:** `tests/integration/*.py`, `tests/e2e/*.py`, `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`.
 - **Dependencies:** Stage 8.
-- **Acceptance Criteria:** `pytest` passes unit, integration, and E2E suites; `docker compose up` launches PostgreSQL (`pgvector`), FastAPI, and Streamlit cleanly.
+- **Acceptance criteria** — Pytest passes the unit, integration, and end-to-end suites. `docker compose up` launches FastAPI and Streamlit with persistent SQLite storage.
 
 ---
 
@@ -258,7 +262,7 @@ X-factor_Github_Agentic-main/
 | --- | --- | --- |
 | **OpenAI API latency, rate limits, or quota** | Agent execution stalls or fails mid-workflow. | Bounded retries with exponential backoff; deterministic mock LLM provider for CI/unit tests. |
 | **LLM non-determinism on financial mutations** | Incorrect tool arguments or skipped policy checks. | Enforce Pydantic tool schemas, Business Service validation, idempotency keys, and independent Verification Engine. |
-| **PostgreSQL + `pgvector` local setup friction** | Blocks Stage 2 and Stage 5 development. | Provide Docker Compose service definition early or clear local Postgres+pgvector setup instructions. |
+| **SQLite write contention** | Concurrent writers can encounter lock errors. | Keep write transactions short and measure contention before a PostgreSQL rollout. |
 | **Legacy `app.py` / `main.py` coexistence** | Confusion between hackathon prototype and new modular monolith. | Keep legacy files untouched until Stage 8, then deprecate or point to the new service layer cleanly. |
 
 ---
@@ -294,55 +298,56 @@ Stage 1 has been implemented independently of the existing hackathon prototype (
 
 ---
 
-## 12. Stage 2 Completion Record (PostgreSQL & Database Architecture)
+## 12. Stage 2 Database Architecture
 
-Stage 2 implements the SQLAlchemy 2.x database infrastructure, all eight core domain ORM models, Alembic migrations, and the `/health/ready` database readiness endpoint.
+### Engine, sessions, and readiness
 
-### Database Architecture
+The backend and Alembic read `DATABASE_URL` from application settings. It defaults to `sqlite:///./data/xfactor.db`, relative to the working directory. Run the commands below from the repository root. The engine creates missing parent directories for ordinary SQLite paths. Use an absolute URL to pin the location across working directories.
 
-- **`backend/app/db/base.py`:** `Base(DeclarativeBase)` with deterministic `MetaData` constraint naming (`pk_`, `fk_`, `uq_`, `ck_`, `ix_`) and `utc_now()` helper.
-- **`backend/app/db/session.py`:** `create_db_engine()`, `create_session_factory()`, cached `get_engine()` / `get_session_factory()`, FastAPI `get_db()` session dependency (with rollback-on-error and guaranteed close), and `check_database_connectivity()`.
-- **`backend/app/api/routes/health.py`:** Added `GET /health/ready` returning `200 OK` (`{"status": "ready", "database": "connected"}`) when connected, or `503 Service Unavailable` when unconfigured or disconnected. `GET /health` remains lightweight without DB dependency.
+The FastAPI application owns one lazily initialized engine and session factory. Each SQLite connection enables foreign keys and uses Python 3.12's transactional mode. The `get_db` dependency closes its session on request exit and rolls back pending work. Use `with session.begin():` around a group of writes so they commit together or roll back together on an error. FastAPI disposes the connection pool on shutdown.
 
-### Entity Relationships (`backend/app/models/`)
+`GET /health` reports process health. `GET /health/ready` reads the SQLite schema version through a live connection and returns HTTP 200 on success or HTTP 503 with a generic status on failure. Use Alembic to verify the migration revision.
 
-- `Customer (1) ──< (N) Order` (`customers.id` ← `orders.customer_id`, `ON DELETE RESTRICT`)
-- `Order (1) ──< (N) OrderItem` (`orders.id` ← `order_items.order_id`, `ON DELETE CASCADE`)
-- `Product (1) ──< (N) OrderItem` (`products.id` ← `order_items.product_id`, `ON DELETE RESTRICT`)
-- `Product (1) ──< (N) Inventory >── (1) Warehouse` (`uq_inventories_product_warehouse` unique pair, `ON DELETE CASCADE`)
-- `Order (1) ──< (N) Payment` (`orders.id` ← `payments.order_id`, `ON DELETE RESTRICT`)
-- `Payment (1) ──< (N) Refund` (`payments.id` ← `refunds.payment_id`, `ON DELETE RESTRICT`)
-- Controlled enums (`StrEnum` stored via `SAEnum(..., native_enum=False, create_constraint=True)`): `OrderStatus`, `PaymentStatus`, `RefundStatus`.
-- Financial fields use `Numeric(12, 2)` mapped to `Decimal`.
+### Models and relationships
 
-### Environment Configuration
+| Model | Relationship and constraints |
+| --- | --- |
+| Customer | One customer has many orders. Email is unique. Orders restrict customer deletion. |
+| Product | One product has many order items and inventory records. SKU is unique. Order items restrict product deletion. |
+| Order | Each order belongs to a customer and has many items and payments. Order number is unique. Deleting an order cascades to its items. Payments restrict order deletion. |
+| OrderItem | Each item links an order and product. Quantity must be a positive integer. Unit prices and subtotals must be nonnegative. |
+| Warehouse | One warehouse has many inventory records. Deleting a warehouse cascades to its inventory. |
+| Inventory | Each record links a product and warehouse. Each pair is unique. Available and reserved quantities must be nonnegative integers. Deleting a product cascades to its inventory. |
+| Payment | Each payment belongs to an order and can have multiple refunds. Amount must be positive and payment reference must be unique. Refunds restrict payment deletion. |
+| Refund | Each refund belongs to a payment. Amount must be positive and refund reference must be unique. A reason is required. |
 
-- Extended `Settings` in `backend/app/core/config.py` with `DATABASE_URL: str | None = None`.
-- Updated `.env.example` with `DATABASE_URL=postgresql+psycopg://USER:PASSWORD@localhost:5432/xfactor` (no credentials committed).
-- Added `sqlalchemy>=2.0.0`, `alembic>=1.13.0`, and `psycopg[binary]>=3.1.0` to `requirements.txt` and `pyproject.toml`.
+Every model has a UUID primary key. SQLite validates the lowercase hexadecimal representation. Foreign keys, status columns, and business keys have indexes. SQLite `CHECK` constraints enforce the order, payment, and refund status sets.
 
-### Database Setup & Migration Commands
+Prices, subtotals, order totals, payments, and refunds use signed 64-bit integer cents in storage. The ORM returns `Decimal` values in major units. It accepts `Decimal` inputs or whole major-unit integers and rejects floats, fractions of a cent, and out-of-range amounts. New ORM timestamps are generated in UTC. Timezone-aware input is normalized to UTC and SQLite reads restore UTC timezone information.
 
-- **Start PostgreSQL (local Windows service or Docker):**
-  - Windows Service (Admin PowerShell): `Start-Service postgresql-x64-*`
-  - Docker: `docker run -d --name xfactor-pg -e POSTGRES_USER=xfactor -e POSTGRES_PASSWORD=<password> -e POSTGRES_DB=xfactor -p 5432:5432 postgres:16`
-- **Apply Migrations:**
-  ```bash
-  .\venv\Scripts\alembic.exe upgrade head
-  ```
-- **Rollback Last Migration:**
-  ```bash
-  .\venv\Scripts\alembic.exe downgrade -1
-  ```
-- **Autogenerate New Migration:**
-  ```bash
-  .\venv\Scripts\alembic.exe revision --autogenerate -m "describe_change"
-  ```
+### Migrations and tests
 
-### Test Setup & Known Limitations
+The SQLite initial revision is `21e8719ba39b`. It replaces the earlier PostgreSQL-oriented prototype revision `3bb85fabe4d4`. If that earlier revision was applied to a database elsewhere, keep that database for a separate data migration with verified numeric-to-cent conversion. Stamping the SQLite revision onto an existing schema would skip the storage conversion.
 
-- **Unit & Schema Tests (`backend/tests/test_database.py`):** Run against an isolated in-memory SQLite database (with `PRAGMA foreign_keys=ON`) and a temporary file-backed SQLite database for Alembic `upgrade head` / `downgrade base` verification.
-- **PostgreSQL Live Integration Test:** `test_postgresql_live_connectivity_and_migrations` runs when `TEST_DATABASE_URL` is set in the environment; skipped when PostgreSQL is unavailable.
-- **Known Limitations:** PostgreSQL was not running on `localhost:5432` during Stage 2 verification, so live PostgreSQL migration execution remains blocked until a PostgreSQL instance is started and `DATABASE_URL` / `TEST_DATABASE_URL` are provided. Offline PostgreSQL DDL generation (`alembic upgrade head --sql`) was verified.
+From a Python 3.12 environment with the project dependencies installed, use PowerShell from the repository root.
 
+```powershell
+python -m pip install -r requirements.txt
+python -m alembic upgrade head
+python -m alembic current
+python -m alembic check
+python -m pytest
+```
 
+To generate a migration after changing a model, first upgrade your database to the current head. Then run `python -m alembic revision --autogenerate -m "describe change"` and review the generated operations and constraints. The test suite uses Alembic to upgrade, downgrade to base, and re-upgrade a temporary database. Its database fixtures use separate migrated SQLite files under Pytest's temporary directory.
+
+Stage 2 verification applied `21e8719ba39b` to the development database, found no pending schema operations, and passed all 47 tests on Python 3.12.5.
+
+### SQLite limitations
+
+- SQLite serializes writes to each database file. Keep transactions short and plan for write contention in workloads with sustained concurrent writers. Store the database on a local disk with reliable file locking. [SQLite deployment guidance](https://www.sqlite.org/whentouse.html).
+- Some schema changes require rebuilding a table. Alembic enables SQLite batch rendering for autogenerated changes. Review the order of rebuilds and foreign-key validation before applying them to populated databases. [SQLAlchemy SQLite dialect documentation](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html).
+
+### Future PostgreSQL migration
+
+Add a PostgreSQL driver and validate the Alembic history against a dedicated PostgreSQL instance. Replace SQLite's UUID text checks with PostgreSQL native UUID columns and verify indexes, foreign-key deletion rules, status constraints, and timezone-aware timestamps. Keep money in `BIGINT` minor units and transfer cents directly. Rehearse the export, import, and rollback on a copy, reconcile row counts and financial totals, and test concurrent writes and locking before directing the application to the new database URL.

@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
-    DATABASE_URL: str | None = None
+    DATABASE_URL: str | None = "sqlite:///./data/xfactor.db"
 
     model_config = SettingsConfigDict(
         env_file=".env",

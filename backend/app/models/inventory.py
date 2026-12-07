@@ -4,7 +4,6 @@ import uuid
 
 from sqlalchemy import (
     CheckConstraint,
-    DateTime,
     ForeignKey,
     Integer,
     UniqueConstraint,
@@ -13,6 +12,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.db.base import Base, utc_now
+from backend.app.db.types import UTCDateTime
 
 if TYPE_CHECKING:
     from backend.app.models.product import Product
@@ -28,16 +28,17 @@ class Inventory(Base):
             "product_id", "warehouse_id", name="uq_inventories_product_warehouse"
         ),
         CheckConstraint(
-            "quantity_available >= 0", name="non_negative_quantity_available"
+            "quantity_available = CAST(quantity_available AS INTEGER) "
+            "AND quantity_available >= 0",
+            name="non_negative_quantity_available",
         ),
         CheckConstraint(
-            "quantity_reserved >= 0", name="non_negative_quantity_reserved"
+            "quantity_reserved = CAST(quantity_reserved AS INTEGER) "
+            "AND quantity_reserved >= 0",
+            name="non_negative_quantity_reserved",
         ),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
     product_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("products.id", ondelete="CASCADE"),
@@ -57,7 +58,7 @@ class Inventory(Base):
         Integer, nullable=False, default=0
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+        UTCDateTime(), default=utc_now, onupdate=utc_now, nullable=False
     )
 
     product: Mapped["Product"] = relationship(back_populates="inventory_records")

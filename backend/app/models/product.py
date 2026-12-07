@@ -1,12 +1,12 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
-import uuid
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Numeric, String, Text, Uuid
+from sqlalchemy import Boolean, CheckConstraint, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.db.base import Base, utc_now
+from backend.app.db.types import MinorUnits, UTCDateTime
 
 if TYPE_CHECKING:
     from backend.app.models.inventory import Inventory
@@ -18,27 +18,31 @@ class Product(Base):
 
     __tablename__ = "products"
     __table_args__ = (
-        CheckConstraint("unit_price >= 0", name="non_negative_unit_price"),
+        CheckConstraint(
+            "unit_price = CAST(unit_price AS BIGINT) AND unit_price >= 0",
+            name="non_negative_unit_price",
+        ),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
     sku: Mapped[str] = mapped_column(
         String(64), unique=True, nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(MinorUnits(), nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean(create_constraint=True, name="active_status"), default=True, nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now, nullable=False
+        UTCDateTime(), default=utc_now, nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+        UTCDateTime(), default=utc_now, onupdate=utc_now, nullable=False
     )
 
-    order_items: Mapped[list["OrderItem"]] = relationship(back_populates="product")
+    order_items: Mapped[list["OrderItem"]] = relationship(
+        back_populates="product", passive_deletes="all"
+    )
     inventory_records: Mapped[list["Inventory"]] = relationship(
-        back_populates="product"
+        back_populates="product", cascade="all, delete", passive_deletes=True
     )
