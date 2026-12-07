@@ -5,7 +5,7 @@ from threading import Lock
 
 from fastapi import Request
 from sqlalchemy import Engine, create_engine, event, text
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import Pool
@@ -48,7 +48,7 @@ def create_db_engine(database_url: str, *, poolclass: type[Pool] | None = None) 
     return engine
 
 
-def create_session_factory(engine: Engine) -> sessionmaker[Session]:
+def create_session_factory(engine: Engine | Connection) -> sessionmaker[Session]:
     """Create sessions whose callers explicitly control write transactions."""
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

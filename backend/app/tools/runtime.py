@@ -52,7 +52,7 @@ class ToolDefinition[InputT: ToolInput, DataT: BaseModel]:
                 # A caller can reuse an idle session across tools. Reload any
                 # retained ORM objects inside the new transaction's snapshot.
                 session.expire_all()
-                response = self._success_schema(data=self._service(session, request))
+                response = self.execute_in_transaction(request, session=session)
             return response
         except BusinessError as exc:
             return _failure(exc.code, str(exc))
@@ -70,3 +70,9 @@ class ToolDefinition[InputT: ToolInput, DataT: BaseModel]:
             return _failure(ErrorCode.INTERNAL_ERROR, "The tool could not complete the operation.")
 
     implementation = __call__
+
+    def execute_in_transaction(self, request: InputT, *, session: Session) -> ToolSuccess[DataT]:
+        """Execute a validated request inside a caller-owned transaction."""
+        if not session.in_transaction():
+            raise RuntimeError("An active transaction is required.")
+        return self._success_schema(data=self._service(session, request))

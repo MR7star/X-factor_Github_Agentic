@@ -9,7 +9,9 @@ description = "Autonomous Enterprise Resolution Agent (Modular Monolith)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "openai>=1.0.0",
+    "openai>=2.0,<4",
+    "langgraph>=1.0,<2",
+    "langsmith>=0.3,<1",
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
     "python-dotenv",

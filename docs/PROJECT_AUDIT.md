@@ -3,7 +3,7 @@
 > **Audit Scope:** Repository inspection, defect/risk analysis, target modular-monolith architecture, engineering conventions, and Stage 1–9 implementation roadmap.  
 > **Runtime Status:** Existing hackathon prototype preserved untouched (`python main.py` verified under Python 3.12.5).
 
-Sections 1–4 record the original Stage 0 prototype audit. Sections 11–13 describe the implemented backend.
+Sections 1–4 record the original Stage 0 prototype audit. Sections 11–14 describe the implemented backend.
 
 ---
 
@@ -219,11 +219,12 @@ X-factor_Github_Agentic-main/
 - **Dependencies** — Stage 2.
 - **Acceptance criteria** — Stock and refund limits hold under concurrent requests. Refund and replacement retries are idempotent, and all outcomes follow a validated response contract.
 
-### Stage 4: Intelligent Agent Core
-- **Objectives:** Build LangGraph state machine (`TypedDict`/Pydantic state), OpenAI LLM integration, dynamic tool calling, and persistent graph state.
-- **Implementation Files:** `app/agent/state.py`, `app/agent/nodes.py`, `app/agent/graph.py`, `app/agent/llm.py`.
-- **Dependencies:** Stage 3; OpenAI API key.
-- **Acceptance Criteria:** Agent resolves multiple issue types (damaged item replacement, cancellation, wrong item) via OpenAI tool calling rather than hardcoded `if/else`; state transitions are persisted.
+### Stage 4 Intelligent Agent Core
+
+- **Objectives** — Interpret natural-language requests, select enterprise tools through a model provider, and verify proposed outcomes through a bounded LangGraph workflow.
+- **Implementation files** — `backend/app/agent/`, `backend/agent_demo.py`, and `backend/tests/test_agent.py`.
+- **Dependencies** — Stage 3, LangGraph, and the OpenAI SDK. The live provider requires an API key. The fake provider works offline.
+- **Acceptance criteria** — The graph handles multiple tool rounds, applies ownership and approval checks to each action, and requires evidence for completed outcomes.
 
 ### Stage 5: Policy Intelligence
 - **Objectives** — Implement policy document ingestion, chunking, OpenAI embeddings, FAISS indexing, and retrieval integrated into agent reasoning.
@@ -435,3 +436,65 @@ Run `python -m pytest` for the complete suite. It migrates isolated SQLite files
 ### Limitations
 
 SQLite serializes writers at the database-file level. These tools are internal Python callables. A future integration will need to bind trusted sessions and enforce caller authorization. Refunds update simulated records, and replacements stop at stock reservation. General inventory reservations are pooled at the warehouse level. [SQLite transaction behavior](https://www.sqlite.org/lang_transaction.html).
+
+## 14. Stage 4 Intelligent Agent Core
+
+### Execution and state
+
+`AgentService.run()` accepts a natural-language request and a separately constructed `TrustedCustomerContext`. `state.py` defines the execution ID, request, trusted context, messages, current objective, proposed tool calls, observations, mutation receipts, errors, history, counters, deadline, status, and final response. State lives in memory for each run. Public history records observable events such as tool proposals, safe error codes, and terminal transitions. The provider adapter discards free-form assistant text.
+
+```mermaid
+flowchart LR
+    A[Validate request] -->|Valid request and customer| B[Model decision]
+    B -->|Tool proposals| C[Validate tool calls]
+    C -->|Within call budget| D[Execute tools and append feedback]
+    D -->|Continue| B
+    B -->|Proposed outcome| E[Evaluate evidence]
+    E --> F[Finalize result]
+    A -->|Invalid request or context| F
+    C -->|Invalid provider response or limit| F
+    D -->|Approval required, repeat, or failure| F
+    B -->|Provider failure or limit| F
+```
+
+The graph can end in `COMPLETED`, `FAILED`, `NEEDS_CLARIFICATION`, `REQUIRES_APPROVAL`, `UNRESOLVED`, or `LIMIT_REACHED`. It enforces model iteration and tool-call budgets, cancels slow provider calls at the execution deadline, and uses SQLite busy limits and progress callbacks to bound database work. It rejects a batch that exceeds the remaining tool budget before dispatch, and blocks a repeated unsuccessful request within the run. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api).
+
+### Model and tool contracts
+
+The default provider uses `AsyncOpenAI` and Chat Completions function calling. It sends the tool allowlist and a structured `finish_resolution` function, and correlates each tool result by call ID. The request sets `store=False`, uses the remaining run deadline, and disables SDK retries. Inject a `ModelProvider` for offline execution. LangSmith tracing is disabled for the graph because its state contains trusted context and customer data. [OpenAI function calling](https://developers.openai.com/api/docs/guides/function-calling).
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | Empty | Credential read from the environment or local `.env`. FastAPI startup and health routes work with an empty key. |
+| `OPENAI_MODEL` | `gpt-5-mini` | Tool-calling model for the OpenAI provider. |
+| `AGENT_MAX_ITERATIONS` | `8` | Maximum model decisions per run. |
+| `AGENT_MAX_TOOL_CALLS` | `12` | Maximum attempted enterprise tool calls per run. |
+| `AGENT_TIMEOUT_SECONDS` | `45` | Monotonic execution deadline in seconds. |
+
+The agent exposes `get_customer_details`, `get_customer_orders`, `get_order_details`, `get_order_status`, `get_order_payments`, `check_inventory`, `get_payment_details`, `get_refundable_amount`, `process_refund`, and `process_replacement`. The catalog adapts Stage 3 inputs for agent use. Customer tools take their identity from the application. Inventory availability requires an owned order item and returns its total available stock. The model receives only the allowlisted call schemas and customer-scoped results. [GPT-5 mini model capabilities](https://developers.openai.com/api/docs/models/gpt-5-mini).
+
+### Authorization, approvals, and outcomes
+
+- The application validates model arguments with Pydantic, resolves canonical IDs within the trusted customer's scope, and invokes Stage 3 business rules in the same database transaction. A mutation acquires SQLite's writer lock before checking ownership. Foreign and missing resources return the same access error.
+- Customer messages and all tool-returned text remain untrusted data. They cannot supply trusted identity, approval grants, or idempotency keys. Model-supplied fields outside a tool's contract fail validation.
+- A refund grant binds a trusted approval UUID to one payment and exact amount. A replacement grant binds one approval UUID to one order item and exact quantity. Without a matching grant, the run returns `REQUIRES_APPROVAL` with a structured proposal. The application derives the idempotency key from the approval UUID. Reuse the same approval UUID when retrying the same exact action.
+- A proposed completion needs matching successful evidence. Read-only responses are rendered from tool data. To complete a mutation, the evaluator independently queries committed SQLite state for the operation, customer, approval-derived key, and relevant payment or inventory record. The final text identifies a simulated refund or a stock reservation using verified facts.
+
+### Demo and tests
+
+Point `DATABASE_URL` at a fresh SQLite file, as shown in Section 13, then run from the repository root.
+
+```powershell
+python -m alembic upgrade head
+python -m backend.seed_demo
+python -m backend.agent_demo --provider fake --customer-id 12367cf6-14cd-558a-862d-716f1c84a5c9 "What's the status of DEMO-ORDER-REPLACE?"
+python -m backend.agent_demo --provider fake --customer-id 6f69dd6c-1b2a-53b5-8ee2-10705f211897 "Refund 5.25 from DEMO-PAY-REFUND."
+```
+
+The fake provider demonstrates order lookup and the refund approval gate. It uses the same graph, validation, and tools as the OpenAI provider. The demo CLI accepts only seeded demo customer UUIDs. To use the live provider for an authorized demo, configure `OPENAI_API_KEY` and select `--provider openai`.
+
+`python -m pytest` runs the full suite against isolated temporary databases. Stage 4 cases use scripted providers and a mocked official SDK client to test multi-round conversations, approval and ownership, injection attempts, deadlines, replay, and false completion prevention. Live OpenAI behavior requires a separate authorized smoke test.
+
+### Remaining limitations
+
+The internal service expects trusted identity and grants from its caller. Stage 4 holds run state in memory and returns a structured approval request for the caller to handle. Persistent workflow checkpoints, approval resumption, and independent business verification are later stages. Completed refunds and replacement reservations describe the simulator's records. The evaluator verifies observable effects and factual tool evidence. It depends on the model to select evidence relevant to the customer's wording.

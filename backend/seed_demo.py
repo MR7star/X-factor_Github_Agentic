@@ -18,6 +18,9 @@ def _demo_id(key: str) -> UUID:
     return uuid5(NAMESPACE_URL, f"urn:xfactor:stage3:demo:{key}")
 
 
+DEMO_CUSTOMER_IDS = (_demo_id("customer-river"), _demo_id("customer-avery"))
+
+
 def _insert_missing(session: Session, records: Iterable[Base]) -> int:
     inserted = 0
     for record in records:
@@ -31,8 +34,8 @@ def _insert_missing(session: Session, records: Iterable[Base]) -> int:
 def seed_demo(session: Session) -> int:
     """Insert missing demo records and retain any changes from earlier demonstrations."""
     customers = (
-        Customer(id=_demo_id("customer-river"), name="River Example", email="river@example.test"),
-        Customer(id=_demo_id("customer-avery"), name="Avery Example", email="avery@example.test"),
+        Customer(id=DEMO_CUSTOMER_IDS[0], name="River Example", email="river@example.test"),
+        Customer(id=DEMO_CUSTOMER_IDS[1], name="Avery Example", email="avery@example.test"),
     )
     headset = Product(
         id=_demo_id("product-headset"), sku="DEMO-HEADSET", name="Demo Headset", unit_price=Decimal("19.95")
