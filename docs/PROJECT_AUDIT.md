@@ -3,7 +3,7 @@
 > **Audit Scope:** Repository inspection, defect/risk analysis, target modular-monolith architecture, engineering conventions, and Stage 1–9 implementation roadmap.  
 > **Runtime Status:** Existing hackathon prototype preserved untouched (`python main.py` verified under Python 3.12.5).
 
-Sections 1–4 record the original Stage 0 prototype audit. Sections 11 and 12 describe the implemented backend.
+Sections 1–4 record the original Stage 0 prototype audit. Sections 11–13 describe the implemented backend.
 
 ---
 
@@ -212,11 +212,12 @@ X-factor_Github_Agentic-main/
 - **Dependencies** — Stage 1 and the Python 3.12 SQLite driver.
 - **Acceptance criteria** — Upgrade the development database, verify downgrade and re-upgrade in an isolated database, and pass the full Pytest suite.
 
-### Stage 3: Enterprise Tool Ecosystem
-- **Objectives:** Implement transactional Business Services and Pydantic-validated Enterprise Tools for orders, customers, inventory, payments, refunds, and returns.
-- **Implementation Files:** `app/services/*.py`, `app/schemas/*.py`, `app/tools/*.py`.
-- **Dependencies:** Stage 2.
-- **Acceptance Criteria:** All mutations execute inside DB transactions; inventory decrements on replacement; duplicate refunds are blocked; invalid orders raise structured domain errors; unit/integration tests cover happy and error paths.
+### Stage 3 Enterprise Tool Ecosystem
+
+- **Objectives** — Implement transactional services and Pydantic-validated tools for customers, orders, inventory, payments, simulated refunds, and replacement reservations.
+- **Implementation files** — `backend/app/services/`, `backend/app/schemas/`, `backend/app/tools/`, `backend/seed_demo.py`, and the follow-on Alembic revision.
+- **Dependencies** — Stage 2.
+- **Acceptance criteria** — Stock and refund limits hold under concurrent requests. Refund and replacement retries are idempotent, and all outcomes follow a validated response contract.
 
 ### Stage 4: Intelligent Agent Core
 - **Objectives:** Build LangGraph state machine (`TypedDict`/Pydantic state), OpenAI LLM integration, dynamic tool calling, and persistent graph state.
@@ -351,3 +352,86 @@ Stage 2 verification applied `21e8719ba39b` to the development database, found n
 ### Future PostgreSQL migration
 
 Add a PostgreSQL driver and validate the Alembic history against a dedicated PostgreSQL instance. Replace SQLite's UUID text checks with PostgreSQL native UUID columns and verify indexes, foreign-key deletion rules, status constraints, and timezone-aware timestamps. Keep money in `BIGINT` minor units and transfer cents directly. Rehearse the export, import, and rollback on a copy, reconcile row counts and financial totals, and test concurrent writes and locking before directing the application to the new database URL.
+
+## 13. Stage 3 Enterprise Tools
+
+### Contracts and services
+
+`backend/app/schemas/` defines Pydantic inputs and results. `backend/app/services/` implements database queries, stock transfers, and refund and replacement rules. `backend/app/tools/` validates input, manages the transaction on an injected SQLAlchemy session, and maps failures to a public response. `TOOL_REGISTRY` maps the 12 tool names to descriptions, input schemas, output schemas, and session-injected callables. Tools can also be imported directly from `backend.app.tools`.
+
+Call each tool with a payload and a fresh or idle `Session` as `session=`. Successful responses contain `success` and `data`. Refunds and replacements include `data.operation_id` and `data.replayed`. Failures contain `success` and `error` with `code`, `message`, and `retryable`. Business rejections use codes such as `OUT_OF_STOCK` and `REFUND_EXCEEDS_BALANCE`. Database contention uses `DATABASE_BUSY` and sets `retryable` to true. Unexpected failures use generic error messages. Call `.model_dump(mode="json")` or `.model_dump_json()` to serialize a result. Pass monetary fractions as decimal strings such as `"7.35"`.
+
+| Tools | Input | Result |
+| --- | --- | --- |
+| `get_customer_details`, `get_customer_orders` | Customer UUID or email | Basic profile with ID, name, and timestamps, or order summaries |
+| `get_order_details`, `get_order_status` | Order UUID or number | Order status, totals, and timestamps. Details also include products, quantities, and line prices. |
+| `check_inventory` | Product UUID or SKU, optional warehouse UUID | Available and reserved stock by warehouse and in total |
+| `reserve_inventory`, `release_inventory` | Inventory lookup and a positive integer quantity | Stock change and warehouse allocations |
+| `get_payment_details`, `get_refundable_amount` | Payment UUID or reference | Payment details or exact captured, processed, reserved, and refundable amounts |
+| `get_order_payments` | Order UUID or number | Payments recorded for the order |
+| `process_refund` | Payment lookup, positive amount, reason, and idempotency key | Simulated refund record and operation ID |
+| `process_replacement` | Order lookup, order item UUID, positive quantity, and idempotency key | Recorded replacement reservation and warehouse allocations |
+
+### Transactions and idempotency
+
+Each call has one transaction, with rollback on errors. Each mutation starts a SQLite write transaction with a zero-row update before reading stock, balances, or existing operation keys. Concurrent writers therefore check committed state in order. Stock transfers can span warehouses and commit together. Generic releases can draw from general reserved stock while retaining the holds recorded for replacements. [SQLite transaction behavior](https://www.sqlite.org/lang_transaction.html).
+
+Only captured or partially refunded payments are eligible for a new refund. Processed, pending, and approved refunds reduce the amount available, and failed or rejected refunds have no effect on the balance. Calculations use integer cents. A recorded refund updates the simulated payment status to partially or fully refunded based on its processed total.
+
+A replacement requires a delivered order and a matching order item. Recorded replacements count toward the purchased quantity. The service stores warehouse allocations in the same transaction as its stock updates. The operation records a stock reservation for the replacement.
+
+Refund and replacement keys are unique within their respective operation types. Use the same key for retries of the same request. A matching key returns the previously recorded operation ID, and a payload mismatch returns `IDEMPOTENCY_CONFLICT`. Normalization treats UUID and business-reference lookups for the same record equivalently. General inventory reserve and release calls each apply a new stock movement.
+
+### Migration, demonstration, and tests
+
+Revision `c7b642a21d90` follows `21e8719ba39b`. It adds a nullable unique idempotency key to `refunds` and creates `replacements` and `replacement_allocations`. Older refund rows retain their original data. Downgrade returns replacement-held stock to available inventory and removes replacement records and refund keys. Retained refund rows lose their replay keys, so back up and reconcile operations before downgrading a database that has processed refunds.
+
+Run these commands in a Python 3.12 environment from the repository root. To keep demo records separate, point `DATABASE_URL` at a fresh SQLite file for the demo session. Seeding is an explicit command. A second run against the same file reports zero inserts and keeps changes from earlier tool runs.
+
+```powershell
+$demoPath = Join-Path ([IO.Path]::GetTempPath()) "xfactor-$([guid]::NewGuid())/demo.db"
+$env:DATABASE_URL = "sqlite:///$($demoPath.Replace('\', '/'))"
+python -m alembic upgrade head
+python -m backend.seed_demo
+python -m backend.seed_demo
+```
+
+In the same environment, this Python example reads the item UUID from the seeded order and records a replacement.
+
+```python
+from backend.app.core.config import get_settings
+from backend.app.db.session import Database
+from backend.app.tools import get_order_details, process_replacement
+
+database = Database(get_settings().DATABASE_URL)
+try:
+    with database.session() as session:
+        order = {"order_number": "DEMO-ORDER-REPLACE"}
+        details = get_order_details(order, session=session)
+        assert details.success
+        request = {
+            **order,
+            "order_item_id": details.data.items[0].order_item_id,
+            "quantity": 4,
+            "idempotency_key": "demo-replacement-1",
+        }
+        print(process_replacement(request, session=session).model_dump_json())
+finally:
+    database.dispose()
+```
+
+| Scenario | Request on fresh demo data | Expected outcome |
+| --- | --- | --- |
+| Successful replacement | Replace four units from `DEMO-ORDER-REPLACE` | Reserved from two warehouses |
+| Out-of-stock replacement | Replace one unit from `DEMO-ORDER-OOS` | `OUT_OF_STOCK` |
+| Full simulated refund | Refund `"39.90"` from `DEMO-PAY-REFUND` | Payment is fully refunded in the simulator |
+| Partial simulated refund | Refund `"7.35"` from `DEMO-PAY-PARTIAL` | `"22.65"` remains refundable |
+| Invalid order | Look up `DEMO-ORDER-MISSING` | `ORDER_NOT_FOUND` |
+| Excessive refund | Request `"23.00"` after the partial refund | `REFUND_EXCEEDS_BALANCE` |
+| Duplicate prevention | Repeat the full refund or replacement with the same key and payload | The original operation ID with `replayed: true` |
+
+Run `python -m pytest` for the complete suite. It migrates isolated SQLite files, checks simultaneous requests from independent connections, and exercises migration downgrade and re-upgrade. Use `python -m alembic current` and `python -m alembic check` to verify the configured database after an upgrade.
+
+### Limitations
+
+SQLite serializes writers at the database-file level. These tools are internal Python callables. A future integration will need to bind trusted sessions and enforce caller authorization. Refunds update simulated records, and replacements stop at stock reservation. General inventory reservations are pooled at the warehouse level. [SQLite transaction behavior](https://www.sqlite.org/lang_transaction.html).

@@ -48,6 +48,9 @@ class Refund(Base):
     refund_reference: Mapped[str] = mapped_column(
         String(128), unique=True, nullable=False, index=True
     )
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(128), unique=True, index=True
+    )
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), default=utc_now, nullable=False
