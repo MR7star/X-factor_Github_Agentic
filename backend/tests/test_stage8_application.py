@@ -340,6 +340,20 @@ def test_database_readiness_and_sensitive_error_handling(tmp_path: Path, monkeyp
         assert "password" not in down.text.lower()
 
 
+def test_runtime_provider_endpoint_is_authenticated_and_reports_demo_readiness(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        assert client.get("/api/v1/runtime").status_code == 401
+        token = login(client, "river@example.test", "demo-password-123")
+        response = client.get("/api/v1/runtime", headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 200
+        assert response.json() == {
+            "execution_mode": "DEMO", "reasoning_provider": "demo",
+            "reasoning_model": "deterministic-demo-v1", "embedding_provider": "fake",
+            "embedding_model": "fake-hash-v1", "policy_index_ready": True, "live_ai": False,
+        }
+
+
 def test_policy_search_and_live_mode_never_falls_back_to_fake(tmp_path: Path) -> None:
     demo_app = configured_app(tmp_path)
     live_settings = demo_app.state.settings.model_copy(update={"EXECUTION_MODE": "LIVE", "OPENAI_API_KEY": None})
@@ -378,6 +392,24 @@ def test_streamlit_login_shell_runs_without_api_access(tmp_path: Path, monkeypat
     assert not result.exception
     assert result.title[0].value == "X-Factor Resolution Center"
     assert result.text_input[0].label == "Email"
+
+
+def test_overview_labels_gemini_as_live_ai_without_credentials(monkeypatch) -> None:
+    import frontend.api
+
+    def fake_request(path, **_kwargs):
+        if path == "/api/v1/runtime":
+            return {"execution_mode": "LIVE", "reasoning_provider": "gemini",
+                    "reasoning_model": "gemini-4-hydrogen", "embedding_provider": "gemini",
+                    "embedding_model": "gemini-embedding-001", "policy_index_ready": True, "live_ai": True}
+        return {"executions": 1, "pending_approvals": 0, "orders": 1, "payments": 1, "refunds": 0}
+
+    monkeypatch.setattr(frontend.api, "request", fake_request)
+    result = AppTest.from_file(str(ROOT / "frontend" / "pages" / "overview.py"))
+    result.session_state["access_token"] = "synthetic-test-token"
+    result.run(timeout=20)
+    assert not result.exception
+    assert any("LIVE AI — GOOGLE GEMINI" in item.value for item in result.info)
 
 
 def test_latest_migration_upgrade_downgrade_upgrade_isolated(tmp_path: Path) -> None:

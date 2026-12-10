@@ -10,9 +10,11 @@ FINISH_TOOL = "finish_resolution"
 
 
 class OpenAIProvider:
+    provider_id = "openai"
     def __init__(self, settings: Settings, *, client: AsyncOpenAI | None = None) -> None:
         self._settings = settings
         self._client = client
+        self.model = settings.OPENAI_MODEL
 
     async def decide(
         self, *, messages: list[dict], tools: tuple[FunctionSpec, ...], timeout: float

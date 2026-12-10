@@ -38,11 +38,11 @@ def _model_key(model: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_.-]", "_", model)[:100]
 
 
-def _active_rows(session: Session, model: str):
+def _active_rows(session: Session, identity: str):
     return list(session.scalars(
         select(PolicyChunk).join(PolicyDocument).where(
-            PolicyDocument.active.is_(True), PolicyChunk.embedding_model == model,
-            PolicyDocument.embedding_model == model, PolicyDocument.effective_date <= datetime.now(UTC).date(),
+            PolicyDocument.active.is_(True), PolicyChunk.embedding_model == identity,
+            PolicyDocument.embedding_model == identity, PolicyDocument.effective_date <= datetime.now(UTC).date(),
         ).options(joinedload(PolicyChunk.document)).order_by(PolicyDocument.policy_identifier,
                                                               PolicyDocument.version, PolicyChunk.ordinal)
     ))
@@ -59,11 +59,19 @@ def _fingerprint(rows: list[PolicyChunk]) -> str:
 
 class PolicyVectorIndex:
     def __init__(self, root: str | Path, provider: EmbeddingProvider) -> None:
-        self.root = Path(root) / _model_key(provider.model)
+        self.root = Path(root) / _model_key(provider.identity)
         self.provider = provider
 
     def rebuild(self, session: Session) -> int:
-        rows = _active_rows(session, self.provider.model)
+        rows = _active_rows(session, self.provider.identity)
+        other_rows = list(session.scalars(
+            select(PolicyChunk).join(PolicyDocument).where(
+                PolicyDocument.active.is_(True), PolicyChunk.embedding_model != self.provider.identity,
+                PolicyDocument.effective_date <= datetime.now(UTC).date(),
+            )
+        ))
+        if other_rows:
+            raise PolicyIndexError("Stored policy vectors use another embedding space; use a separate database before rebuilding.")
         if rows:
             vectors = []
             for row in rows:
@@ -89,7 +97,9 @@ class PolicyVectorIndex:
             chunk_ids = [row.chunk_identifier for row in rows]
             (staging / "chunks.json").write_text(json.dumps(chunk_ids), encoding="utf-8")
             manifest = {
-                "format": 1, "model": self.provider.model, "dimension": self.provider.dimension,
+                "format": 2, "provider": self.provider.provider_id, "model": self.provider.model,
+                "identity": self.provider.identity, "configuration": self.provider.identity,
+                "dimension": self.provider.dimension,
                 "count": len(rows), "fingerprint": _fingerprint(rows),
                 "index_sha256": sha256((staging / "vectors.faiss").read_bytes()).hexdigest(),
             }
@@ -113,7 +123,18 @@ class PolicyVectorIndex:
             manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
             chunk_ids = json.loads((directory / "chunks.json").read_text(encoding="utf-8"))
             index_path = directory / "vectors.faiss"
-            if manifest["format"] != 1 or manifest["model"] != self.provider.model:
+            legacy_compatible = (
+                manifest.get("format") == 1
+                and self.provider.provider_id in {"openai", "fake"}
+                and manifest.get("model") == self.provider.model
+                and manifest.get("dimension") == self.provider.dimension
+            )
+            current_compatible = (
+                manifest.get("format") == 2 and manifest.get("provider") == self.provider.provider_id
+                and manifest.get("model") == self.provider.model and manifest.get("identity") == self.provider.identity
+                and manifest.get("configuration") == self.provider.identity
+            )
+            if not (legacy_compatible or current_compatible):
                 raise PolicyIndexError("The policy index uses an incompatible format or embedding model.")
             if manifest["dimension"] != self.provider.dimension or manifest["count"] != len(chunk_ids):
                 raise PolicyIndexError("The policy index dimensions or mapping are incompatible.")
@@ -126,7 +147,7 @@ class PolicyVectorIndex:
             raise
         except Exception as exc:
             raise PolicyIndexError("The policy index is missing or corrupted; rebuild it.") from exc
-        rows = _active_rows(session, self.provider.model)
+        rows = _active_rows(session, self.provider.identity)
         if manifest["fingerprint"] != _fingerprint(rows) or chunk_ids != [row.chunk_identifier for row in rows]:
             raise PolicyIndexError("The policy index is stale; rebuild it before retrieval.")
         return index, chunk_ids
@@ -136,14 +157,15 @@ class PolicyVectorIndex:
         index, chunk_ids = self._load(session)
         if not chunk_ids:
             return []
-        query_vector = validate_vectors(self.provider.embed([query]), self.provider.dimension, 1)
+        embed_query = getattr(self.provider, "embed_queries", self.provider.embed)
+        query_vector = validate_vectors(embed_query([query]), self.provider.dimension, 1)
         matrix = np.asarray(query_vector, dtype=np.float32)
         faiss.normalize_L2(matrix)
         scores, positions = index.search(matrix, len(chunk_ids))
         wanted = set(chunk_ids)
         rows = list(session.scalars(
             select(PolicyChunk).join(PolicyDocument).where(
-                PolicyDocument.active.is_(True), PolicyDocument.embedding_model == self.provider.model,
+                PolicyDocument.active.is_(True), PolicyDocument.embedding_model == self.provider.identity,
                 PolicyDocument.effective_date <= datetime.now(UTC).date(),
                 PolicyChunk.chunk_identifier.in_(wanted),
             ).options(joinedload(PolicyChunk.document))

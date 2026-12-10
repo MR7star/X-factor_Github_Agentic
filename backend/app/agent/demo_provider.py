@@ -12,6 +12,9 @@ _QUANTITY = re.compile(r"\b(\d+)\s+(?:units?|items?|products?)\b", re.IGNORECASE
 class DemoProvider:
     """Use current tool evidence to walk through safe, fictional demo scenarios."""
 
+    provider_id = "demo"
+    model = "deterministic-demo-v1"
+
     @staticmethod
     def _call(name: str, args: dict, step: int) -> ProviderTurn:
         return ProviderTurn(calls=(ProposedCall(f"demo-{step}-{name}", name, json.dumps(args)),))

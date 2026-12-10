@@ -20,7 +20,7 @@ from backend.app.services.transactions import acquire_sqlite_writer
 from backend.app.tools import TOOL_REGISTRY
 from backend.app.core.config import Settings, get_settings
 from backend.app.models import Order
-from backend.app.policy.embeddings import EmbeddingError, OpenAIEmbeddingProvider
+from backend.app.policy.embeddings import EmbeddingError
 from backend.app.policy.evaluation import evaluate_operation
 from backend.app.policy.search import PolicySearchInput, policy_search
 from backend.app.agent.approvals import ApprovalService, canonical_payload, payload_hash
@@ -103,10 +103,10 @@ class ToolExecutor:
             return self.policy_provider
         if self._resolved_policy_provider is not None:
             return self._resolved_policy_provider
-        key = self.settings.OPENAI_API_KEY
-        if key is None or not key.get_secret_value():
+        from backend.app.providers import build_embedding_provider
+        self._resolved_policy_provider = build_embedding_provider(self.settings)
+        if self._resolved_policy_provider is None:
             raise EmbeddingError("A policy embedding provider is not configured.")
-        self._resolved_policy_provider = OpenAIEmbeddingProvider(key.get_secret_value(), self.settings.OPENAI_EMBEDDING_MODEL)
         return self._resolved_policy_provider
 
     def customer_exists(self, customer_id: UUID, deadline: float) -> bool:

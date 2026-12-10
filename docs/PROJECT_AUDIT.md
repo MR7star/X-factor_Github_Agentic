@@ -717,3 +717,47 @@ A PostgreSQL migration should keep UUID identifiers, integer minor-unit financia
 - No OpenAI API key was configured, and no live API call was made. Reasoning, function calling, embedding generation, and live policy retrieval remain unverified; setup instructions are in `docs/DEPLOYMENT.md`.
 - The GitHub workflow runs dependency checks, compilation, the full tests with coverage, isolated migration verification, and both Docker builds on pull requests and pushes to `main`; it has minimal `contents: read` permission and needs no provider secret.
 - The repository remains a local/single-node demonstration. SQLite serializes writers, the login limiter is process-local, agent requests are synchronous, logout revocation is account-wide, and simulated refunds/replacements do not move money or ship goods. This is not a production-readiness claim.
+
+## Post-release Extension 1 — Gemini multi-provider integration
+
+### Revised current technology stack
+
+The extension keeps the integrated Python 3.12, FastAPI, Streamlit, SQLAlchemy 2, SQLite, Alembic, Pydantic 2, LangGraph, and FAISS architecture. `google-genai` is added alongside the existing OpenAI SDK. No Stage 4 work, LangGraph redesign, RAG framework, or real payment provider is introduced. The old root `main.py` demonstration remains separate and unchanged.
+
+### Provider and service architecture
+
+`backend/app/providers.py` selects reasoning and embeddings independently from trusted server settings. `DEMO` remains deterministic. `LIVE` supports OpenAI or Gemini, with no provider fallback. Gemini implements the existing `ModelProvider` proposal boundary and uses manually declared function schemas with SDK automatic execution disabled. The existing graph validates function names/arguments and delegates to the same ownership, policy, approval, transaction, idempotency, verification, and audit services. The authenticated `GET /api/v1/runtime` reports non-secret provider/model identities and validated policy-index readiness to the Streamlit overview.
+
+`GeminiProvider` translates system/user/tool/model messages, preserves function-call parts and required opaque signatures in checkpoints, correlates function responses, validates the `finish_resolution` payload with `FinishProposal`, records token usage when supplied, and maps Google errors to sanitized retry classifications. Private reasoning text is not persisted. `GeminiEmbeddingProvider` performs bounded batches with `RETRIEVAL_DOCUMENT` and `RETRIEVAL_QUERY` task types and validates count, dimension, finiteness, and non-zero vectors.
+
+### Models, data handling, and isolation
+
+The checked documentation defaults are stable `gemini-4-hydrogen` for reasoning and text-only `gemini-embedding-001` at 768 dimensions. Both are documented with a Free tier at the time checked. Google documents that Free-tier content may be used to improve products; demonstration policy and business records must remain fictional. No grounding, code execution, URL retrieval, or real external enterprise operation is enabled.
+
+The Alembic revision `d33f5df817a2` adds `ai_provider`, `ai_model`, `embedding_provider`, and `embedding_identity` to durable executions. Existing executions receive `legacy`; resume with a different/unrecognized provider identity fails closed. Policy metadata already has a model string field, so Gemini identity includes provider/model/dimension/retrieval-encoding strategy there. The FAISS v2 manifest independently records provider, model, vector dimension, identity/configuration, source fingerprint, and checksums. Compatible v1 OpenAI/fake indexes remain readable when model and dimensions match. Ingestion and `--rebuild-only` reject incompatible stored vectors rather than relabeling them. Use the isolated paths `sqlite:///./data/xfactor-gemini.db` and `./data/policy-index-gemini` for the initial Gemini data set.
+
+### Commands and demonstration data
+
+Use the existing fictional repeatable seed followed by explicit provider ingestion:
+
+```powershell
+python -m alembic upgrade head
+python -m backend.seed_demo
+python -m backend.policy_ingest --provider gemini
+```
+
+OpenAI remains selectable using `--provider openai`; offline seeding is `python -m backend.policy_ingest --provider fake`. `--rebuild-only` reads only compatible stored vectors. Normal application startup performs no live ingestion. `python -m backend.gemini_smoke` makes no external requests; a separate run requires `--confirm-live` and is bounded to temporary fictional DB/index data, six reasoning calls, and 64 embedding inputs by default. The smoke sequence does not execute its standalone proposed tool-call probe; the full agent portion is a read-only order-status request.
+
+### Testing and verification record
+
+Run `python -m pip install -e ".[dev]"`, `python -m pip check`, `python -m compileall -q backend frontend app.py main.py`, `python -m pytest --cov=backend.app --cov-report=term-missing --cov-report=xml`, and isolated `python -m alembic upgrade head`, `current`, `check`, downgrade, and re-upgrade. Gemini tests mock the SDK; neither CI nor default pytest needs a Gemini/OpenAI credential. Automated tests and migration verification use temporary SQLite databases and separate FAISS paths; do not run tests against the configured development URL. No live Gemini call is made unless explicitly opted into the smoke command.
+
+Extension 1 verification on Python 3.12.5 (Windows): the complete pytest suite passed **191 tests in 182.16 seconds with 87% total coverage** (4,540 statements, 568 missed). `compileall` and `pip check` passed. Hash-validated dry-run installs passed for `requirements.lock`, `requirements-backend.lock`, and `requirements-frontend.lock`. A fresh temporary SQLite database passed Alembic upgrade to `d33f5df817a2` (head), `current`, `check` with no drift, downgrade to `base`, re-upgrade, and `current`. The default `python -m backend.gemini_smoke` configuration check passed and explicitly made no external API request; no Gemini key was configured, and no live-provider behavior is claimed. The unchanged root `python main.py` CLI completed all six mocked workflow steps and ended `COMPLETED`.
+
+### SQLite and future PostgreSQL considerations
+
+SQLite remains a single-node demonstration database: it serializes writes and does not provide distributed row locks or multi-host coordination. The local approval leases and retry limits are not distributed consensus. PostgreSQL migration should preserve the current logical constraints, use UUID-native IDs and integer minor-unit amounts, retain UTC normalization, replace SQLite writer-locking with row-level locks/conditional updates, and review transaction/isolation behavior, indexes, migrations, connection-pool sizing, and JSON checkpoint compatibility. A PostgreSQL move is not implemented or verified here.
+
+### Remaining limitations
+
+No live Gemini reasoning, embedding, quota, tool-call, or retrieval request was made, so actual model behavior and representative semantic-retrieval quality remain unverified. Quota-versus-rate-limit classification uses reliable status/message text where available and otherwise fails conservatively. Docker is unavailable locally, so container runtime installation of the new SDK remains dependent on the existing locked backend image build. Existing `legacy` executions intentionally cannot resume using a newly selected provider. The service remains synchronous from the API caller's perspective, SQLite remains single-node, and simulated mutations are not real financial or shipping actions.

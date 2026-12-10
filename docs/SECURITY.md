@@ -46,6 +46,10 @@ The JWT token-version mechanism revokes account sessions on logout or account in
 
 The live provider receives the request and selected conversation/tool evidence according to the provider API contract. No live call runs unless `EXECUTION_MODE=LIVE` and a key is configured. The local fake provider is selected only for explicit `DEMO` mode. Never treat model output or policy excerpts as authorization. Both modes operate only against simulated local enterprise records.
 
+Provider selection is trusted server configuration (`AI_PROVIDER`, `EMBEDDING_PROVIDER`) and is not accepted from customer requests. Gemini receives manually declared functions, not executable Python functions; automatic SDK execution is disabled. Proposals return through the existing allowlist, schema validation, ownership, policy, approval, transaction, idempotency, verification, and audit checks. The adapter checkpoints only function-call protocol parts and opaque continuation signatures, never free-form thought text. API keys, bearer tokens, credentials, password hashes, and database URLs are excluded from provider messages.
+
+Google documents separate Free-tier data use: Free-tier content may be used to improve products. Do not send confidential or personal customer data to the Gemini Free tier; this extension's demonstration is synthetic.
+
 ## Reporting and response
 
 No historical repository secret was identified by the Stage 9 tracked-source scan. A source scan cannot prove that no secret was ever present in old Git history or in untracked local files; rotate credentials if a key is known to have been committed. If a production key is exposed, revoke/rotate it immediately, replace the signing secret, invalidate account token versions, and review access/audit records.

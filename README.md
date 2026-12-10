@@ -183,9 +183,11 @@ The UI is published only on `127.0.0.1:8501`; the backend is reachable on the Co
 
 ## Demo and live modes
 
-`EXECUTION_MODE=DEMO` selects the deterministic demo reasoning provider and fake embeddings. Seed and ingest local fictional data before use. `EXECUTION_MODE=LIVE` selects the OpenAI reasoning and embedding providers; configure `OPENAI_API_KEY`, ingest with `python -m backend.policy_ingest --provider openai`, and rebuild/publish the policy index. Missing live credentials or policy artifacts produce unavailable/error results rather than fake-provider fallback.
+`EXECUTION_MODE=DEMO` selects deterministic reasoning and fake embeddings. In `LIVE`, `AI_PROVIDER` and `EMBEDDING_PROVIDER` independently select OpenAI or Gemini. Gemini uses the official `google-genai` SDK, manual tool calls, and configurable `GEMINI_MODEL`/`GEMINI_EMBEDDING_MODEL`. Verified defaults are `gemini-4-hydrogen` and `gemini-embedding-001` at 768 dimensions. See [Gemini setup](docs/DEPLOYMENT.md#gemini-configuration).
 
-Live OpenAI reasoning, function calling, embedding generation, and policy-grounded operation have **not been verified in this environment** because no API key is configured. Instructions for an explicitly authorized bounded smoke test are in [deployment guide](docs/DEPLOYMENT.md). Demo and live modes both mutate only the simulated enterprise database.
+For Gemini, use a separate `DATABASE_URL=sqlite:///./data/xfactor-gemini.db` and `POLICY_INDEX_DIRECTORY=./data/policy-index-gemini`, then run `python -m backend.policy_ingest --provider gemini`. Ingestion/rebuild reject incompatible embedding spaces. No automatic ingestion occurs at startup.
+
+No live OpenAI or Gemini requests were made during this integration. Mocked tests verify the Gemini adapter; genuine live connectivity remains pending an explicitly approved smoke run. The smoke command requires `--confirm-live`, enforces call/input budgets, and uses temporary fictional data. Google documents different data handling for Gemini Free-tier use; Free-tier content may be used to improve its products. Both modes mutate only the simulated enterprise database.
 
 ## End-to-end demonstration
 

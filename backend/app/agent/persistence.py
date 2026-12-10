@@ -168,7 +168,8 @@ class ExecutionRepository:
                     driver.execute(f"PRAGMA busy_timeout = {original_timeout}").close()
 
     def create(self, state: AgentState, *, remaining_seconds: float,
-               initiated_by_user_id: UUID | None = None, submission_key: str | None = None) -> None:
+               initiated_by_user_id: UUID | None = None, submission_key: str | None = None,
+               provider_identity: dict[str, str] | None = None) -> None:
         payload = json.dumps(checkpoint_payload(state), separators=(",", ":"), ensure_ascii=True)
         with self._write_session(remaining_seconds) as session:
             session.add(AgentExecution(
@@ -177,6 +178,7 @@ class ExecutionRepository:
                 submission_key=submission_key,
                 status=state["status"].value, original_request=state["customer_request"],
                 checkpoint_json=payload, remaining_seconds=max(0.0, remaining_seconds),
+                **(provider_identity or {}),
             ))
             session.flush()
             AuditService.append_in_session(

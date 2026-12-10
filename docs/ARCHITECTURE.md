@@ -9,12 +9,15 @@ flowchart TB
     FastAPI --> Authentication[JWT account and role resolution]
     Authentication --> Services[Agent, approval, resource, audit services]
     Services --> Graph[LangGraph bounded state machine]
-    Graph --> Model[DemoProvider or OpenAIProvider]
+    Graph --> Factory[Trusted provider factory]
+    Factory --> Demo[Deterministic demo provider]
+    Factory --> OpenAI[OpenAI reasoning provider]
+    Factory --> Gemini[Gemini reasoning provider]
     Graph --> Catalog[Validated allowlisted tool catalog]
     Catalog --> Enterprise[Enterprise service layer]
     Enterprise --> SQLite[(SQLite + Alembic schema)]
     Graph --> Search[Policy search]
-    Search --> Embeddings[Fake demo or OpenAI embeddings]
+    Search --> Embeddings[Fake, OpenAI, or Gemini embeddings]
     Search --> FAISS[Checksummed local FAISS generations]
     Search --> SQLite
     Graph --> Approval[Approval request and lease service]
@@ -60,7 +63,11 @@ Prices, totals, payments, and refunds are stored in exact integer minor units th
 
 ## Provider selection and policy index
 
-`EXECUTION_MODE=DEMO` explicitly selects deterministic `DemoProvider` and `FakeEmbeddingProvider`. `EXECUTION_MODE=LIVE` selects `OpenAIProvider` and an OpenAI embedding provider only when its key and supported model are configured. A missing live provider is surfaced as unavailable; it is never replaced by a fake provider. Policy documents and their embeddings live in SQLite. FAISS generations live on disk, use an atomic `CURRENT` pointer, and include checksums and a source fingerprint to reject stale, incompatible, or corrupted data.
+`EXECUTION_MODE=DEMO` explicitly selects deterministic `DemoProvider` and `FakeEmbeddingProvider`. In `LIVE`, `AI_PROVIDER` selects OpenAI or Gemini reasoning and `EMBEDDING_PROVIDER` independently selects OpenAI or Gemini embeddings. `backend.app.providers` is the selection boundary; LangGraph and enterprise service contracts remain provider-neutral. Gemini declares functions manually with automatic SDK execution disabled. Proposals return through the existing argument validation, ownership, policy, approval, transaction, verification, and audit boundaries.
+
+Gemini function-call checkpoints store the original function-call parts and opaque signatures only; free-form thought text is not retained. Execution rows record provider/model identities so incompatible resumption is rejected. Legacy `legacy` executions fail closed under a new provider selection.
+
+Policy documents and embeddings live in SQLite. FAISS generations are atomic and record provider, model, dimensions, encoding identity, checksums, and source fingerprint. Gemini uses retrieval-document/query tasks. Ingestion and rebuild reject incompatible stored vectors. Use separate SQLite and FAISS paths for Gemini when previous vectors exist. Compatible legacy OpenAI/fake index generations can still be read when their model and dimension match.
 
 ## Legacy application boundary
 

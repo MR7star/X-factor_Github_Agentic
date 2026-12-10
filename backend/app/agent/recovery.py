@@ -48,6 +48,14 @@ class FailureClassification:
 
 _CODES: dict[str, FailureClassification] = {
     "PROVIDER_TIMEOUT": FailureClassification(FailureCategory.PROVIDER_TIMEOUT, RecoveryAction.RETRY, True, "Provider timed out."),
+    "GEMINI_RATE_LIMITED": FailureClassification(FailureCategory.TRANSIENT_INFRASTRUCTURE, RecoveryAction.RETRY, True, "Gemini is temporarily rate limited."),
+    "GEMINI_UNAVAILABLE": FailureClassification(FailureCategory.TRANSIENT_INFRASTRUCTURE, RecoveryAction.RETRY, True, "Gemini is temporarily unavailable."),
+    "GEMINI_NOT_CONFIGURED": FailureClassification(FailureCategory.PERMANENT_FAILURE, RecoveryAction.ESCALATE, False, "Gemini credentials are not configured."),
+    "GEMINI_AUTH_ERROR": FailureClassification(FailureCategory.PERMANENT_FAILURE, RecoveryAction.ESCALATE, False, "Gemini credentials or permissions were rejected."),
+    "GEMINI_MODEL_UNAVAILABLE": FailureClassification(FailureCategory.PERMANENT_FAILURE, RecoveryAction.ESCALATE, False, "The configured Gemini model is unavailable."),
+    "GEMINI_QUOTA_EXHAUSTED": FailureClassification(FailureCategory.PERMANENT_FAILURE, RecoveryAction.ESCALATE, False, "Gemini quota is exhausted."),
+    "GEMINI_INVALID_REQUEST": FailureClassification(FailureCategory.PERMANENT_FAILURE, RecoveryAction.ESCALATE, False, "Gemini rejected the request."),
+    "GEMINI_SAFETY_BLOCKED": FailureClassification(FailureCategory.PERMANENT_FAILURE, RecoveryAction.ESCALATE, False, "Gemini blocked the request."),
     "DATABASE_BUSY": FailureClassification(FailureCategory.DATABASE_CONTENTION, RecoveryAction.RETRY, True, "Database is temporarily busy."),
     "TRANSIENT_INFRASTRUCTURE": FailureClassification(FailureCategory.TRANSIENT_INFRASTRUCTURE, RecoveryAction.RETRY, True, "A temporary dependency failed."),
     "INVALID_ARGUMENTS": FailureClassification(FailureCategory.INVALID_TOOL_ARGUMENTS, RecoveryAction.STOP, False, "Tool arguments are invalid."),

@@ -1,4 +1,5 @@
 import asyncio
+import base64
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
@@ -13,6 +14,7 @@ from alembic import command
 from alembic.config import Config
 from langsmith.run_helpers import get_tracing_context
 from openai.types.chat import ChatCompletion
+from google.genai import types as gemini_types
 from pydantic import SecretStr
 import pytest
 from sqlalchemy import func, select
@@ -22,6 +24,8 @@ from backend.app.agent.contracts import (
 )
 from backend.app.agent.approvals import ConcurrentResume, InvalidApprovalTransition, TrustedApproverContext
 from backend.app.agent.openai_provider import OpenAIProvider
+from backend.app.agent.gemini_provider import GeminiProvider
+from backend.app.agent.persistence import restore_checkpoint
 from backend.app.agent.provider import ProposedCall, ProviderError, ProviderTurn
 from backend.app.agent.service import AgentService
 from backend.app.agent.state import initialize_state
@@ -548,6 +552,102 @@ def test_openai_sdk_adapter_translates_tools_and_discards_assistant_prose(databa
     assert second_call["messages"][-1]["tool_call_id"] == "call_get_order_status"
     assert "private assistant prose" not in json.dumps(second_call["messages"])
     assert "private assistant prose" not in result.model_dump_json()
+
+
+def test_mocked_gemini_runs_existing_graph_without_executing_unapproved_mutations(database: Database) -> None:
+    def response(name: str, arguments: dict, call_id: str):
+        part = gemini_types.Part(function_call=gemini_types.FunctionCall(
+            name=name, args=arguments, id=call_id,
+        ), thought_signature=b"opaque-test-signature")
+        return gemini_types.GenerateContentResponse(candidates=[gemini_types.Candidate(
+            content=gemini_types.Content(role="model", parts=[part]), finish_reason="STOP",
+        )])
+
+    class Models:
+        def __init__(self):
+            self.responses = [
+                response("get_order_status", {"order_number": RIVER_ORDER}, "gemini-read-1"),
+                response("finish_resolution", {
+                    "outcome": "completed", "objective": "information", "evidence_ids": ["e1"],
+                }, "gemini-finish-1"),
+            ]
+            self.kwargs = []
+
+        async def generate_content(self, **kwargs):
+            self.kwargs.append(kwargs)
+            return self.responses.pop(0)
+
+    models = Models()
+    client = SimpleNamespace(aio=SimpleNamespace(models=models))
+    settings = Settings(_env_file=None, GEMINI_MODEL="mock-gemini", OPENAI_API_KEY=None)
+    provider = GeminiProvider(settings, client=client)
+    result = run(database, provider, request=f"Show the status of {RIVER_ORDER}.")
+
+    assert result.status is ExecutionStatus.COMPLETED
+    assert result.tool_calls == 1
+    assert result.observations[0].tool == "get_order_status"
+    assert all(item.tool not in {"process_refund", "process_replacement"}
+               for item in result.observations)
+    assert all(call["config"].automatic_function_calling.disable is True for call in models.kwargs)
+    assert models.kwargs[1]["contents"][-1].parts[0].function_response.name == "get_order_status"
+    assert models.kwargs[1]["contents"][-2].parts[0].thought_signature == b"opaque-test-signature"
+    assert "opaque-test-signature" not in result.model_dump_json()
+    assert count(database, Refund) == 0
+    assert count(database, Replacement) == 0
+    with database.session() as session:
+        row = session.get(AgentExecution, result.execution_id)
+        saved = json.loads(row.checkpoint_json)
+        assert saved["messages"][2]["gemini_parts"][0]["thought_signature"] == base64.b64encode(
+            b"opaque-test-signature"
+        ).decode("ascii")
+        restored = restore_checkpoint(row.checkpoint_json, execution_id=row.id, timeout_seconds=30)
+        assert restored["messages"] == saved["messages"]
+
+
+def test_gemini_checkpoint_rejects_provider_mismatch_before_approved_resume(database: Database) -> None:
+    def response(name: str, arguments: dict, call_id: str):
+        return gemini_types.GenerateContentResponse(candidates=[gemini_types.Candidate(
+            content=gemini_types.Content(role="model", parts=[gemini_types.Part(
+                function_call=gemini_types.FunctionCall(name=name, args=arguments, id=call_id),
+            )]), finish_reason="STOP",
+        )])
+
+    class Models:
+        def __init__(self):
+            self.responses = [
+                response("search_enterprise_policy", {
+                    "query": "refund eligibility captured partial full balance approval",
+                    "category": "refund", "result_count": 10,
+                }, "gemini-policy-1"),
+                response("process_refund", {"payment_reference": AVERY_PAYMENT, "amount": "39.90"},
+                         "gemini-refund-1"),
+            ]
+
+        async def generate_content(self, **_kwargs):
+            return self.responses.pop(0)
+
+    settings = Settings(_env_file=None, AI_PROVIDER="gemini", GEMINI_MODEL="mock-gemini-a",
+                        GEMINI_API_KEY=SecretStr("synthetic-gemini-token"),
+                        POLICY_INDEX_DIRECTORY=str(database.policy_test_root))
+    service = AgentService(settings, database, GeminiProvider(settings,
+                            client=SimpleNamespace(aio=SimpleNamespace(models=Models()))),
+                           policy_provider=FakeEmbeddingProvider())
+    context = TrustedCustomerContext(customer_id=AVERY)
+    pending = asyncio.run(service.run("Refund my eligible partial payment.", trusted_context=context))
+    assert pending.status is ExecutionStatus.REQUIRES_APPROVAL
+    with database.session() as session:
+        row = session.get(AgentExecution, pending.execution_id)
+        assert row.ai_provider == "gemini" and row.ai_model == "mock-gemini-a"
+    service.approve(pending.approval_id, caller=TrustedApproverContext(approver_id="reviewer"),
+                    reason="Reviewed the synthetic request.")
+
+    mismatched_settings = settings.model_copy(update={"GEMINI_MODEL": "mock-gemini-b"})
+    mismatched = AgentService(mismatched_settings, database, GeminiProvider(
+        mismatched_settings, client=SimpleNamespace(aio=SimpleNamespace(models=Models()))),
+        policy_provider=FakeEmbeddingProvider())
+    with pytest.raises(ValueError, match="provider configuration"):
+        asyncio.run(mismatched.resume_approved(pending.approval_id, trusted_context=context))
+    assert count(database, Refund) == 0
 
 
 def test_durable_human_approval_pauses_and_resumes_exact_refund(database: Database) -> None:

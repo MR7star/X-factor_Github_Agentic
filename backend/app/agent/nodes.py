@@ -33,6 +33,14 @@ FUNCTION_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 PROVIDER_MESSAGES = {
     "OPENAI_NOT_CONFIGURED": "An OpenAI API key is required for the configured provider.",
+    "GEMINI_NOT_CONFIGURED": "A Gemini API key is required for the configured provider.",
+    "GEMINI_AUTH_ERROR": "Gemini rejected the configured credentials or permissions.",
+    "GEMINI_MODEL_UNAVAILABLE": "The configured Gemini model is unavailable to this project.",
+    "GEMINI_QUOTA_EXHAUSTED": "Gemini quota is exhausted for this project.",
+    "GEMINI_RATE_LIMITED": "Gemini is temporarily rate limited; retry later.",
+    "GEMINI_INVALID_REQUEST": "Gemini rejected the configured request.",
+    "GEMINI_SAFETY_BLOCKED": "Gemini blocked the request under its safety settings.",
+    "GEMINI_UNAVAILABLE": "Gemini is temporarily unavailable.",
     "PROVIDER_ERROR": "The model provider could not complete the request.",
     "PROVIDER_TIMEOUT": "The model provider timed out.",
     "INVALID_PROVIDER_RESPONSE": "The model provider returned an invalid decision.",
@@ -378,7 +386,10 @@ class AgentNodes:
                     "arguments": call.proposal.arguments if len(call.proposal.arguments) <= 4096 else "{}",
                 },
             }
-            messages = [*messages, {"role": "assistant", "tool_calls": [assistant_call]}, {
+            assistant_message = {"role": "assistant", "tool_calls": [assistant_call]}
+            if call.proposal.provider_metadata:
+                assistant_message["gemini_parts"] = call.proposal.provider_metadata
+            messages = [*messages, assistant_message, {
                 "role": "tool", "tool_call_id": effective_id, "content": observation.model_dump_json(),
             }]
             pending_index = index

@@ -13,6 +13,10 @@ class PolicyVersionConflict(ValueError):
     pass
 
 
+class EmbeddingSpaceConflict(ValueError):
+    """Refuse to overwrite persisted vectors from another provider or encoding."""
+
+
 def ingest_directory(session: Session, directory: str | Path, provider: EmbeddingProvider,
                      *, chunk_size: int = 900, overlap: int = 120) -> dict[str, int]:
     root = Path(directory)
@@ -36,7 +40,7 @@ def ingest_directory(session: Session, directory: str | Path, provider: Embeddin
                 same_vectors = True
                 for row in existing.chunks:
                     try:
-                        same_vectors = (same_vectors and row.embedding_model == provider.model
+                        same_vectors = (same_vectors and row.embedding_model == provider.identity
                                         and len(json.loads(row.embedding_json)) == provider.dimension)
                     except (TypeError, json.JSONDecodeError):
                         same_vectors = False
@@ -48,14 +52,22 @@ def ingest_directory(session: Session, directory: str | Path, provider: Embeddin
                     if not active_changed:
                         stats["unchanged"] += 1
                     continue
+                prior_space = existing.embedding_model
+                if prior_space != provider.identity and not (
+                    provider.provider_id == "openai" and prior_space == provider.model
+                ):
+                    raise EmbeddingSpaceConflict(
+                        "Existing policy embeddings belong to another provider or encoding; use a separate database and index."
+                    )
                 vectors = []
                 for offset in range(0, len(chunks), 64):
                     batch = chunks[offset:offset + 64]
-                    vectors.extend(validate_vectors(provider.embed([chunk.text for chunk in batch]),
+                    embed_documents = getattr(provider, "embed_documents", provider.embed)
+                    vectors.extend(validate_vectors(embed_documents([chunk.text for chunk in batch]),
                                                     provider.dimension, len(batch)))
                 for row in list(existing.chunks):
                     session.delete(row)
-                existing.embedding_model = provider.model
+                existing.embedding_model = provider.identity
                 existing.title = meta.title
                 existing.source = path.name
                 existing.effective_date = meta.effective_date
@@ -66,7 +78,7 @@ def ingest_directory(session: Session, directory: str | Path, provider: Embeddin
                         document_id=existing.id, chunk_identifier=chunk.identifier, ordinal=chunk.ordinal,
                         section_identifier=chunk.section_identifier, section_title=chunk.section_title,
                         text=chunk.text, embedding_json=json.dumps(vector, separators=(",", ":")),
-                        embedding_model=provider.model,
+                        embedding_model=provider.identity,
                     ) for chunk, vector in zip(chunks, vectors)
                 ])
                 session.flush()
@@ -79,12 +91,13 @@ def ingest_directory(session: Session, directory: str | Path, provider: Embeddin
         vectors = []
         for offset in range(0, len(chunks), 64):
             batch = chunks[offset:offset + 64]
-            vectors.extend(validate_vectors(provider.embed([chunk.text for chunk in batch]),
+            embed_documents = getattr(provider, "embed_documents", provider.embed)
+            vectors.extend(validate_vectors(embed_documents([chunk.text for chunk in batch]),
                                             provider.dimension, len(batch)))
         document = PolicyDocument(
             policy_identifier=meta.policy_identifier, title=meta.title, version=meta.version,
             source=path.name, effective_date=meta.effective_date, active=meta.active,
-            category=meta.category, content_hash=parsed.content_hash, embedding_model=provider.model,
+            category=meta.category, content_hash=parsed.content_hash, embedding_model=provider.identity,
         )
         session.add(document)
         session.flush()
@@ -93,7 +106,7 @@ def ingest_directory(session: Session, directory: str | Path, provider: Embeddin
                 document_id=document.id, chunk_identifier=chunk.identifier, ordinal=chunk.ordinal,
                 section_identifier=chunk.section_identifier, section_title=chunk.section_title,
                 text=chunk.text, embedding_json=json.dumps(vector, separators=(",", ":")),
-                embedding_model=provider.model,
+                embedding_model=provider.identity,
             ) for chunk, vector in zip(chunks, vectors)
         ])
         session.flush()

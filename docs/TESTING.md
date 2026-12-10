@@ -15,6 +15,8 @@ python -m compileall -q backend frontend app.py main.py
 
 The default test suite uses temporary SQLite files and fake providers. It does not make live OpenAI calls or use the configured development database for test records. Policy tests use temporary index directories. Migration tests upgrade, downgrade, and re-upgrade an isolated database.
 
+Gemini adapter tests mock SDK responses and never call Google. They cover provider selection, tool conversion, manual execution, continuation signatures, embedding task types, error classification, and response validation. `python -m backend.gemini_smoke` without `--confirm-live` checks local configuration and sends no API request.
+
 ## Coverage interpretation
 
 The Stage 9 release run passed **178 tests with 89% total coverage across `backend.app` (4,189 statements, 453 missed)**, exceeding the 80% target. Critical exercised areas include database constraints (92%+ type coverage, 100% models), policy indexing (92%), audit (93%), authentication routes (94%), readiness (100%), and application setup (95%). Lower coverage remains in execution routes (70%), enterprise resource routes (64%), policy routes (73%), approval workflow (79%), and external OpenAI provider branches (74%). Read the terminal `MISS` column or local `htmlcov/index.html` to inspect unexecuted paths. Coverage is a diagnostic, not proof of security: provider integration, filesystem corruption, additional race windows, and deployment still need targeted review. No modules are excluded merely to improve the total.

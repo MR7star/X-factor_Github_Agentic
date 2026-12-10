@@ -16,9 +16,16 @@ class Settings(BaseSettings):
     AUTH_SIGNING_KEY: SecretStr | None = None
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, ge=1, le=1440)
     EXECUTION_MODE: str = Field(default="LIVE", pattern="^(DEMO|LIVE)$")
+    AI_PROVIDER: str = Field(default="openai", pattern="^(openai|gemini)$")
+    EMBEDDING_PROVIDER: str = Field(default="openai", pattern="^(openai|gemini)$")
     OPENAI_API_KEY: SecretStr | None = None
     OPENAI_MODEL: str = Field(default="gpt-5-mini", min_length=1)
     OPENAI_EMBEDDING_MODEL: str = Field(default="text-embedding-3-small", min_length=1)
+    GEMINI_API_KEY: SecretStr | None = None
+    GEMINI_MODEL: str = Field(default="gemini-4-hydrogen", min_length=1)
+    GEMINI_EMBEDDING_MODEL: str = Field(default="gemini-embedding-001", min_length=1)
+    GEMINI_EMBEDDING_DIMENSION: int = Field(default=768, ge=128, le=3072)
+    GEMINI_MAX_OUTPUT_TOKENS: int = Field(default=4096, ge=1, le=65536)
     POLICY_DOCUMENT_DIRECTORY: str = "./backend/policies"
     POLICY_INDEX_DIRECTORY: str = "./data/policy-index"
     POLICY_CHUNK_SIZE: int = Field(default=900, ge=100, le=10000)
@@ -41,6 +48,8 @@ class Settings(BaseSettings):
             raise ValueError("POLICY_CHUNK_OVERLAP must be smaller than POLICY_CHUNK_SIZE.")
         if self.AGENT_RETRY_MAX_DELAY_SECONDS < self.AGENT_RETRY_BASE_DELAY_SECONDS:
             raise ValueError("AGENT_RETRY_MAX_DELAY_SECONDS must be at least the retry base delay.")
+        self.AI_PROVIDER = self.AI_PROVIDER.lower()
+        self.EMBEDDING_PROVIDER = self.EMBEDDING_PROVIDER.lower()
         auth_key = self.AUTH_SIGNING_KEY.get_secret_value().strip() if self.AUTH_SIGNING_KEY else ""
         if self.APP_ENV.lower() in {"production", "prod"} and len(auth_key) < 32:
             raise ValueError("AUTH_SIGNING_KEY must be configured in production.")

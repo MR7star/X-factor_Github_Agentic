@@ -17,7 +17,6 @@ from backend.app.agent.contracts import (
 from backend.app.agent.database import DeadlineReached
 from backend.app.agent.graph import build_graph
 from backend.app.agent.nodes import AgentNodes
-from backend.app.agent.openai_provider import OpenAIProvider
 from backend.app.agent.persistence import ExecutionRepository, restore_checkpoint
 from backend.app.agent.provider import ModelProvider
 from backend.app.agent.state import initialize_state
@@ -25,6 +24,7 @@ from backend.app.agent.tool_execution import ToolExecutor
 from backend.app.core.config import Settings
 from backend.app.db.session import Database
 from backend.app.audit.service import AuditService
+from backend.app.providers import build_agent_provider
 
 
 class AgentService:
@@ -39,7 +39,9 @@ class AgentService:
             database, expiry_minutes=settings.APPROVAL_EXPIRY_MINUTES,
             resume_lease_seconds=max(60, ceil(settings.AGENT_TIMEOUT_SECONDS) + 5),
         )
-        model = provider if provider is not None else OpenAIProvider(settings)
+        model = provider if provider is not None else build_agent_provider(settings)
+        self.agent_provider = model
+        self.embedding_provider = policy_provider or (tool_executor.policy_provider if tool_executor else None)
         executor = tool_executor or ToolExecutor(database, settings=settings, policy_provider=policy_provider)
         self.executor = executor
         nodes = AgentNodes(
@@ -67,10 +69,12 @@ class AgentService:
             return self._result(state)
         try:
             if initiated_by_user_id is None and submission_key is None:
-                self.repository.create(state, remaining_seconds=self.settings.AGENT_TIMEOUT_SECONDS)
+                self.repository.create(state, remaining_seconds=self.settings.AGENT_TIMEOUT_SECONDS,
+                                       provider_identity=self._provider_identity())
             else:
                 self.repository.create(state, remaining_seconds=self.settings.AGENT_TIMEOUT_SECONDS,
-                                       initiated_by_user_id=initiated_by_user_id, submission_key=submission_key)
+                                       initiated_by_user_id=initiated_by_user_id, submission_key=submission_key,
+                                       provider_identity=self._provider_identity())
         except SQLAlchemyError:
             if monotonic() < state["deadline"]:
                 raise
@@ -103,6 +107,7 @@ class AgentService:
                 execution.checkpoint_json, execution_id=execution.id,
                 timeout_seconds=max(0.001, remaining),
             )
+            self._ensure_provider_compatible(execution)
             if state["context"].customer_id != trusted_context.customer_id:
                 raise ValueError("Execution customer does not match the trusted context.")
             AuditService(self.database).append(
@@ -178,6 +183,7 @@ class AgentService:
                 row.checkpoint_json, execution_id=execution_id,
                 timeout_seconds=max(0.001, row.remaining_seconds),
             )
+            self._ensure_provider_compatible(row)
             if state["context"].customer_id != trusted_context.customer_id:
                 raise ValueError("Execution customer does not match the trusted context.")
             AuditService(self.database).append(
@@ -204,6 +210,27 @@ class AgentService:
         except Exception:
             self.approvals.release_resume(execution_id, lease_token=lease_token)
             raise
+
+    @staticmethod
+    def _identity(provider, *, default: str = "none") -> tuple[str, str]:
+        if provider is None:
+            return default, default
+        return (str(getattr(provider, "provider_id", type(provider).__name__.lower()))[:32],
+                str(getattr(provider, "model", type(provider).__name__))[:128])
+
+    def _provider_identity(self) -> dict[str, str]:
+        ai_provider, ai_model = self._identity(self.agent_provider)
+        embedding_provider, identity = self._identity(self.embedding_provider)
+        if self.embedding_provider is not None:
+            identity = str(getattr(self.embedding_provider, "identity", identity))[:160]
+        return {"ai_provider": ai_provider, "ai_model": ai_model,
+                "embedding_provider": embedding_provider, "embedding_identity": identity}
+
+    def _ensure_provider_compatible(self, execution) -> None:
+        expected = self._provider_identity()
+        actual = {key: getattr(execution, key, "legacy") for key in expected}
+        if actual != expected:
+            raise ValueError("The execution checkpoint provider configuration does not match the configured providers.")
 
     @staticmethod
     def _result(state) -> AgentResult:

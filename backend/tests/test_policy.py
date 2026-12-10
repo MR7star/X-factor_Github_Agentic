@@ -23,7 +23,7 @@ from backend.app.policy.documents import PolicyValidationError, chunk_policy, pa
 from backend.app.policy.embeddings import EmbeddingError, FakeEmbeddingProvider, OpenAIEmbeddingProvider, validate_vectors
 from backend.app.policy.evaluation import evaluate_operation
 from backend.app.policy.index import PolicyIndexError, PolicyVectorIndex
-from backend.app.policy.ingestion import PolicyVersionConflict, ingest_directory
+from backend.app.policy.ingestion import EmbeddingSpaceConflict, PolicyVersionConflict, ingest_directory
 from backend.app.policy.search import PolicySearchInput, policy_search
 from backend.app.schemas.enterprise import PaymentLookup
 from backend.seed_demo import DEMO_CUSTOMER_IDS, seed_demo
@@ -94,19 +94,19 @@ def test_ingestion_is_repeatable_and_detects_version_rewrite(policy_env):
             ingest_directory(session, copy, provider)
 
 
-def test_ingestion_reembeds_on_model_change(policy_env):
+def test_ingestion_refuses_to_overwrite_another_embedding_space(policy_env):
     database, _, _, _ = policy_env
 
     class NewModel(FakeEmbeddingProvider):
         model = "fake-hash-v2"
 
     with database.session() as session, session.begin():
-        stats = ingest_directory(session, POLICIES, NewModel())
-    assert stats["reembedded"] == 5 and stats["documents"] == 0
+        with pytest.raises(EmbeddingSpaceConflict):
+            ingest_directory(session, POLICIES, NewModel())
     with database.session() as session:
         models = set(session.scalars(select(PolicyDocument.embedding_model)))
         chunk_models = set(session.scalars(select(PolicyChunk.embedding_model)))
-    assert models == chunk_models == {"fake-hash-v2"}
+    assert models == chunk_models == {"fake-hash-v1"}
 
 
 def test_fake_embeddings_are_deterministic_and_validate_dimensions():
@@ -194,6 +194,22 @@ def test_incompatible_and_corrupted_index_detection(policy_env):
     with database.session() as session:
         with pytest.raises(PolicyIndexError, match="integrity"):
             index.search(session, "refund", top_k=2, min_score=0.1)
+
+
+def test_rebuild_only_rejects_another_provider_with_same_vector_dimension(policy_env):
+    database, provider, root, _ = policy_env
+
+    class GeminiLikeProvider(FakeEmbeddingProvider):
+        provider_id = "gemini"
+        model = "same-dimension-gemini-model"
+
+        @property
+        def identity(self):
+            return "gemini:same-dimension-gemini-model:384:retrieval-document-query-v1"
+
+    with database.session() as session:
+        with pytest.raises(PolicyIndexError, match="another embedding space"):
+            PolicyVectorIndex(root, GeminiLikeProvider()).rebuild(session)
 
 
 def test_index_rebuild_restores_corrupted_files(policy_env):

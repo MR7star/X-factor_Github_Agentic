@@ -9,12 +9,14 @@ class ProposedCall:
     call_id: str
     name: str
     arguments: str
+    provider_metadata: dict | None = None
 
 
 @dataclass(frozen=True)
 class ProviderTurn:
     calls: tuple[ProposedCall, ...] = ()
     finish: FinishProposal | None = None
+    usage: dict | None = None
 
 
 @dataclass(frozen=True)

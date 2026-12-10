@@ -2,6 +2,17 @@
 
 All seeded records are synthetic. The repeatable `backend.seed_demo` command inserts deterministic UUID records only when absent and does not overwrite prior demo operations.
 
+## Gemini demonstration isolation
+
+Keep Gemini's embedding space separate from existing demo/OpenAI data. Configure `EXECUTION_MODE=LIVE`, `AI_PROVIDER=gemini`, `EMBEDDING_PROVIDER=gemini`, and Gemini credentials/models. Use a separate database and index:
+
+```env
+DATABASE_URL=sqlite:///./data/xfactor-gemini.db
+POLICY_INDEX_DIRECTORY=./data/policy-index-gemini
+```
+
+Then run `python -m alembic upgrade head`, `python -m backend.seed_demo`, and `python -m backend.policy_ingest --provider gemini`. Ingestion makes embedding API calls and is never automatic at startup. Use only fictional data.
+
 ## Scenarios
 
 | Scenario | Seeded account | Expected use |

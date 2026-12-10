@@ -45,6 +45,7 @@ Only scoped `APPROVER` accounts and `ADMIN` accounts may access the approval que
 - `GET /api/v1/audit/executions/{execution_id}` — scoped chronological audit history.
 - `GET /api/v1/verification/executions/{execution_id}` — scoped independent verification records.
 - `GET /api/v1/dashboard/summary` — scoped counts from persisted application data.
+- `GET /api/v1/runtime` — authenticated, non-secret execution mode, reasoning/embedding providers and models, and validated policy-index readiness for the Streamlit overview.
 
 ## Input and error handling
 

@@ -91,3 +91,44 @@ Do not put the key into command history or committed Compose files. In live mode
 - **Approver sees no requests:** verify the account has an explicit scope for the request's customer and sign out/in after scope changes.
 - **SQLite locked:** the database serializes writers; avoid running multiple backend containers against the same file. Retry bounded transient failures and inspect long-running requests.
 - **FAISS import/build issue:** verify that the Linux platform and Python 3.12 have a compatible `faiss-cpu` wheel. The current Windows environment did not have Docker, so Linux image compatibility remains to be checked by CI.
+
+## Gemini configuration
+
+The model defaults checked against Google's current documentation on 2026-12-10 are stable, function-calling-capable `gemini-4-hydrogen` and text-only `gemini-embedding-001` at 768 dimensions. Both have a Free tier in the current pricing documentation. Google documents different data handling for that tier: Free-tier content may be used to improve products. Use fictional data only. References: [models](https://ai.google.dev/gemini-api/docs/models/gemini-4-hydrogen), [manual function calling](https://ai.google.dev/gemini-api/docs/function-calling), [embeddings](https://ai.google.dev/gemini-api/docs/embeddings), [pricing and data terms](https://ai.google.dev/gemini-api/docs/pricing), [Python SDK](https://googleapis.github.io/python-genai/).
+
+Set values in the server-side `.env` (do not use a request or frontend to select providers):
+
+```env
+EXECUTION_MODE=LIVE
+AI_PROVIDER=gemini
+EMBEDDING_PROVIDER=gemini
+GEMINI_API_KEY=<your-server-side-key>
+GEMINI_MODEL=gemini-4-hydrogen
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+GEMINI_EMBEDDING_DIMENSION=768
+DATABASE_URL=sqlite:///./data/xfactor-gemini.db
+POLICY_INDEX_DIRECTORY=./data/policy-index-gemini
+```
+
+Install and initialize the isolated database/index:
+
+```powershell
+python -m pip install --require-hashes -r requirements-backend.lock
+python -m alembic upgrade head
+python -m backend.seed_demo
+python -m backend.policy_ingest --provider gemini
+uvicorn backend.app.main:app --reload
+```
+
+Run Streamlit separately with `streamlit run app.py`; it gets non-secret runtime details from authenticated `GET /api/v1/runtime` and cannot modify server provider selection. Policy ingestion supports `--provider fake|openai|gemini`; `--rebuild-only` rejects incompatible vector spaces. Startup never automatically ingests.
+
+The smoke command is a local configuration check unless explicitly opted in:
+
+```powershell
+python -m backend.gemini_smoke
+python -m backend.gemini_smoke --confirm-live --max-reasoning-calls 6 --max-embedding-inputs 64
+```
+
+The second command requires explicit consent, caps at eight reasoning calls and 128 embedding inputs, and defaults to six calls and 64 inputs. It creates temporary DB/index paths and fictional data, probes manual function proposal/response without executing the proposed operation, retrieves a synthetic policy, then runs a read-only seeded order-status request through the graph. A returned operation proposal does not itself execute an enterprise tool. No actual external smoke request was made during this integration.
+
+OpenAI remains supported with `AI_PROVIDER=openai` and/or `EMBEDDING_PROVIDER=openai`; `DEMO` remains deterministic. Selected provider credentials are independent, and the app never silently falls back between providers.
