@@ -108,6 +108,13 @@ def _render_information(observation: ToolObservation) -> str:
             return f"Recorded payments: {payments}." if payments else "This order has no recorded payments."
         case "get_refundable_amount":
             return f"The payment has {data['refundable_amount']} available for a simulated refund."
+        case "search_enterprise_policy":
+            if data["retrieval_status"] == "no_match":
+                return "No active policy evidence matched that question."
+            return "Policy evidence: " + "; ".join(
+                f"{row['policy_identifier']} v{row['version']} §{row['section_identifier']}"
+                for row in data["results"]
+            ) + "."
     raise ValueError("Unexpected read tool in the outcome.")
 
 
@@ -172,6 +179,18 @@ def evaluate(state: AgentState, database: Database) -> dict:
         except SQLAlchemyError:
             return _unverified(state, failed=True)
         response = " ".join(map(_render_mutation, operations.values()))
+
+    cited = []
+    source_observations = selected if finish.objective == "information" else state["observations"]
+    for observation in source_observations:
+        if observation.tool != "search_enterprise_policy" or not observation.success or not observation.data:
+            continue
+        for row in observation.data.get("results", []):
+            citation = f"{row['policy_identifier']} v{row['version']} §{row['section_identifier']}"
+            if citation not in cited:
+                cited.append(citation)
+    if cited and finish.objective != "information":
+        response += " Policy basis: " + "; ".join(cited) + "."
 
     return {
         "status": ExecutionStatus.COMPLETED, "objective": Objective(finish.objective), "final_response": response,

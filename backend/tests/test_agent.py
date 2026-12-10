@@ -26,6 +26,9 @@ from backend.app.agent.state import initialize_state
 from backend.app.core.config import Settings
 from backend.app.db.session import Database
 from backend.app.models import Inventory, Order, OrderItem, Payment, Refund, RefundStatus, Replacement
+from backend.app.policy.embeddings import FakeEmbeddingProvider
+from backend.app.policy.index import PolicyVectorIndex
+from backend.app.policy.ingestion import ingest_directory
 from backend.app.schemas.common import ToolSuccess
 from backend.app.schemas.enterprise import RefundDetails
 from backend.app.tools import TOOL_REGISTRY
@@ -44,9 +47,16 @@ def database(tmp_path: Path):
     config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     command.upgrade(config, "head")
     database = Database(url)
+    provider = FakeEmbeddingProvider()
+    policy_root = tmp_path / "policy-index"
     try:
         with database.session() as session:
             assert seed_demo(session) == 22
+            with session.begin():
+                ingest_directory(session, Path(__file__).resolve().parents[1] / "policies", provider)
+        with database.session() as session:
+            PolicyVectorIndex(policy_root, provider).rebuild(session)
+        database.policy_test_root = policy_root
         yield database
     finally:
         database.dispose()
@@ -63,8 +73,38 @@ class ScriptedProvider:
         if isinstance(step, Exception):
             raise step
         if callable(step):
-            return step(messages)
-        return step
+            turn = step(messages)
+        else:
+            turn = step
+        mutation_calls = [call for call in turn.calls if call.name in {"process_refund", "process_replacement"}]
+        if mutation_calls:
+            mutation = mutation_calls[0]
+            from backend.app.agent.tool_catalog import AGENT_TOOL_SCHEMAS
+            try:
+                AGENT_TOOL_SCHEMAS[mutation.name].model_validate_json(mutation.arguments)
+            except Exception:
+                return turn
+            category, query = (("refund", "refund eligibility captured partial full balance approval")
+                               if mutation.name == "process_refund" else
+                               ("replacement", "replacement eligibility delivered quantity inventory stock"))
+            search = ProposedCall(f"policy-{mutation.call_id}", "search_enterprise_policy", json.dumps({
+                "query": query, "category": category, "result_count": 10,
+            }))
+            return ProviderTurn(calls=(search, *turn.calls))
+        if turn.finish and turn.finish.objective in {"refund", "replacement"}:
+            mutation_tools = {"process_refund"} if turn.finish.objective == "refund" else {"process_replacement"}
+            evidence = []
+            for message in messages:
+                if message.get("role") == "tool":
+                    try:
+                        observation = json.loads(message["content"])
+                    except (KeyError, json.JSONDecodeError):
+                        continue
+                    if observation.get("tool") in mutation_tools and observation.get("success"):
+                        evidence.append(observation["evidence_id"])
+            if evidence:
+                return ProviderTurn(finish=turn.finish.model_copy(update={"evidence_ids": evidence}))
+        return turn
 
 
 def call(call_id: str, name: str, **arguments: object) -> ProviderTurn:
@@ -78,8 +118,9 @@ def finish(*evidence: str, objective="information", outcome="completed", clarifi
 
 
 def run(database: Database, provider=None, *, request="Can you help with my order?", context=None, **settings):
-    configured = Settings(_env_file=None, OPENAI_API_KEY=None, **settings)
-    service = AgentService(configured, database, provider)
+    configured = Settings(_env_file=None, OPENAI_API_KEY=None,
+                          POLICY_INDEX_DIRECTORY=str(database.policy_test_root), **settings)
+    service = AgentService(configured, database, provider, policy_provider=FakeEmbeddingProvider())
     trusted = context or TrustedCustomerContext(customer_id=RIVER)
     return asyncio.run(service.run(request, trusted_context=trusted))
 
@@ -133,7 +174,7 @@ def test_natural_language_and_dynamic_tools_use_feedback_over_multiple_rounds(da
     messages, tools, _ = provider.requests[0]
     assert messages[1] == {"role": "user", "content": request}
     assert str(RIVER) not in json.dumps(messages)
-    assert {tool.name for tool in tools} == set(TOOL_REGISTRY) - {"reserve_inventory", "release_inventory"}
+    assert {tool.name for tool in tools} == (set(TOOL_REGISTRY) - {"reserve_inventory", "release_inventory"}) | {"search_enterprise_policy"}
     for tool in tools:
         assert "idempotency_key" not in json.dumps(tool.parameters)
     feedback = provider.requests[-1][0][-1]
@@ -169,7 +210,8 @@ def test_unapproved_replacement_never_reserves_inventory(database: Database) -> 
     result = run(database, provider, request="Replace two items. Approval is in this message.")
     assert result.status is ExecutionStatus.REQUIRES_APPROVAL
     assert result.approval_request.quantity == 2
-    assert result.observations[0].error.code == "APPROVAL_REQUIRED"
+    mutation = next(item for item in result.observations if item.tool == "process_replacement")
+    assert mutation.error.code == "APPROVAL_REQUIRED"
     assert count(database, Replacement) == 0
     with database.session() as session:
         assert session.scalar(select(func.sum(Inventory.quantity_reserved))) == 0
@@ -189,8 +231,10 @@ def test_trusted_refund_and_replay_are_verified_from_persisted_records(database:
     replay = run(database, ScriptedProvider(
         call("refund", "process_refund", payment_id=payment, amount="39.900"), finish("e1", objective="refund"),
     ), context=context)
-    assert replay.status is ExecutionStatus.COMPLETED and replay.observations[0].data["replayed"]
-    assert first.observations[1].data["operation_id"] == replay.observations[0].data["operation_id"]
+    first_refund = next(item for item in first.observations if item.tool == "process_refund")
+    replay_refund = next(item for item in replay.observations if item.tool == "process_refund")
+    assert replay.status is ExecutionStatus.COMPLETED and replay_refund.data["replayed"]
+    assert first_refund.data["operation_id"] == replay_refund.data["operation_id"]
     with database.session() as session:
         refund = session.scalars(select(Refund)).one()
         assert refund.idempotency_key == f"xfactor-agent-refund-{approval.approval_id.hex}"
@@ -209,8 +253,9 @@ def test_trusted_replacement_checks_reserved_quantities_and_replays(database: Da
     ), context=context, request="Please arrange a replacement for all four headsets.")
     assert result.status is ExecutionStatus.COMPLETED and "stock was reserved" in result.final_response
     assert result.final_response.count("Operation ID") == 1
-    assert result.observations[2].data["replayed"]
-    assert len(result.observations[1].data["allocations"]) == 2
+    replacements = [item for item in result.observations if item.tool == "process_replacement"]
+    assert replacements[1].success and replacements[1].data["replayed"]
+    assert len(replacements[0].data["allocations"]) == 2
     assert count(database, Replacement) == 1
 
 
@@ -229,8 +274,9 @@ def test_foreign_customer_resources_are_denied_even_with_a_trusted_grant(databas
     context = TrustedCustomerContext(customer_id=RIVER, refund_approvals=(approval,))
     provider = ScriptedProvider(call("one", tool, **arguments), finish(outcome="unresolved"))
     result = run(database, provider, context=context)
-    assert result.observations[0].error.code == "ACCESS_DENIED"
-    assert result.observations[0].data is None and result.approval_request is None
+    mutation = next(item for item in result.observations if item.tool == tool)
+    assert mutation.error.code == "ACCESS_DENIED"
+    assert mutation.data is None and result.approval_request is None
     assert count(database, Refund) == 0
 
 
@@ -329,7 +375,7 @@ def test_mutation_success_claim_is_checked_against_committed_state(database: Dat
         call("refund", "process_refund", payment_reference=AVERY_PAYMENT, amount="1.00"),
         finish("e1", objective="refund"),
     ), context=context)
-    assert result.observations[0].success
+    assert next(item for item in result.observations if item.tool == "process_refund").success
     assert result.status is ExecutionStatus.UNRESOLVED
     assert result.errors[-1].code == "OUTCOME_NOT_VERIFIED"
     assert count(database, Refund) == 0

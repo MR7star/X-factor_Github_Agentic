@@ -498,3 +498,68 @@ The fake provider demonstrates order lookup and the refund approval gate. It use
 ### Remaining limitations
 
 The internal service expects trusted identity and grants from its caller. Stage 4 holds run state in memory and returns a structured approval request for the caller to handle. Persistent workflow checkpoints, approval resumption, and independent business verification are later stages. Completed refunds and replacement reservations describe the simulator's records. The evaluator verifies observable effects and factual tool evidence. It depends on the model to select evidence relevant to the customer's wording.
+
+## 15. Stage 5 Policy Intelligence and Retrieval
+
+### Architecture and documents
+
+Stage 5 adds a local policy knowledge base. Markdown policy sources live in `backend/policies/`; the current five documents have explicit fictional-demo identifiers, versions, effective dates, categories, and sections. Plain-text files use the same metadata header. PDF/OCR and startup ingestion are intentionally absent. `PolicyDocument` stores version metadata, active state, SHA-256 content hash, and embedding model. `PolicyChunk` stores stable chunk IDs, section metadata, text, model name, and the source vector as JSON in SQLite so a FAISS index can be rebuilt without provider calls.
+
+Each file begins with this small YAML-style metadata block (parsed without adding a YAML dependency), followed by Markdown sections:
+
+```markdown
+---
+policy_id: DEMO-REFUND-001
+title: Demonstration Refund Eligibility
+version: 1.0
+effective_date: 2026-01-01
+category: refund
+active: true
+---
+# Fictional demonstration policy
+## Full and partial refunds
+...
+```
+
+The ingestion pipeline normalizes line endings and whitespace, splits on Markdown section headings, applies configurable size and overlap, and hashes policy/version/section/ordinal/text for stable chunk IDs. Re-ingestion of an identical version is a no-op. Changing content or metadata without incrementing the version is rejected. Multiple active versions may be stored so the evaluator can detect conflicts and fail closed.
+
+### Embeddings, ingestion, and FAISS
+
+The `EmbeddingProvider` protocol has an official OpenAI implementation using the existing SDK and a deterministic token-hash implementation for offline tests and demonstrations. OpenAI calls are batched in groups of at most 64 and do not retry silently. Vector count, finite values, nonzero vectors, dimensions, and model labels are validated. The fake model uses a separate `fake-hash-v1` index directory and is never selected as a fallback for OpenAI.
+
+After upgrading the database, ingest and publish an index explicitly from the repository root:
+
+```powershell
+python -m alembic upgrade head
+$env:OPENAI_API_KEY = "<configured key>"
+python -m backend.policy_ingest --provider openai
+```
+
+For offline local demonstration data, use the separate fake embedding namespace:
+
+```powershell
+python -m backend.policy_ingest --provider fake
+python -m backend.policy_ingest --provider fake --rebuild-only
+```
+
+`OPENAI_EMBEDDING_MODEL` defaults to `text-embedding-3-small` (1,536 dimensions); the provider also maps `text-embedding-3-large` to 3,072 and `text-embedding-ada-002` to 1,536. Unknown model names fail explicitly until their dimension is supported. `POLICY_DOCUMENT_DIRECTORY`, `POLICY_INDEX_DIRECTORY`, `POLICY_CHUNK_SIZE`, `POLICY_CHUNK_OVERLAP`, `POLICY_RETRIEVAL_TOP_K`, and `POLICY_RETRIEVAL_MIN_SCORE` are configurable through environment variables or `.env`. No API key is needed for application startup, tests, or `python -m backend.policy_demo`.
+
+FAISS uses `IndexFlatIP` with L2-normalized vectors, so reported scores are cosine similarities. Index generations are written to a new local directory and published by atomically replacing a small `CURRENT` pointer file. Each generation includes a manifest with model, dimension, row count, database fingerprint, and index-file checksum. Retrieval verifies the local files, model/dimension, chunk mapping, and active SQLite snapshot. If SQLite commits but publication is interrupted, retrieval returns `unavailable` for a stale index; rerun ingestion or `--rebuild-only` to repair it. Never copy or load index files from untrusted sources. Old immutable generations are retained so readers that already opened the previous pointer are not disrupted; operators may periodically remove old generations while the index is idle.
+
+### Retrieval tool and graph boundary
+
+The agent allowlist includes `search_enterprise_policy`. Its input is a 3–1,000 character query, optional category, and a result count bounded to 1–10. Results carry retrieval status (`matched`, `no_match`, or `unavailable`), excerpt, policy ID/version, section ID/title, score, source, and chunk ID. A no-match result contains no invented evidence. Final responses cite policy IDs and sections only from successful search observations.
+
+Policy excerpts are untrusted reference content. Prompt instructions label them as untrusted, and the application never converts prose to approvals. Before refund/replacement calls, the agent must have retrieved the corresponding active policy ID. A deterministic evaluator separately checks the trusted customer's ownership, one effective active policy version, captured/partially-refunded payment state, remaining amount including reserved refunds, delivered order, purchased/replaced quantities, and available stock. Stage 3 services repeat their own invariants in the mutation transaction. A failed or missing policy check blocks the mutation. An out-of-stock replacement does not automatically trigger a refund; a refund is separately assessed and requires an exact trusted refund grant. The graph does not encode a fixed replacement/refund chain.
+
+The current code-machine rules are refund/replacement ownership, exactly one effective active version, supported payment states and available refund balance, pending refund reservations, delivered orders, remaining purchased quantity, and current stock. Return windows, defect evidence, payment disputes/fraud, delivery dates, human escalation, and approval thresholds are informational because required facts or workflows are not modeled. The evaluator therefore fails closed where it can detect missing/conflicting prerequisites, while the agent must ask or escalate when an informational fact matters. Policy content cannot override Stage 4's application-supplied approval grants and approval-derived idempotency keys.
+
+### Demonstrations and tests
+
+`python -m backend.policy_demo` creates and deletes a temporary SQLite database and index, applies Alembic migrations, loads the fictional seed data, and uses fake embeddings. It prints eight outcomes for defective-product retrieval, replacement eligibility, out-of-stock/refund alternative, partial refund, missing policy, conflicting versions, injected policy text, and trusted approval. It does not touch the configured development database.
+
+Migration `c46dad864ec1` follows `c7b642a21d90` and creates the policy metadata and chunk tables. Run `python -m pytest` for the full suite. Policy tests create separate migrated SQLite files and temporary index directories and cover parsing, chunking, idempotent ingestion, version rewrite detection, embeddings, FAISS persistence/rebuild/corruption/staleness, filtering, citations, deterministic eligibility, injection and mutation gates, and migration downgrade/re-upgrade. The default test suite makes no live OpenAI calls. Use `python -m pip check`, `python -m alembic current`, and `python -m alembic check` for dependency/schema verification.
+
+### SQLite and future PostgreSQL considerations
+
+SQLite remains the source of truth for policy metadata and stored vectors. Its serialized writers are appropriate for this local demonstration scale but can bottleneck simultaneous ingestion and enterprise traffic. The local FAISS files are not a distributed index or transactional database; interrupted publication is detected and repaired through a full rebuild. For a future PostgreSQL move, migrate policy metadata and embedding JSON/vector storage deliberately, keep policy IDs/version uniqueness and active-version conflict behavior, and rebuild FAISS from verified stored vectors. Do not assume the local index can be shared across application hosts; a later scale-out design must define an index artifact publication and cache invalidation protocol. PostgreSQL does not remove the need to coordinate metadata revisions with index generations.

@@ -5,6 +5,7 @@ from backend.app.models.order import Order
 from backend.app.models.order_item import OrderItem
 from backend.app.models.payment import Payment
 from backend.app.models.product import Product
+from backend.app.models.policy import PolicyChunk, PolicyDocument
 from backend.app.models.refund import Refund
 from backend.app.models.replacement import Replacement, ReplacementAllocation
 from backend.app.models.warehouse import Warehouse
@@ -18,6 +19,8 @@ __all__ = [
     "Payment",
     "PaymentStatus",
     "Product",
+    "PolicyChunk",
+    "PolicyDocument",
     "Refund",
     "RefundStatus",
     "Replacement",

@@ -150,7 +150,8 @@ class AgentNodes:
             elif objective == Objective.UNDERSTAND_REQUEST:
                 objective = Objective.INFORMATION
             try:
-                result = self.executor.execute(call, state["context"], f"e{tool_calls}", failures, state["deadline"])
+                result = self.executor.execute(call, state["context"], f"e{tool_calls}", failures,
+                                               state["deadline"], observations=observations)
             except DeadlineReached:
                 status = ExecutionStatus.LIMIT_REACHED
                 errors.append(TIME_LIMIT_ERROR)

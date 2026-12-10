@@ -19,6 +19,7 @@ dependencies = [
     "uvicorn[standard]>=0.30.0",
     "SQLAlchemy>=2.0.0,<3",
     "alembic>=1.13.0",
+    "faiss-cpu>=1.11.0,<2",
     "streamlit>=1.35.0",
 ]
 

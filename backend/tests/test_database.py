@@ -482,6 +482,7 @@ def test_alembic_migration_upgrade_and_downgrade(database_url: str) -> None:
     schema = {
         "customers", "products", "orders", "order_items", "warehouses", "inventories",
         "payments", "refunds", "replacements", "replacement_allocations", "alembic_version",
+        "policy_documents", "policy_chunks",
     }
     try:
         assert inspect(engine).get_table_names() == []

@@ -14,10 +14,13 @@ from backend.app.db.session import Database
 class AgentService:
     """Execute an isolated, bounded run with application-supplied customer identity."""
 
-    def __init__(self, settings: Settings, database: Database, provider: ModelProvider | None = None) -> None:
+    def __init__(self, settings: Settings, database: Database, provider: ModelProvider | None = None,
+                 *, policy_provider=None) -> None:
         self.settings = settings
         model = provider if provider is not None else OpenAIProvider(settings)
-        self._graph = build_graph(AgentNodes(settings, model, ToolExecutor(database)))
+        self._graph = build_graph(AgentNodes(
+            settings, model, ToolExecutor(database, settings=settings, policy_provider=policy_provider),
+        ))
 
     async def run(self, request: str, *, trusted_context: TrustedCustomerContext) -> AgentResult:
         initial = initialize_state(request, trusted_context, self.settings.AGENT_TIMEOUT_SECONDS)

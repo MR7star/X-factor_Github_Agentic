@@ -31,6 +31,10 @@ htmlcov/
 *-wal
 *-shm
 
+# Generated policy vector indexes
+data/policy-index/
+**/policy-index/
+
 # OS & IDE
 .DS_Store
 Thumbs.db
