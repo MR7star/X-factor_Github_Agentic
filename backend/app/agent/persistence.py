@@ -167,11 +167,14 @@ class ExecutionRepository:
                 if not connection.invalidated:
                     driver.execute(f"PRAGMA busy_timeout = {original_timeout}").close()
 
-    def create(self, state: AgentState, *, remaining_seconds: float) -> None:
+    def create(self, state: AgentState, *, remaining_seconds: float,
+               initiated_by_user_id: UUID | None = None, submission_key: str | None = None) -> None:
         payload = json.dumps(checkpoint_payload(state), separators=(",", ":"), ensure_ascii=True)
         with self._write_session(remaining_seconds) as session:
             session.add(AgentExecution(
                 id=state["execution_id"], customer_id=state["context"].customer_id,
+                initiated_by_user_id=initiated_by_user_id,
+                submission_key=submission_key,
                 status=state["status"].value, original_request=state["customer_request"],
                 checkpoint_json=payload, remaining_seconds=max(0.0, remaining_seconds),
             ))

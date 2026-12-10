@@ -17,6 +17,7 @@ class AgentExecution(Base):
 
     __tablename__ = "agent_executions"
     __table_args__ = (
+        UniqueConstraint("customer_id", "submission_key", name="uq_execution_customer_submission_key"),
         CheckConstraint("status IN ('RUNNING','PAUSED_FOR_APPROVAL','COMPLETED','FAILED','NEEDS_CLARIFICATION','REQUIRES_APPROVAL','UNRESOLVED','LIMIT_REACHED','ESCALATED','CANCELLED')", name="valid_status"),
         CheckConstraint("iterations >= 0 AND tool_calls >= 0 AND retry_count >= 0", name="nonnegative_counters"),
         CheckConstraint("state_version > 0", name="positive_state_version"),
@@ -24,6 +25,10 @@ class AgentExecution(Base):
     )
 
     customer_id: Mapped[UUID] = mapped_column(ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False)
+    initiated_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("app_users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    submission_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="RUNNING", index=True)
     original_request: Mapped[str] = mapped_column(Text, nullable=False)
     checkpoint_json: Mapped[str] = mapped_column(Text, nullable=False)

@@ -5,10 +5,20 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from backend.app.api.routes.health import router as health_router
+from backend.app.api.routes.auth import router as auth_router
+from backend.app.api.routes.executions import router as executions_router
+from backend.app.api.routes.approvals import router as approvals_router
+from backend.app.api.routes.resources import router as resources_router
+from backend.app.api.routes.policy import router as policy_router
+from backend.app.api.routes.audit import router as audit_router
+from backend.app.api.routes.dashboard import router as dashboard_router
+from backend.app.agent.demo_provider import DemoProvider
+from backend.app.agent.openai_provider import OpenAIProvider
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.logging import setup_logging
 from backend.app.db.session import Database
 from backend.app.exceptions.base import AppException
+from backend.app.policy.embeddings import FakeEmbeddingProvider, OpenAIEmbeddingProvider
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +44,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = resolved_settings
     application.state.database = database
+    if resolved_settings.EXECUTION_MODE == "DEMO":
+        application.state.agent_provider = DemoProvider()
+        application.state.embedding_provider = FakeEmbeddingProvider()
+    else:
+        application.state.agent_provider = OpenAIProvider(resolved_settings)
+        key = resolved_settings.OPENAI_API_KEY.get_secret_value().strip() if resolved_settings.OPENAI_API_KEY else ""
+        application.state.embedding_provider = (
+            OpenAIEmbeddingProvider(key, resolved_settings.OPENAI_EMBEDDING_MODEL) if key else None
+        )
 
     @application.exception_handler(AppException)
     async def app_exception_handler(
@@ -58,6 +77,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     application.include_router(health_router)
+    application.include_router(auth_router)
+    application.include_router(executions_router)
+    application.include_router(approvals_router)
+    application.include_router(resources_router)
+    application.include_router(policy_router)
+    application.include_router(audit_router)
+    application.include_router(dashboard_router)
     logger.info(
         "Initialized %s v%s (env=%s)",
         resolved_settings.APP_NAME,

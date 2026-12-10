@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
     DATABASE_URL: str | None = "sqlite:///./data/xfactor.db"
+    AUTH_SIGNING_KEY: SecretStr | None = None
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, ge=1, le=1440)
+    EXECUTION_MODE: str = Field(default="LIVE", pattern="^(DEMO|LIVE)$")
     OPENAI_API_KEY: SecretStr | None = None
     OPENAI_MODEL: str = Field(default="gpt-5-mini", min_length=1)
     OPENAI_EMBEDDING_MODEL: str = Field(default="text-embedding-3-small", min_length=1)

@@ -94,6 +94,7 @@ def get_db(request: Request) -> Generator[Session, None, None]:
     """Yield a request session. Closing rolls back any uncommitted work."""
     database: Database = request.app.state.database
     with database.session() as session:
+        session.info["settings"] = request.app.state.settings
         yield session
 
 

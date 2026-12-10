@@ -47,7 +47,8 @@ class AgentService:
         )
         self._graph = build_graph(nodes)
 
-    async def run(self, request: str, *, trusted_context: TrustedCustomerContext) -> AgentResult:
+    async def run(self, request: str, *, trusted_context: TrustedCustomerContext,
+                  initiated_by_user_id: UUID | None = None, submission_key: str | None = None) -> AgentResult:
         state = initialize_state(request, trusted_context, self.settings.AGENT_TIMEOUT_SECONDS)
         context = trusted_context.model_copy(update={"execution_id": state["execution_id"]})
         state["context"] = context
@@ -65,7 +66,11 @@ class AgentService:
             state["final_response"] = "The run reached an execution limit before verifying the requested outcome."
             return self._result(state)
         try:
-            self.repository.create(state, remaining_seconds=self.settings.AGENT_TIMEOUT_SECONDS)
+            if initiated_by_user_id is None and submission_key is None:
+                self.repository.create(state, remaining_seconds=self.settings.AGENT_TIMEOUT_SECONDS)
+            else:
+                self.repository.create(state, remaining_seconds=self.settings.AGENT_TIMEOUT_SECONDS,
+                                       initiated_by_user_id=initiated_by_user_id, submission_key=submission_key)
         except SQLAlchemyError:
             if monotonic() < state["deadline"]:
                 raise

@@ -1,4 +1,5 @@
 from backend.app.models.customer import Customer
+from backend.app.models.auth import AppUser, user_customer_scopes
 from backend.app.models.enums import OrderStatus, PaymentStatus, RefundStatus
 from backend.app.models.inventory import Inventory
 from backend.app.models.order import Order
@@ -14,6 +15,7 @@ from backend.app.models.warehouse import Warehouse
 
 __all__ = [
     "Customer",
+    "AppUser",
     "AgentExecution",
     "ApprovalRequestRecord",
     "ExecutionAuditEvent",

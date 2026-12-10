@@ -4,7 +4,7 @@
 <h3><b>Tech Zephyr 4.0 | IIT Bhubaneswar — Agentic AI Hackathon</b></h3>
 
 <p>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.9+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.9+"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.12"></a>
   <a href="https://streamlit.io/"><img src="https://img.shields.io/badge/Frontend-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" alt="Streamlit"></a>
   <a href="https://github.com/"><img src="https://img.shields.io/badge/Architecture-ReAct%20Agent-00599C?style=for-the-badge" alt="ReAct Agent"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge" alt="License MIT"></a>
@@ -182,3 +182,31 @@ venv\Scripts\activate</code></pre>
 </ol>
 
 <hr>
+
+## Stage 8: authenticated application quick start
+
+The current application pairs a FastAPI service with a Streamlit dashboard. Streamlit calls the HTTP API only; customer and approver identities and their data scopes are checked by the backend. Business operations are simulated.
+
+```powershell
+python -m pip install -r requirements.txt
+$env:EXECUTION_MODE = "DEMO"
+$env:AUTH_SIGNING_KEY = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+python -m alembic upgrade head
+python -m backend.seed_demo
+python -m backend.policy_ingest --provider fake
+$customerId = python -c "from backend.seed_demo import DEMO_CUSTOMER_IDS; print(DEMO_CUSTOMER_IDS[0])"
+python -m backend.provision_account --email river@example.test --role CUSTOMER --customer-id $customerId
+```
+
+The account provisioner prompts for a password of at least 12 characters. Set `AUTH_SIGNING_KEY` to a new random value in every environment; never commit `.env` or credentials. Start the API and dashboard in separate terminals with the same database, mode, and signing key:
+
+```powershell
+uvicorn backend.app.main:app --reload --port 8000
+```
+
+```powershell
+$env:API_BASE_URL = "http://127.0.0.1:8000"
+streamlit run app.py
+```
+
+For live model mode, set `EXECUTION_MODE=LIVE` and a valid `OPENAI_API_KEY`, then ingest policies using `python -m backend.policy_ingest --provider openai`. Live mode never falls back to fake model or embedding providers. The original hackathon CLI remains available with `python main.py`.
