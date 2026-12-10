@@ -1,6 +1,6 @@
 import asyncio
 from copy import deepcopy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 import json
 from pathlib import Path
@@ -19,13 +19,15 @@ from sqlalchemy import func, select
 from backend.app.agent.contracts import (
     ExecutionStatus, FinishProposal, Objective, RefundApproval, ReplacementApproval, TrustedCustomerContext,
 )
+from backend.app.agent.approvals import ConcurrentResume, InvalidApprovalTransition, TrustedApproverContext
 from backend.app.agent.openai_provider import OpenAIProvider
 from backend.app.agent.provider import ProposedCall, ProviderError, ProviderTurn
 from backend.app.agent.service import AgentService
 from backend.app.agent.state import initialize_state
 from backend.app.core.config import Settings
+from backend.app.db.base import utc_now
 from backend.app.db.session import Database
-from backend.app.models import Inventory, Order, OrderItem, Payment, Refund, RefundStatus, Replacement
+from backend.app.models import AgentExecution, ApprovalRequestRecord, Inventory, Order, OrderItem, Payment, PolicyDocument, Refund, RefundStatus, Replacement
 from backend.app.policy.embeddings import FakeEmbeddingProvider
 from backend.app.policy.index import PolicyVectorIndex
 from backend.app.policy.ingestion import ingest_directory
@@ -64,12 +66,20 @@ def database(tmp_path: Path):
 
 class ScriptedProvider:
     def __init__(self, *steps) -> None:
-        self.steps = iter(steps)
+        self.steps = list(steps)
+        self.index = 0
         self.requests = []
 
     async def decide(self, *, messages, tools, timeout) -> ProviderTurn:
         self.requests.append((deepcopy(messages), tools, timeout))
-        step = next(self.steps)
+        if self.index == len(self.steps):
+            if self.steps and isinstance(self.steps[-1], Exception):
+                step = self.steps[-1]
+            else:
+                raise AssertionError("The agent requested more decisions than this script provides.")
+        else:
+            step = self.steps[self.index]
+            self.index += 1
         if isinstance(step, Exception):
             raise step
         if callable(step):
@@ -405,6 +415,16 @@ def test_provider_reported_timeout_is_structured(database: Database) -> None:
     assert result.errors[0].code == "PROVIDER_TIMEOUT"
 
 
+def test_transient_provider_failure_retries_before_deciding(database: Database) -> None:
+    provider = ScriptedProvider(
+        ProviderError("PROVIDER_TIMEOUT"),
+        finish(outcome="clarify", clarification="order"),
+    )
+    result = run(database, provider)
+    assert result.status is ExecutionStatus.NEEDS_CLARIFICATION
+    assert len(provider.requests) == 2
+
+
 def test_end_to_end_deadline_cancels_a_slow_provider(database: Database) -> None:
     cancelled = []
 
@@ -515,3 +535,157 @@ def test_openai_sdk_adapter_translates_tools_and_discards_assistant_prose(databa
     assert second_call["messages"][-1]["tool_call_id"] == "call_get_order_status"
     assert "private assistant prose" not in json.dumps(second_call["messages"])
     assert "private assistant prose" not in result.model_dump_json()
+
+
+def test_durable_human_approval_pauses_and_resumes_exact_refund(database: Database) -> None:
+    provider = ScriptedProvider(
+        call("refund", "process_refund", payment_reference=AVERY_PAYMENT, amount="39.90"),
+        finish(objective="refund"),
+    )
+    settings = Settings(_env_file=None, OPENAI_API_KEY=None,
+                        POLICY_INDEX_DIRECTORY=str(database.policy_test_root))
+    service = AgentService(settings, database, provider, policy_provider=FakeEmbeddingProvider())
+    original_context = TrustedCustomerContext(customer_id=AVERY)
+
+    pending = asyncio.run(service.run(
+        "Refund the eligible payment", trusted_context=original_context,
+    ))
+    assert pending.status is ExecutionStatus.REQUIRES_APPROVAL
+    assert pending.approval_id is not None
+    assert pending.approval_request is not None
+    view = service.approval_status(pending.approval_id, customer_id=AVERY)
+    assert view is not None and view.status == "PENDING"
+    assert view.payload["amount"] == "39.90"
+
+    decided = service.approve(
+        pending.approval_id, caller=TrustedApproverContext(approver_id="reviewer-1"),
+        reason="Policy and payment verified.",
+    )
+    assert decided.status == "APPROVED"
+    restarted = AgentService(settings, database, provider, policy_provider=FakeEmbeddingProvider())
+    resumed = asyncio.run(restarted.resume_approved(
+        pending.approval_id, trusted_context=original_context,
+    ))
+    assert resumed.status is ExecutionStatus.COMPLETED
+    assert resumed.approval_id == pending.approval_id
+    assert restarted.approval_status(pending.approval_id, customer_id=AVERY).status == "CONSUMED"
+    with pytest.raises(InvalidApprovalTransition):
+        asyncio.run(restarted.resume_approved(pending.approval_id, trusted_context=original_context))
+    assert count(database, Refund) == 1
+
+
+def test_rejected_and_expired_approvals_never_execute(database: Database) -> None:
+    settings = Settings(_env_file=None, OPENAI_API_KEY=None,
+                        POLICY_INDEX_DIRECTORY=str(database.policy_test_root))
+    context = TrustedCustomerContext(customer_id=AVERY)
+    service = AgentService(settings, database, ScriptedProvider(
+        call("refund", "process_refund", payment_reference=AVERY_PAYMENT, amount="39.90"),
+    ), policy_provider=FakeEmbeddingProvider())
+    rejected = asyncio.run(service.run("Refund this payment", trusted_context=context))
+    assert rejected.approval_id is not None
+    assert service.approval_status(rejected.approval_id, customer_id=RIVER) is None
+    service.reject(rejected.approval_id, caller=TrustedApproverContext(approver_id="reviewer-2"),
+                   reason="Eligibility was not confirmed.")
+    assert count(database, Refund) == 0
+
+    expiring = AgentService(settings, database, ScriptedProvider(
+        call("refund-again", "process_refund", payment_reference=AVERY_PAYMENT, amount="39.90"),
+    ), policy_provider=FakeEmbeddingProvider())
+    pending = asyncio.run(expiring.run("Refund this payment", trusted_context=context))
+    assert pending.approval_id is not None
+    with database.session() as session, session.begin():
+        row = session.get(ApprovalRequestRecord, pending.approval_id)
+        row.expires_at = utc_now() - timedelta(seconds=1)
+    assert expiring.approvals.expire_pending() == 1
+    assert expiring.approval_status(pending.approval_id, customer_id=AVERY).status == "EXPIRED"
+    assert count(database, Refund) == 0
+
+
+def test_resume_lease_rejects_a_concurrent_worker(database: Database) -> None:
+    settings = Settings(_env_file=None, OPENAI_API_KEY=None,
+                        POLICY_INDEX_DIRECTORY=str(database.policy_test_root))
+    context = TrustedCustomerContext(customer_id=AVERY)
+    service = AgentService(settings, database, ScriptedProvider(
+        call("refund", "process_refund", payment_reference=AVERY_PAYMENT, amount="1.00"),
+        finish(objective="refund"),
+    ), policy_provider=FakeEmbeddingProvider())
+    pending = asyncio.run(service.run("Refund 1.00", trusted_context=context))
+    service.approve(pending.approval_id, caller=TrustedApproverContext(approver_id="reviewer"))
+    _, execution, lease = service.approvals.claim_resume(pending.approval_id, context=context)
+    with pytest.raises(ConcurrentResume):
+        service.approvals.claim_resume(pending.approval_id, context=context)
+    service.approvals.release_resume(execution.id, lease_token=lease)
+    resumed = asyncio.run(service.resume_approved(pending.approval_id, trusted_context=context))
+    assert resumed.status is ExecutionStatus.COMPLETED
+
+
+def test_crash_after_mutation_commit_replays_without_duplicate_refund(database: Database) -> None:
+    provider = ScriptedProvider(
+        call("refund", "process_refund", payment_reference=AVERY_PAYMENT, amount="1.00"),
+        finish(objective="refund"),
+    )
+    settings = Settings(_env_file=None, OPENAI_API_KEY=None,
+                        POLICY_INDEX_DIRECTORY=str(database.policy_test_root))
+    context = TrustedCustomerContext(customer_id=AVERY)
+    service = AgentService(settings, database, provider, policy_provider=FakeEmbeddingProvider())
+    pending = asyncio.run(service.run("Refund 1.00", trusted_context=context))
+    service.approve(pending.approval_id, caller=TrustedApproverContext(approver_id="reviewer"))
+    save_checkpoint = service.repository.save
+
+    def fail_after_mutation(state, *, step: str, remaining_seconds: float):
+        if step == "tool_result:process_refund":
+            raise RuntimeError("simulated process crash after committed operation")
+        return save_checkpoint(state, step=step, remaining_seconds=remaining_seconds)
+
+    service.repository.save = fail_after_mutation
+    with pytest.raises(RuntimeError, match="simulated process crash"):
+        asyncio.run(service.resume_approved(pending.approval_id, trusted_context=context))
+    assert count(database, Refund) == 1
+
+    restarted = AgentService(settings, database, provider, policy_provider=FakeEmbeddingProvider())
+    replayed = asyncio.run(restarted.resume_approved(pending.approval_id, trusted_context=context))
+    assert replayed.status is ExecutionStatus.COMPLETED
+    assert count(database, Refund) == 1
+    assert restarted.approval_status(pending.approval_id, customer_id=AVERY).status == "CONSUMED"
+
+
+def test_approved_refund_is_invalidated_when_policy_changes(database: Database) -> None:
+    settings = Settings(_env_file=None, OPENAI_API_KEY=None,
+                        POLICY_INDEX_DIRECTORY=str(database.policy_test_root))
+    context = TrustedCustomerContext(customer_id=AVERY)
+    service = AgentService(settings, database, ScriptedProvider(
+        call("refund", "process_refund", payment_reference=AVERY_PAYMENT, amount="1.00"),
+        finish(outcome="unresolved", objective="refund"),
+    ), policy_provider=FakeEmbeddingProvider())
+    pending = asyncio.run(service.run("Refund 1.00", trusted_context=context))
+    service.approve(pending.approval_id, caller=TrustedApproverContext(approver_id="reviewer"))
+    with database.session() as session, session.begin():
+        policy = session.scalar(select(PolicyDocument).where(
+            PolicyDocument.policy_identifier == "DEMO-REFUND-001", PolicyDocument.active.is_(True),
+        ))
+        policy.active = False
+    resumed = asyncio.run(service.resume_approved(pending.approval_id, trusted_context=context))
+    assert resumed.status in {ExecutionStatus.FAILED, ExecutionStatus.ESCALATED}
+    assert service.approval_status(pending.approval_id, customer_id=AVERY).status == "CANCELLED"
+    assert count(database, Refund) == 0
+
+
+def test_approved_replacement_is_invalidated_when_inventory_changes(database: Database) -> None:
+    item_id = order_item_id(database, RIVER_ORDER)
+    settings = Settings(_env_file=None, OPENAI_API_KEY=None,
+                        POLICY_INDEX_DIRECTORY=str(database.policy_test_root))
+    context = TrustedCustomerContext(customer_id=RIVER)
+    service = AgentService(settings, database, ScriptedProvider(
+        call("replacement", "process_replacement", order_number=RIVER_ORDER,
+             order_item_id=item_id, quantity=1),
+        finish(outcome="unresolved", objective="replacement"),
+    ), policy_provider=FakeEmbeddingProvider())
+    pending = asyncio.run(service.run("Replace one item", trusted_context=context))
+    service.approve(pending.approval_id, caller=TrustedApproverContext(approver_id="reviewer"))
+    with database.session() as session, session.begin():
+        for inventory in session.scalars(select(Inventory).where(Inventory.product_id == select(OrderItem.product_id).where(OrderItem.id == item_id).scalar_subquery())):
+            inventory.quantity_available = 0
+    resumed = asyncio.run(service.resume_approved(pending.approval_id, trusted_context=context))
+    assert resumed.status in {ExecutionStatus.FAILED, ExecutionStatus.ESCALATED}
+    assert service.approval_status(pending.approval_id, customer_id=RIVER).status == "CANCELLED"
+    assert count(database, Replacement) == 0

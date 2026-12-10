@@ -25,6 +25,7 @@ class ApprovalRequired(Exception):
 class MutationGrant:
     request: ApprovalRequest
     key: str
+    approval_id: UUID | None = None
 
 
 def _owned_order(session: Session, customer_id: UUID, lookup: OrderLookup) -> UUID:
@@ -67,7 +68,7 @@ def bind_authorized_input(
         return {
             "payment_id": payment_id, "amount": request.amount,
             "reason": "Trusted approval for a simulated refund", "idempotency_key": key,
-        }, MutationGrant(pending, key)
+        }, MutationGrant(pending, key, approval.approval_id)
 
     if isinstance(request, OrderLookup):
         order_id = _owned_order(session, context.customer_id, request)
@@ -91,6 +92,6 @@ def bind_authorized_input(
         return {
             "order_id": order_id, "order_item_id": request.order_item_id,
             "quantity": request.quantity, "idempotency_key": key,
-        }, MutationGrant(pending, key)
+        }, MutationGrant(pending, key, approval.approval_id)
 
     raise TypeError("Unexpected tool input schema.")

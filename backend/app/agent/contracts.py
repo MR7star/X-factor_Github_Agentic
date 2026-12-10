@@ -18,6 +18,8 @@ class ExecutionStatus(StrEnum):
     REQUIRES_APPROVAL = "REQUIRES_APPROVAL"
     UNRESOLVED = "UNRESOLVED"
     LIMIT_REACHED = "LIMIT_REACHED"
+    ESCALATED = "ESCALATED"
+    CANCELLED = "CANCELLED"
 
 
 class Objective(StrEnum):
@@ -43,6 +45,7 @@ class TrustedCustomerContext(ToolInput):
     """Identity and explicit grants supplied by trusted application code."""
 
     customer_id: UUID
+    execution_id: UUID | None = None
     refund_approvals: tuple[RefundApproval, ...] = ()
     replacement_approvals: tuple[ReplacementApproval, ...] = ()
 
@@ -94,6 +97,8 @@ class AgentResult(BaseModel):
     observations: list[ToolObservation]
     errors: list[AgentError]
     approval_request: ApprovalRequest | None = None
+    approval_id: UUID | None = None
+    escalation_reason: str | None = None
 
 
 class FinishProposal(ToolInput):

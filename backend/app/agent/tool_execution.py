@@ -23,6 +23,7 @@ from backend.app.models import Order
 from backend.app.policy.embeddings import EmbeddingError, OpenAIEmbeddingProvider
 from backend.app.policy.evaluation import evaluate_operation
 from backend.app.policy.search import PolicySearchInput, policy_search
+from backend.app.agent.approvals import ApprovalService, canonical_payload, payload_hash
 
 
 @dataclass(frozen=True)
@@ -170,6 +171,15 @@ class ToolExecutor:
                     if not isinstance(result.data, OperationData):
                         raise TypeError("The mutation did not return an operation identifier.")
                     receipt = MutationReceipt(result.data.operation_id, grant)
+                    if context.execution_id is not None and grant.approval_id is not None:
+                        payload = canonical_payload(grant.request)
+                        ApprovalService(self.database).mark_consumed(
+                            session, grant.approval_id, execution_id=context.execution_id,
+                            customer_id=context.customer_id, operation=grant.request.operation,
+                            payload=payload,
+                            payload_digest=payload_hash(context.execution_id, context.customer_id, payload),
+                            operation_id=result.data.operation_id,
+                        )
                 if name == "check_inventory":
                     data = {"total_available": data["total_available"]}
             return ToolExecution(
@@ -186,9 +196,10 @@ class ToolExecutor:
             ))
         except BusinessError as exc:
             return _failed(call, evidence_id, AgentError(code=exc.code, message=str(exc)), signature=signature)
-        except (SQLAlchemyError, SQLiteError):
+        except (SQLAlchemyError, SQLiteError) as exc:
+            code = "DATABASE_BUSY" if any(token in str(exc).lower() for token in ("database is locked", "database is busy", "locked")) else "DATABASE_ERROR"
             return _failed(call, evidence_id, AgentError(
-                code="DATABASE_ERROR", message="The database could not complete the tool call.",
+                code=code, message="The database could not complete the tool call.",
             ), signature=signature)
         except EmbeddingError:
             return _failed(call, evidence_id, AgentError(

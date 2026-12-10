@@ -29,6 +29,13 @@ class AgentState(TypedDict):
     status: ExecutionStatus
     finish: FinishProposal | None
     approval_request: ApprovalRequest | None
+    approval_id: UUID | None
+    pending_call_index: int
+    retry_counts: dict[str, int]
+    retry_count: int
+    recovery_attempts: int
+    classifications: list[dict]
+    escalation_reason: str | None
     final_response: str
 
 
@@ -39,4 +46,6 @@ def initialize_state(request: str, context: TrustedCustomerContext, timeout: flo
         observations=[], receipts={}, failures=set(), history=[], errors=[], iterations=0,
         tool_calls=0, deadline=monotonic() + timeout, status=ExecutionStatus.RUNNING,
         finish=None, approval_request=None, final_response="",
+        approval_id=None, pending_call_index=0, retry_counts={}, retry_count=0,
+        recovery_attempts=0, classifications=[], escalation_reason=None,
     )

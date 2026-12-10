@@ -1,5 +1,7 @@
 import asyncio
+import random
 import re
+from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -15,6 +17,9 @@ from backend.app.agent.state import AgentState
 from backend.app.agent.tool_catalog import MUTATION_TOOLS, TOOL_SPECS
 from backend.app.agent.tool_execution import REPEATED_FAILURE, ToolExecutor, prepare_call
 from backend.app.core.config import Settings
+from backend.app.agent.persistence import ExecutionRepository
+from backend.app.agent.recovery import FailureCategory, RecoveryAction, RetryPolicy, classify_failure, retry_async
+from time import monotonic
 
 
 REQUEST_CONTRACT = TypeAdapter(CustomerRequest)
@@ -39,10 +44,14 @@ def _time_limit(state: AgentState) -> dict:
 
 
 class AgentNodes:
-    def __init__(self, settings: Settings, provider: ModelProvider, executor: ToolExecutor) -> None:
+    def __init__(self, settings: Settings, provider: ModelProvider, executor: ToolExecutor,
+                 repository: ExecutionRepository | None = None, *, sleep=asyncio.sleep, jitter=None) -> None:
         self.settings = settings
         self.provider = provider
         self.executor = executor
+        self.repository = repository
+        self.sleep = sleep
+        self.jitter = jitter or (lambda: random.uniform(0.0, 0.1))
 
     def validate_request(self, state: AgentState) -> dict:
         try:
@@ -65,6 +74,8 @@ class AgentNodes:
             return _terminal(state, ExecutionStatus.FAILED, "DATABASE_ERROR", "The customer could not be verified.")
         if not exists:
             return _terminal(state, ExecutionStatus.FAILED, "CUSTOMER_UNAVAILABLE", "The trusted customer is unavailable.")
+        if state["messages"]:
+            return {}
         return {
             "customer_request": request, "context": context,
             "messages": [
@@ -83,18 +94,47 @@ class AgentNodes:
             return _time_limit(state)
 
         iterations = state["iterations"] + 1
+        retries_used = 0
+
+        def note_retry() -> None:
+            nonlocal retries_used
+            retries_used += 1
         try:
             async with asyncio.timeout(timeout):
-                turn = await self.provider.decide(messages=state["messages"], tools=TOOL_SPECS, timeout=timeout)
+                turn, retries_used = await retry_async(
+                    lambda: self.provider.decide(messages=state["messages"], tools=TOOL_SPECS, timeout=remaining_time(state["deadline"])),
+                    policy=RetryPolicy(self.settings.AGENT_MAX_RETRIES,
+                                       self.settings.AGENT_RETRY_BASE_DELAY_SECONDS,
+                                       self.settings.AGENT_RETRY_MAX_DELAY_SECONDS),
+                    deadline=state["deadline"], retryable=lambda exc: classify_failure(exc).retryable,
+                    sleep=self.sleep, jitter=self.jitter, on_retry=note_retry,
+                )
             remaining_time(state["deadline"])
             if not isinstance(turn, ProviderTurn) or bool(turn.calls) == (turn.finish is not None):
                 raise ProviderError("INVALID_PROVIDER_RESPONSE")
             finish = FinishProposal.model_validate(turn.finish) if turn.finish is not None else None
         except (TimeoutError, DeadlineReached):
-            return {**_time_limit(state), "iterations": iterations}
+            return {
+                **_time_limit(state), "iterations": iterations,
+                "retry_count": state["retry_count"] + retries_used,
+                "retry_counts": {**state["retry_counts"], "provider":
+                                 state["retry_counts"].get("provider", 0) + retries_used},
+            }
         except ProviderError as exc:
             code = exc.code if exc.code in PROVIDER_MESSAGES else "PROVIDER_ERROR"
-            return {**_terminal(state, ExecutionStatus.FAILED, code, PROVIDER_MESSAGES[code]), "iterations": iterations}
+            classification = classify_failure(exc)
+            return {
+                **_terminal(state, ExecutionStatus.FAILED if code in {"OPENAI_NOT_CONFIGURED", "PROVIDER_TIMEOUT"}
+                            else ExecutionStatus.ESCALATED, code, PROVIDER_MESSAGES[code]),
+                "iterations": iterations, "retry_count": state["retry_count"] + retries_used,
+                "retry_counts": {**state["retry_counts"], "provider":
+                                 state["retry_counts"].get("provider", 0) + retries_used},
+                "recovery_attempts": state["recovery_attempts"] + 1,
+                "classifications": [*state["classifications"], {
+                    "category": classification.category.value, "action": RecoveryAction.ESCALATE.value,
+                    "retryable": classification.retryable, "reason": classification.safe_reason,
+                }], "escalation_reason": code,
+            }
         except ValidationError:
             return {**_terminal(
                 state, ExecutionStatus.FAILED, "INVALID_PROVIDER_RESPONSE", PROVIDER_MESSAGES["INVALID_PROVIDER_RESPONSE"],
@@ -107,6 +147,8 @@ class AgentNodes:
         summary = "Model proposed an outcome for evaluation." if finish else f"Model proposed {len(turn.calls)} tool call(s)."
         return {
             "iterations": iterations, "proposed_calls": turn.calls, "finish": finish,
+            "retry_count": state["retry_count"] + retries_used,
+            "retry_counts": {**state["retry_counts"], "provider": state["retry_counts"].get("provider", 0) + retries_used},
             "history": [*state["history"], ExecutionEvent(step="decision", summary=summary)],
         }
 
@@ -128,74 +170,237 @@ class AgentNodes:
             ):
                 return _terminal(state, ExecutionStatus.FAILED, "INVALID_PROVIDER_RESPONSE", "A proposed tool call was malformed.")
             seen.add(call.call_id)
-        return {"prepared_calls": tuple(map(prepare_call, calls))}
+        prepared = tuple(map(prepare_call, calls))
+        if self.repository:
+            checkpoint = dict(state)
+            checkpoint.update({"prepared_calls": prepared})
+            self.repository.save(checkpoint, step="validate_calls",
+                                 remaining_seconds=max(0.0, state["deadline"] - monotonic()))
+        return {"prepared_calls": prepared}
 
-    def execute_tools(self, state: AgentState) -> dict:
+    async def execute_tools(self, state: AgentState) -> dict:
         observations = state["observations"].copy()
         receipts = state["receipts"].copy()
         history = state["history"].copy()
         errors = state["errors"].copy()
         failures = state["failures"].copy()
         tool_calls = state["tool_calls"]
+        retry_count = state["retry_count"]
+        retry_counts = state["retry_counts"].copy()
         objective = state["objective"]
         status = ExecutionStatus.RUNNING
         approval_request = None
-        assistant_calls = []
-        feedback = []
-        for call in state["prepared_calls"]:
-            tool_calls += 1
+        pending_index = state["pending_call_index"]
+        messages = state["messages"].copy()
+        retry_policy = RetryPolicy(self.settings.AGENT_MAX_RETRIES,
+                                   self.settings.AGENT_RETRY_BASE_DELAY_SECONDS,
+                                   self.settings.AGENT_RETRY_MAX_DELAY_SECONDS)
+        for index in range(pending_index, len(state["prepared_calls"])):
+            call = state["prepared_calls"][index]
             name = call.proposal.name
             if name in MUTATION_TOOLS:
                 objective = Objective.REFUND if name == "process_refund" else Objective.REPLACEMENT
             elif objective == Objective.UNDERSTAND_REQUEST:
                 objective = Objective.INFORMATION
-            try:
-                result = self.executor.execute(call, state["context"], f"e{tool_calls}", failures,
-                                               state["deadline"], observations=observations)
-            except DeadlineReached:
-                status = ExecutionStatus.LIMIT_REACHED
-                errors.append(TIME_LIMIT_ERROR)
+            retry_number = 0
+            reconciliation_attempted = False
+            result = None
+            effective_id = call.proposal.call_id
+            used_ids = {
+                entry.get("id") for message in messages if message.get("role") == "assistant"
+                for entry in message.get("tool_calls", [])
+            }
+            if effective_id in used_ids:
+                effective_id = f"resume_{uuid4().hex}"
+            while True:
+                if tool_calls >= self.settings.AGENT_MAX_TOOL_CALLS:
+                    status = ExecutionStatus.LIMIT_REACHED
+                    errors.append(AgentError(code="TOOL_CALL_LIMIT", message="The tool-call budget was exhausted during recovery."))
+                    break
+                tool_calls += 1
+                before = dict(state)
+                before.update({
+                    "objective": objective, "messages": messages, "observations": observations,
+                    "receipts": receipts, "failures": failures, "history": history, "errors": errors,
+                    "tool_calls": tool_calls, "retry_count": retry_count, "retry_counts": retry_counts,
+                    "pending_call_index": index, "status": ExecutionStatus.RUNNING,
+                })
+                if self.repository:
+                    self.repository.save(before, step=f"tool:{name}",
+                                         remaining_seconds=max(0.0, state["deadline"] - monotonic()))
+                try:
+                    result = self.executor.execute(
+                        call, state["context"], f"e{tool_calls}", failures, state["deadline"],
+                        observations=observations,
+                    )
+                except DeadlineReached:
+                    status = ExecutionStatus.LIMIT_REACHED
+                    errors.append(TIME_LIMIT_ERROR)
+                    break
+                except Exception:
+                    if name in MUTATION_TOOLS and not reconciliation_attempted:
+                        # Re-enter the same Stage 3 operation once with the same approval-derived key.
+                        # Its idempotency lookup reconciles a commit whose response was lost.
+                        reconciliation_attempted = True
+                        retry_number += 1
+                        retry_count += 1
+                        retry_counts[call.signature] = retry_counts.get(call.signature, 0) + 1
+                        history.append(ExecutionEvent(step="reconcile", summary="Rechecking the same idempotent operation after an uncertain response."))
+                        remaining = max(0.0, state["deadline"] - monotonic())
+                        if self.repository:
+                            checkpoint = dict(state)
+                            checkpoint.update({
+                                "messages": messages, "observations": observations, "history": history,
+                                "errors": errors, "failures": failures, "objective": objective,
+                                "tool_calls": tool_calls, "retry_count": retry_count,
+                                "retry_counts": retry_counts, "pending_call_index": index,
+                            })
+                            self.repository.save(checkpoint, step=f"reconcile:{name}", remaining_seconds=remaining)
+                        continue
+                    status = ExecutionStatus.ESCALATED
+                    errors.append(AgentError(code="UNKNOWN_OPERATION_OUTCOME",
+                                             message="The operation outcome could not be reconciled safely."))
+                    break
+                observation = result.observation
+                classification = classify_failure(observation.error) if observation.error else None
+                if (classification and classification.retryable
+                        and retry_number < self.settings.AGENT_MAX_RETRIES):
+                    retry_number += 1
+                    retry_count += 1
+                    retry_counts[call.signature] = retry_counts.get(call.signature, 0) + 1
+                    delay = retry_policy.delay(retry_number, self.jitter())
+                    remaining = state["deadline"] - monotonic()
+                    if remaining <= 0 or delay >= remaining:
+                        status = ExecutionStatus.LIMIT_REACHED
+                        errors.append(TIME_LIMIT_ERROR)
+                        break
+                    history.append(ExecutionEvent(step="retry", summary=f"Retrying {name} after a classified transient failure."))
+                    retry_state = dict(state)
+                    retry_state.update({
+                        "messages": messages, "observations": observations, "history": history,
+                        "errors": errors, "failures": failures, "objective": objective,
+                        "tool_calls": tool_calls, "retry_count": retry_count, "retry_counts": retry_counts,
+                        "pending_call_index": index, "status": ExecutionStatus.RUNNING,
+                    })
+                    if self.repository:
+                        self.repository.save(retry_state, step=f"retry:{name}", remaining_seconds=remaining)
+                    await self.sleep(delay)
+                    continue
                 break
-            except Exception:
-                status = ExecutionStatus.FAILED
-                errors.append(AgentError(code="TOOL_ERROR", message="The application could not complete a tool call."))
+            if status != ExecutionStatus.RUNNING:
                 break
-
+            assert result is not None
             observation = result.observation
             observations.append(observation)
             if result.receipt is not None:
                 receipts[observation.evidence_id] = result.receipt
             if observation.error is not None:
                 errors.append(observation.error)
-                failures.update((call.signature, result.signature))
+                if observation.error.code != "APPROVAL_REQUIRED":
+                    failures.update((call.signature, result.signature))
+                    if name == "process_refund":
+                        grant_ids = [grant.approval_id for grant in state["context"].refund_approvals]
+                    elif name == "process_replacement":
+                        grant_ids = [grant.approval_id for grant in state["context"].replacement_approvals]
+                    else:
+                        grant_ids = []
+                    if grant_ids:
+                        from backend.app.agent.approvals import ApprovalService
+                        for grant_id in grant_ids:
+                            ApprovalService(self.executor.database).invalidate_approved(
+                                grant_id, execution_id=state["execution_id"],
+                                reason=f"Approved operation failed revalidation: {observation.error.code}",
+                            )
             outcome = "returned a result" if observation.success else f"returned {observation.error.code}"
             history.append(ExecutionEvent(step="tool", summary=f"{observation.tool} {outcome}."))
-            assistant_calls.append({
-                "id": call.proposal.call_id, "type": "function",
+            assistant_call = {
+                "id": effective_id, "type": "function",
                 "function": {
                     "name": name,
                     "arguments": call.proposal.arguments if len(call.proposal.arguments) <= 4096 else "{}",
                 },
-            })
-            feedback.append({
-                "role": "tool", "tool_call_id": call.proposal.call_id, "content": observation.model_dump_json(),
-            })
+            }
+            messages = [*messages, {"role": "assistant", "tool_calls": [assistant_call]}, {
+                "role": "tool", "tool_call_id": effective_id, "content": observation.model_dump_json(),
+            }]
+            pending_index = index
             if result.approval_request is not None:
                 approval_request = result.approval_request
                 status = ExecutionStatus.REQUIRES_APPROVAL
+                pending_index = index
                 break
             if observation.error is not None and observation.error.code == REPEATED_FAILURE.code:
                 status = ExecutionStatus.UNRESOLVED
+                errors.append(AgentError(code="RECOVERY_LOOP", message="A repeated unsuccessful action was blocked."))
+                pending_index = index + 1
                 break
-
-        messages = state["messages"]
-        if assistant_calls:
-            messages = [*messages, {"role": "assistant", "tool_calls": assistant_calls}, *feedback]
+            pending_index = index + 1
+            after = dict(state)
+            after.update({
+                "objective": objective, "messages": messages, "observations": observations,
+                "receipts": receipts, "failures": failures, "history": history, "errors": errors,
+                "tool_calls": tool_calls, "retry_count": retry_count, "retry_counts": retry_counts,
+                "pending_call_index": pending_index, "status": status,
+            })
+            if self.repository:
+                self.repository.save(after, step=f"tool_result:{name}",
+                                     remaining_seconds=max(0.0, state["deadline"] - monotonic()))
+        if status == ExecutionStatus.RUNNING and pending_index >= len(state["prepared_calls"]):
+            pending_index = 0
+            clear = dict(state)
+            clear.update({"proposed_calls": (), "prepared_calls": (), "pending_call_index": 0,
+                          "messages": messages, "observations": observations, "receipts": receipts,
+                          "failures": failures, "history": history, "errors": errors,
+                          "objective": objective, "tool_calls": tool_calls, "retry_count": retry_count,
+                          "retry_counts": retry_counts, "status": status})
+            if self.repository:
+                self.repository.save(clear, step="tools_complete",
+                                     remaining_seconds=max(0.0, state["deadline"] - monotonic()))
         return {
             "messages": messages, "observations": observations, "receipts": receipts, "history": history,
             "failures": failures, "tool_calls": tool_calls, "errors": errors, "objective": objective,
+            "retry_count": retry_count, "retry_counts": retry_counts,
+            "pending_call_index": pending_index,
+            "proposed_calls": () if status == ExecutionStatus.RUNNING else state["proposed_calls"],
+            "prepared_calls": () if status == ExecutionStatus.RUNNING else state["prepared_calls"],
             "status": status, "approval_request": approval_request,
         }
+
+    def classify_failure(self, state: AgentState) -> dict:
+        existing = {item.get("evidence_id") for item in state["classifications"]}
+        added = []
+        status = state["status"]
+        escalation_reason = state["escalation_reason"]
+        recovery_attempts = state["recovery_attempts"]
+        for observation in state["observations"]:
+            if observation.success or observation.error is None or observation.evidence_id in existing:
+                continue
+            failure = classify_failure(observation.error)
+            added.append({
+                "evidence_id": observation.evidence_id, "category": failure.category.value,
+                "action": failure.action.value, "retryable": failure.retryable,
+                "reason": failure.safe_reason,
+            })
+            if observation.error.code == "APPROVAL_REQUIRED":
+                continue
+            if failure.action in {RecoveryAction.ESCALATE, RecoveryAction.RECONCILE}:
+                status = ExecutionStatus.ESCALATED
+                escalation_reason = observation.error.code
+            else:
+                recovery_attempts += 1
+                if recovery_attempts > self.settings.AGENT_MAX_RECOVERY_ATTEMPTS:
+                    status = ExecutionStatus.ESCALATED
+                    escalation_reason = "RECOVERY_LIMIT_REACHED"
+            if status != ExecutionStatus.RUNNING:
+                break
+        if status == ExecutionStatus.ESCALATED and escalation_reason:
+            return {
+                "status": status, "escalation_reason": escalation_reason,
+                "final_response": f"This request needs human review. Reference {state['execution_id']} ({escalation_reason}).",
+                "classifications": [*state["classifications"], *added], "recovery_attempts": recovery_attempts,
+            }
+        return {"classifications": [*state["classifications"], *added], "status": status,
+                "recovery_attempts": recovery_attempts}
 
     def evaluate_outcome(self, state: AgentState) -> dict:
         try:

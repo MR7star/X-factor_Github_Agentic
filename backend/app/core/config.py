@@ -25,11 +25,18 @@ class Settings(BaseSettings):
     AGENT_MAX_ITERATIONS: int = Field(default=8, ge=1, le=50)
     AGENT_MAX_TOOL_CALLS: int = Field(default=12, ge=1, le=200)
     AGENT_TIMEOUT_SECONDS: float = Field(default=45, gt=0, le=600)
+    AGENT_MAX_RETRIES: int = Field(default=2, ge=0, le=10)
+    AGENT_RETRY_BASE_DELAY_SECONDS: float = Field(default=0.1, ge=0, le=30)
+    AGENT_RETRY_MAX_DELAY_SECONDS: float = Field(default=2, ge=0, le=60)
+    AGENT_MAX_RECOVERY_ATTEMPTS: int = Field(default=4, ge=1, le=20)
+    APPROVAL_EXPIRY_MINUTES: int = Field(default=60, ge=1, le=10080)
 
     @model_validator(mode="after")
     def validate_policy_chunking(self):
         if self.POLICY_CHUNK_OVERLAP >= self.POLICY_CHUNK_SIZE:
             raise ValueError("POLICY_CHUNK_OVERLAP must be smaller than POLICY_CHUNK_SIZE.")
+        if self.AGENT_RETRY_MAX_DELAY_SECONDS < self.AGENT_RETRY_BASE_DELAY_SECONDS:
+            raise ValueError("AGENT_RETRY_MAX_DELAY_SECONDS must be at least the retry base delay.")
         return self
 
     model_config = SettingsConfigDict(

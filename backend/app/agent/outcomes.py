@@ -23,6 +23,8 @@ TERMINAL_MESSAGES = {
     ExecutionStatus.REQUIRES_APPROVAL: "The proposed operation requires trusted approval.",
     ExecutionStatus.UNRESOLVED: "The requested outcome could not be verified.",
     ExecutionStatus.LIMIT_REACHED: "The run reached an execution limit before verifying the requested outcome.",
+    ExecutionStatus.ESCALATED: "This request needs human review before it can continue.",
+    ExecutionStatus.CANCELLED: "This execution was cancelled before completion.",
 }
 CLARIFICATIONS = {
     "order": "What is the order number?",
