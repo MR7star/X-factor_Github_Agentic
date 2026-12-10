@@ -19,6 +19,7 @@ env/
 # Testing & caches
 .pytest_cache/
 .coverage
+coverage.xml
 htmlcov/
 .ruff_cache/
 .mypy_cache/
@@ -34,6 +35,12 @@ htmlcov/
 # Generated policy vector indexes
 data/policy-index/
 **/policy-index/
+
+# Local artifacts
+*.log
+*.tmp
+screenshots/
+**/screenshots/
 
 # OS & IDE
 .DS_Store

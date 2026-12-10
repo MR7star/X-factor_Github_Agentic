@@ -1,204 +1,151 @@
-<div align="center">
+# X-Factor — Autonomous Enterprise Resolution Agent
 
-<h1>Autonomous Customer Resolution Agent</h1>
-<h3><b>Tech Zephyr 4.0 | IIT Bhubaneswar — Agentic AI Hackathon</b></h3>
+X-Factor is a Python application that helps customer support teams resolve routine order, inventory, payment, and refund questions. A bounded agent can gather enterprise facts, search versioned policy, request trusted human approval for a simulated mutation, resume from a persisted checkpoint, and independently verify the recorded outcome.
 
-<p>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.12"></a>
-  <a href="https://streamlit.io/"><img src="https://img.shields.io/badge/Frontend-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" alt="Streamlit"></a>
-  <a href="https://github.com/"><img src="https://img.shields.io/badge/Architecture-ReAct%20Agent-00599C?style=for-the-badge" alt="ReAct Agent"></a>
-  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge" alt="License MIT"></a>
-</p>
+> **Demonstration project:** refund and replacement operations update a local simulated ledger and inventory. The application does not move money, ship goods, or provide production-scale service guarantees.
 
-<p align="center">
-  <b>An autonomous goal-driven agent built to resolve enterprise support cases, execute database state mutations, detect failure conditions, and dynamically adapt strategies in real time.</b>
-</p>
+## The problem
 
-<hr>
+Support agents often need to combine customer and order records with policy guidance, approval workflows, and proof that an action actually completed. X-Factor demonstrates these boundaries in one inspectable application with durable execution history.
 
-</div>
+## Capabilities
 
-<h2>Problem & Solution Brief</h2>
+- FastAPI API with bearer authentication and `CUSTOMER`, `APPROVER`, and `ADMIN` roles.
+- Streamlit dashboard that communicates with the API over HTTP.
+- LangGraph workflow with bounded iterations, tool calls, retries, and execution time.
+- Allowlisted enterprise read tools and narrowly scoped simulated refund/replacement tools.
+- Versioned policy ingestion and FAISS retrieval with stale/corrupt index detection.
+- Human approval bound to an immutable operation payload and policy references.
+- SQLite checkpoints, idempotency keys, recovery leases, and append-only audit events.
+- Independent verification against persisted payment, refund, inventory, and replacement rows.
+- Original hackathon command-line demonstration preserved as `python main.py`.
 
-<h3>Problem Statement</h3>
-<p>Most enterprise customer service applications stop at ticket classification or generating automated text responses. When a customer issue requires mutating database states—such as processing a return, validating inventory across warehouses, or issuing refunds—traditional systems require manual human intervention.</p>
+## Architecture
 
-<h3>Target Users</h3>
-<p>E-commerce platforms, customer support operations teams, and online retail vendors looking to automate high-volume support workflows safely.</p>
+```mermaid
+flowchart LR
+    User[Customer or approver] --> UI[Streamlit dashboard]
+    UI -->|HTTP bearer token| API[FastAPI application]
+    API --> Auth[Authentication and scope checks]
+    API --> Agent[Bounded LangGraph execution]
+    Agent --> Model[Demo provider or OpenAI provider]
+    Agent --> Tools[Allowlisted enterprise tools]
+    Agent --> Policy[Policy search service]
+    Policy --> FAISS[Local FAISS index]
+    Policy --> DB[(SQLite: documents and embeddings)]
+    Tools --> Services[Order, payment, inventory services]
+    Services --> DB
+    Agent --> Approval[Trusted approval service]
+    Approval --> DB
+    Agent --> Verify[Independent verification]
+    Verify --> DB
+    API --> Audit[Audit and verification queries]
+    Audit --> DB
+```
 
-<h3>Why an Agentic Solution is Necessary</h3>
-<p>Standard LLMs and basic RAG pipelines are static: they generate text based on input data, but they cannot execute multi-step database operations, evaluate dynamic system state, or adapt when an intended action fails.</p>
+The browser-facing application never opens the SQLite database. FastAPI builds trusted customer and approver contexts from the authenticated account; model output cannot set account identity, role, approval, or customer scope. See [Architecture](docs/ARCHITECTURE.md) for component responsibilities and the database relationship diagram.
 
-<p>An agentic architecture is required because customer resolution involves a dynamic decision loop:</p>
-<ol>
-  <li>Fetching live customer and order context.</li>
-  <li>Checking policy constraints.</li>
-  <li>Attempting state-changing actions (e.g., replacement).</li>
-  <li><b>Detecting failures</b> (e.g., out-of-stock items) and <b>dynamically replanning</b> (e.g., falling back to a full refund).</li>
-  <li>Verifying the final state in the database before closing the case.</li>
-</ol>
+## Agent workflow
 
-<h3>Proposed Solution & Expected Impact</h3>
-<p>We built an autonomous customer resolution agent that interfaces directly with simulated enterprise APIs (Customer DB, Inventory API, Refund API) and business policy rules. It independently executes resolution steps, catches operational failures (such as inventory shortages), adapts its strategy on the fly without human intervention, and verifies backend state changes upon completion.</p>
+1. Validate the request and trusted customer context.
+2. Ask the configured provider for a decision using the allowlisted tool schemas.
+3. Validate each proposed call and enforce tool, time, iteration, and retry limits.
+4. For mutations, check machine-enforced eligibility and require applicable policy evidence.
+5. Persist an exact approval request; an authorized approver approves or rejects it.
+6. Resume through a lease, execute with a transaction and idempotency key, then verify in an independent database session.
+7. Persist the final state and audit timeline. Missing or contradictory evidence does not produce a verified success.
 
-<hr>
+Retrieved policy is reference evidence, not authority. Prompt injection defenses reduce risk; they do not establish comprehensive prompt-injection immunity.
 
-<h2>System Architecture & Workflow</h2>
+## Technology
 
-<pre>
-                        +----------------------------+
-                        |     User / Support Ticket  |
-                        +--------------+-------------+
-                                       |
-                                       v
-                        +----------------------------+
-                        |      Agent Controller      |
-                        | (Observe -> Plan -> Act)   |
-                        +--------------+-------------+
-                                       |
-       +-------------------------------+-------------------------------+
-       |                               |                               |
-       v                               v                               v
-+--------------+               +---------------+               +---------------+
-| Enterprise   |               | Policy RAG    |               | Verification  |
-| Tool APIs    |               | Rules         |               | Engine        |
-+--------------+---------------+---------------+---------------+---------------+
-| - Order DB   |               | - Replacement |               | - Confirms DB |
-| - Inventory  |               |   Rules       |               |   mutations   |
-| - Refund API |               | - Out-of-Stock|               |   and state   |
-| - Action Endp|               |   Fallback    |               |   integrity   |
-+--------------+---------------+---------------+---------------+---------------+
-</pre>
+Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic, SQLite, LangGraph, OpenAI SDK, FAISS CPU, Streamlit, Pytest, and pytest-cov.
 
-<table border="1" width="100%" cellpadding="8" cellspacing="0">
-  <thead>
-    <tr>
-      <th align="left">Component</th>
-      <th align="left">Source File</th>
-      <th align="left">Responsibility</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><b>Agent Controller</b></td>
-      <td><code>agent/controller.py</code></td>
-      <td>Drives the autonomous ReAct loop, managing step logs and execution state.</td>
-    </tr>
-    <tr>
-      <td><b>Enterprise APIs & DB</b></td>
-      <td><code>tools/enterprise_db.py</code></td>
-      <td>Simulates live microservices for Order lookup, Inventory management, and Refund processing.</td>
-    </tr>
-    <tr>
-      <td><b>Policy RAG Engine</b></td>
-      <td><code>tools/policy_rules.py</code></td>
-      <td>Retrieves business rules governing allowable resolutions and fallback paths.</td>
-    </tr>
-    <tr>
-      <td><b>Verification Engine</b></td>
-      <td><code>tools/verification.py</code></td>
-      <td>Audits backend database states to verify that financial and order mutations completed accurately.</td>
-    </tr>
-  </tbody>
-</table>
+## Repository map
 
-<hr>
+```text
+backend/app/api/        HTTP routes, request schemas, authentication boundary
+backend/app/agent/      Agent graph, provider adapters, durable execution and approval
+backend/app/tools/      Allowlisted enterprise tool catalog
+backend/app/services/   Transactional order, payment, inventory and replacement services
+backend/app/policy/     Policy parsing, embeddings, ingestion and FAISS search
+backend/app/verification/ Independent persisted-outcome checks
+backend/app/audit/      Sanitized append-only event history
+backend/app/models/     SQLAlchemy entities and constraints
+frontend/               Streamlit pages and HTTP-only API client
+alembic/                Database migrations
+backend/tests/          Isolated SQLite unit, integration and application tests
+docs/                   Architecture, API, security, deployment, demo and test guides
+main.py                 Original standalone hackathon CLI
+```
 
-<h2>Repository Structure</h2>
+## Persistence
 
-<pre>
-.
-├── app.py                  # Streamlit frontend dashboard
-├── main.py                 # CLI execution script demonstrating the complete agent loop
-├── requirements.txt        # Python package dependencies
-├── README.md               # Architecture and project documentation
-├── agent/
-│   ├── __init__.py
-│   └── controller.py       # Autonomous agent decision-making controller
-└── tools/
-    ├── __init__.py
-    ├── enterprise_db.py    # Enterprise database and tool endpoints
-    ├── policy_rules.py     # Business rule and policy RAG layer
-    └── verification.py     # State mutation verification service
-</pre>
+The default local URL is `sqlite:///./data/xfactor.db`. SQLAlchemy enables SQLite foreign keys for every connection. Money is stored as integer minor units and converted through `Decimal`; timestamps are UTC. Alembic is the schema source of truth; the application does not call `metadata.create_all()` to install its schema.
 
-<hr>
+The core business graph is `Customer → Order → OrderItem → Product`, with `Order → Payment → Refund`, and `Product + Warehouse → Inventory`. Durable executions own approvals, audit events, and verification results. See the [ER diagram](docs/ARCHITECTURE.md#database-relationships).
 
-<h2>Getting Started</h2>
+## Enterprise tools
 
-<h3>Prerequisites</h3>
-<ul>
-  <li><b>Python 3.9</b> or higher installed on your system.</li>
-</ul>
+The model can propose these validated tools: `get_customer_details`, `get_customer_orders`, `get_order_details`, `get_order_status`, `get_order_payments`, `check_inventory`, `get_payment_details`, `get_refundable_amount`, `search_enterprise_policy`, `process_refund`, and `process_replacement`. Customer identity is injected by the API. The mutation tools require trusted approval and server-side eligibility checks. Internal inventory reserve/release helpers are not exposed to the model. Full API/tool details are in [API reference](docs/API.md).
 
-<h3>Installation & Setup</h3>
+## Policy intelligence
 
-<p><b>1. Clone the repository</b></p>
-<pre><code>git clone https://github.com/&lt;YourUsername&gt;/&lt;TeamName&gt;_Github_Agentic.git
-cd &lt;TeamName&gt;_Github_Agentic</code></pre>
+Markdown and text policies are parsed into versioned chunks, embedded in batches, stored with source metadata in SQLite, and published to an atomic FAISS index generation. Retrieval validates the index checksum, embedding model, chunk mapping, and source fingerprint before returning evidence. The deterministic fake embedding provider is for tests and demonstrations only. Live mode does not silently substitute it when an OpenAI provider or index is missing.
 
-<p><b>2. Create and activate a virtual environment</b></p>
-<ul>
-  <li>Linux / macOS:
-    <pre><code>python -m venv venv
-source venv/bin/activate</code></pre>
-  </li>
-  <li>Windows:
-    <pre><code>python -m venv venv
-venv\Scripts\activate</code></pre>
-  </li>
-</ul>
+## Approvals, recovery, verification, and audit
 
-<p><b>3. Install project dependencies</b></p>
-<pre><code>pip install -r requirements.txt</code></pre>
+An approval binds an execution, customer, operation, resource, quantity or amount, evidence references, and payload hash. Approval is single-use and does not itself execute the operation. Resume leases prevent two workers from claiming one checkpoint at once. Database transactions and business idempotency keys prevent duplicate refunds and replacement reservations on retries. Independent checks query persisted records after a mutation. Audit events use per-execution sequence numbers and omit request prompts, credentials, and raw provider reasoning.
 
-<hr>
+## Authentication and permissions
 
-<h2>Running the Project</h2>
+Passwords use Argon2id. The API issues short-lived HS256 JWTs with required issuer, audience, subject, issued-at, expiry, and account token-version claims. Protected routes reload the active account and compare its token version. Logout increments that version, invalidating all existing sessions for the account. Login failures are throttled by client address and a hashed normalized account identifier. Customer records and approver assignments constrain data access; an approver cannot decide their own execution.
 
-<h3>Option 1: Web Dashboard (Streamlit)</h3>
-<p>To launch the interactive dashboard showing real-time agent execution logs, decision paths, and state mutations:</p>
-<pre><code>streamlit run app.py</code></pre>
+Login throttling is process-local and therefore only appropriate for a single application process. Token invalidation uses a per-user version and is also account-wide. See the [security model and limitations](docs/SECURITY.md).
 
-<h3>Option 2: Command Line Interface (CLI)</h3>
-<p>To run the automated resolution script directly in the terminal:</p>
-<pre><code>python main.py</code></pre>
+## API overview
 
-<hr>
+| Area | Routes |
+|---|---|
+| Health | `GET /health`, `GET /health/ready` |
+| Authentication | `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` |
+| Executions | `POST /api/v1/executions`, `GET /api/v1/executions`, `GET /api/v1/executions/{id}`, `POST /api/v1/executions/{id}/resume`, `POST /api/v1/executions/{id}/cancel` |
+| Approvals | `GET /api/v1/approvals`, `GET /api/v1/approvals/{id}`, `POST /api/v1/approvals/{id}/approve`, `POST /api/v1/approvals/{id}/reject` |
+| Enterprise data | `/api/v1/resources/*` |
+| Policy | `/api/v1/policy/readiness`, `/documents`, `/search` |
+| Audit and verification | `GET /api/v1/audit/executions/{id}`, `GET /api/v1/verification/executions/{id}` |
+| Dashboard | `GET /api/v1/dashboard/summary` |
 
-<h2>Failure Recovery & Dynamic Adaptation</h2>
+Protected routes require `Authorization: Bearer <token>`. `POST /api/v1/executions` accepts `Idempotency-Key`; replaying the same request returns the original execution, while reusing the key for different content returns `409`. See [API usage examples](docs/API.md).
 
-<blockquote>
-  <p><b>Hackathon Core Requirement Walkthrough:</b><br>
-  This system explicitly handles dynamic failure conditions through the following verified execution sequence:</p>
-</blockquote>
+## Local setup
 
-<ol>
-  <li><b>Initial Objective:</b> The user submits a ticket for Order <code>ORD-9921</code> requesting an item replacement.</li>
-  <li><b>Tool Execution:</b> The agent calls <code>execute_replacement()</code>.</li>
-  <li><b>Environment Failure Triggered:</b> <code>tools/enterprise_db.py</code> returns <code>OUT_OF_STOCK</code> for <code>ITEM-55</code>.</li>
-  <li><b>Autonomous Adaptation:</b> The agent catches the blocking error, retrieves fallback rules from <code>policy_rules.py</code>, updates its internal plan, and automatically invokes <code>execute_refund()</code>.</li>
-  <li><b>Final Outcome Verification:</b> The agent calls <code>verify_resolution()</code> to confirm that the customer balance was updated and the order state transitioned to <code>REFUNDED</code> before completing the goal.</li>
-</ol>
-
-<hr>
-
-## Stage 8: authenticated application quick start
-
-The current application pairs a FastAPI service with a Streamlit dashboard. Streamlit calls the HTTP API only; customer and approver identities and their data scopes are checked by the backend. Business operations are simulated.
+Use Python 3.12 and run commands from the repository root. The editable install config is explicit about the intended packages (including the legacy CLI modules).
 
 ```powershell
-python -m pip install -r requirements.txt
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install --require-hashes -r requirements.lock
+python -m pip install --no-deps -e .
+Copy-Item .env.example .env
 $env:EXECUTION_MODE = "DEMO"
 $env:AUTH_SIGNING_KEY = (python -c "import secrets; print(secrets.token_urlsafe(48))")
 python -m alembic upgrade head
 python -m backend.seed_demo
 python -m backend.policy_ingest --provider fake
-$customerId = python -c "from backend.seed_demo import DEMO_CUSTOMER_IDS; print(DEMO_CUSTOMER_IDS[0])"
-python -m backend.provision_account --email river@example.test --role CUSTOMER --customer-id $customerId
 ```
 
-The account provisioner prompts for a password of at least 12 characters. Set `AUTH_SIGNING_KEY` to a new random value in every environment; never commit `.env` or credentials. Start the API and dashboard in separate terminals with the same database, mode, and signing key:
+Provision a customer and an approver using fictional seeded customer IDs. Provisioning prompts without echoing passwords when `--password` is omitted:
+
+```powershell
+$riverId = python -c "from backend.seed_demo import DEMO_CUSTOMER_IDS; print(DEMO_CUSTOMER_IDS[0])"
+$averyId = python -c "from backend.seed_demo import DEMO_CUSTOMER_IDS; print(DEMO_CUSTOMER_IDS[1])"
+python -m backend.provision_account --email river@example.test --role CUSTOMER --customer-id $riverId
+python -m backend.provision_account --email reviewer@example.test --role APPROVER --scope-customer-id $riverId --scope-customer-id $averyId
+```
+
+Start the backend and dashboard in separate terminals, with the same database, signing key, and execution mode:
 
 ```powershell
 uvicorn backend.app.main:app --reload --port 8000
@@ -209,4 +156,77 @@ $env:API_BASE_URL = "http://127.0.0.1:8000"
 streamlit run app.py
 ```
 
-For live model mode, set `EXECUTION_MODE=LIVE` and a valid `OPENAI_API_KEY`, then ingest policies using `python -m backend.policy_ingest --provider openai`. Live mode never falls back to fake model or embedding providers. The original hackathon CLI remains available with `python main.py`.
+Open `http://localhost:8501`. Never commit `.env`, generated keys, account passwords, or real customer data.
+
+## Docker Compose
+
+Set a unique secret in the environment; Compose has no default password or privileged account:
+
+```powershell
+$env:AUTH_SIGNING_KEY = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+$env:EXECUTION_MODE = "DEMO"
+docker compose build
+docker compose up -d
+docker compose exec backend python -m alembic upgrade head
+docker compose exec backend python -m backend.seed_demo
+docker compose exec backend python -m backend.policy_ingest --provider fake
+```
+
+Provision accounts interactively inside the backend container; replace the placeholder IDs with the seeded UUIDs printed by the helper commands in [deployment guide](docs/DEPLOYMENT.md):
+
+```powershell
+docker compose exec backend python -m backend.provision_account --email river@example.test --role CUSTOMER --customer-id <customer-uuid>
+docker compose exec backend python -m backend.provision_account --email reviewer@example.test --role APPROVER --scope-customer-id <customer-uuid>
+```
+
+The UI is published only on `127.0.0.1:8501`; the backend is reachable on the Compose network and has no published host port. SQLite and FAISS data use named persistent volumes. See [deployment and troubleshooting](docs/DEPLOYMENT.md).
+
+## Demo and live modes
+
+`EXECUTION_MODE=DEMO` selects the deterministic demo reasoning provider and fake embeddings. Seed and ingest local fictional data before use. `EXECUTION_MODE=LIVE` selects the OpenAI reasoning and embedding providers; configure `OPENAI_API_KEY`, ingest with `python -m backend.policy_ingest --provider openai`, and rebuild/publish the policy index. Missing live credentials or policy artifacts produce unavailable/error results rather than fake-provider fallback.
+
+Live OpenAI reasoning, function calling, embedding generation, and policy-grounded operation have **not been verified in this environment** because no API key is configured. Instructions for an explicitly authorized bounded smoke test are in [deployment guide](docs/DEPLOYMENT.md). Demo and live modes both mutate only the simulated enterprise database.
+
+## End-to-end demonstration
+
+With the local setup complete, sign in as the customer. In the resolution workspace, request a replacement for `DEMO-ORDER-REPLACE`; the run should pause for trusted approval. Sign out, sign in as the assigned approver, and decide the request. Sign back in as the customer, resume the approved operation, then open Verification & audit. Confirm the operation is completed, the independent result is verified, and the audit includes the approval, operation, and verification events. The `DEMO-ORDER-OOS` scenario exercises a separate refund approval path.
+
+## Tests and coverage
+
+Run the complete suite and a backend coverage report:
+
+```powershell
+python -m pytest
+python -m pytest --cov=backend.app --cov-report=term-missing --cov-report=html --cov-report=xml
+```
+
+The suite uses temporary SQLite databases and fake providers; it does not require OpenAI credentials or write to the configured development database. The verified Stage 9 run completed **178 tests with 89% backend application coverage**. See the [testing guide](docs/TESTING.md) for interpretation and the [release audit](docs/PROJECT_AUDIT.md) for measured timings and remaining unverified checks.
+
+## Security considerations
+
+Set `AUTH_SIGNING_KEY` to a unique random value of at least 32 characters. Production mode refuses a missing key; recognized placeholders and test-only key strings are rejected outside `APP_ENV=test`. Bind the Streamlit frontend to a trusted network and place a TLS-terminating reverse proxy in front of public deployments. The built-in login limiter and SQLite are single-node mechanisms. Do not treat retrieved policy text or model decisions as authorization. Review [trust boundaries](docs/SECURITY.md) before deployment.
+
+## Known limitations
+
+- SQLite serializes writers; this design is for local and single-node demonstrations, not multi-host production traffic.
+- Login rate limiting is in memory per process; multiple workers do not share counters.
+- Bearer tokens are stateless; logout/account invalidation increments the account-wide token version. There is no per-device session list or refresh-token flow.
+- Agent runs are synchronous from the API request; long provider latency occupies a request worker.
+- Simulated refund and inventory records do not integrate with real payment or shipping systems.
+- No live OpenAI smoke test was possible without configured credentials.
+- Docker is not installed in the current development environment; image and runtime validation remain pending. The CI workflow builds both images on GitHub-hosted runners.
+- Local benchmark measurements are for one machine and fake providers only; they are not production performance claims.
+
+## Future improvements
+
+Replace SQLite with a server database only when deployment scale requires it; add a shared job worker and distributed rate limiter; add managed secrets and session controls; test a live AI path under explicit cost limits; and deploy behind monitored TLS infrastructure. Any database change should retain tenant scopes, exact integer money, audit integrity, idempotency, and approval consumption boundaries.
+
+## Legacy command-line demo
+
+The original standalone example remains independent of the current authenticated FastAPI/Streamlit application:
+
+```powershell
+python main.py
+```
+
+It runs its original six-step mocked out-of-stock and refund-fallback demonstration.

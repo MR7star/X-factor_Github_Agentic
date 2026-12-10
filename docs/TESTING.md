@@ -1,0 +1,36 @@
+# Testing and coverage
+
+## Commands
+
+Install the hash-locked runtime and development dependencies, then install the project in editable mode:
+
+```powershell
+python -m pip install --require-hashes -r requirements.lock
+python -m pip install --no-deps -e .
+python -m pip check
+python -m pytest
+python -m pytest --cov=backend.app --cov-report=term-missing --cov-report=html --cov-report=xml
+python -m compileall -q backend frontend app.py main.py
+```
+
+The default test suite uses temporary SQLite files and fake providers. It does not make live OpenAI calls or use the configured development database for test records. Policy tests use temporary index directories. Migration tests upgrade, downgrade, and re-upgrade an isolated database.
+
+## Coverage interpretation
+
+The Stage 9 release run passed **178 tests with 89% total coverage across `backend.app` (4,189 statements, 453 missed)**, exceeding the 80% target. Critical exercised areas include database constraints (92%+ type coverage, 100% models), policy indexing (92%), audit (93%), authentication routes (94%), readiness (100%), and application setup (95%). Lower coverage remains in execution routes (70%), enterprise resource routes (64%), policy routes (73%), approval workflow (79%), and external OpenAI provider branches (74%). Read the terminal `MISS` column or local `htmlcov/index.html` to inspect unexecuted paths. Coverage is a diagnostic, not proof of security: provider integration, filesystem corruption, additional race windows, and deployment still need targeted review. No modules are excluded merely to improve the total.
+
+## Important test categories
+
+- Model constraints, SQLite foreign keys, exact Decimal/minor-unit conversion, and Alembic history.
+- Enterprise tool validation, ownership binding, idempotent refunds/replacements, stock and refund races.
+- Agent limits, untrusted prompt/tool output, provider error handling, policy evidence, checkpoint recovery, resume leases, verification failures, and audit ordering.
+- Authentication, roles/scopes, expiry, logout invalidation, rate limits, request size, execution replay, approval decisions, and readiness behavior.
+- Streamlit AppTest login shell and actual local-browser workflow smoke when those processes are available.
+
+## CI
+
+`.github/workflows/ci.yml` installs Python 3.12, checks dependency consistency and Python compilation, runs pytest with coverage reporting, verifies Alembic upgrades/check/downgrade/re-upgrade against `/tmp` SQLite, and builds both Docker images. The workflow requires no OpenAI API key. It has not been run on GitHub from this local task; a local YAML parse or image build is not a remote CI result.
+
+## Development database protection
+
+Before running tests, the test fixtures create fresh database and policy-index paths under pytest's temporary directory. Do not set a test fixture to `.env`'s `DATABASE_URL`; test-side engine creation is scoped to fixture URLs. Run standalone Alembic commands only when you intentionally mean to apply a migration to the configured development database. The final audit records the database used for each migration check.

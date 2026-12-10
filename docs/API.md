@@ -1,0 +1,51 @@
+# API usage
+
+FastAPI serves interactive OpenAPI documentation at `/docs` when the API is running. The routes below use the `/api/v1` prefix unless shown otherwise. Protected requests require a bearer token.
+
+## Authentication
+
+`POST /api/v1/auth/login` accepts `{ "email": "river@example.test", "password": "..." }` and returns an access token plus expiry. Login failures use a generic message; throttling returns `429` and `Retry-After`. `GET /api/v1/auth/me` returns the authenticated account. `POST /api/v1/auth/logout` invalidates all existing tokens for that account by increasing its token version.
+
+Example:
+
+```powershell
+$login = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/auth/login `
+  -ContentType 'application/json' `
+  -Body '{"email":"river@example.test","password":"<enter-local-demo-password>"}'
+$headers = @{ Authorization = "Bearer $($login.access_token)" }
+Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/resources/orders -Headers $headers
+```
+
+Do not paste real credentials or tokens into shell history or shared logs.
+
+## Execution lifecycle
+
+- `POST /api/v1/executions` — body `{ "request": "..." }`; customer identity comes only from the token. Supports `Idempotency-Key` (8–128 safe ASCII characters). First submission returns `201`; exact replay returns `200` and `Idempotency-Replayed: true`; different content with the same key returns `409`.
+- `GET /api/v1/executions?limit=25&offset=0` — scoped execution list.
+- `GET /api/v1/executions/{execution_id}` — scoped execution status.
+- `GET /api/v1/executions/{execution_id}/approval` — approval state for the customer execution.
+- `POST /api/v1/executions/{execution_id}/resume` — resumes an approved operation as the owning customer.
+- `POST /api/v1/executions/{execution_id}/cancel` — cancels a pending execution.
+
+Execution statuses distinguish `RUNNING`, `PAUSED_FOR_APPROVAL`, `COMPLETED`, `FAILED`, `NEEDS_CLARIFICATION`, `UNRESOLVED`, `LIMIT_REACHED`, `ESCALATED`, and `CANCELLED`. A completed mutation is independently verified before completion is returned.
+
+## Approvals
+
+Only scoped `APPROVER` accounts and `ADMIN` accounts may access the approval queue. `GET /api/v1/approvals` lists pending requests; `GET /api/v1/approvals/{approval_id}` returns the bound operation, exact payload, policy references, and expiry. Approve or reject with `POST /api/v1/approvals/{approval_id}/approve` or `/reject` and `{ "reason": "Reviewed against policy." }`. A decision is single-use. Approvers cannot decide executions they initiated. Approval is not execution: the owning customer must resume after an approval.
+
+## Enterprise resource reads
+
+`/api/v1/resources` exposes authenticated views for `/me`, `/orders`, `/orders/{order_id}`, `/payments`, `/refunds`, `/products`, `/inventory`, `/warehouses`, and `/replacements`. Customer and approver views apply their data scopes; an out-of-scope identifier returns `404`. Admin views are database-wide.
+
+## Policy, audit, readiness, dashboard
+
+- `GET /health` — process liveness.
+- `GET /health/ready` — database connectivity check; `503` indicates the service is not ready.
+- `GET /api/v1/policy/readiness`, `GET /api/v1/policy/documents`, `GET /api/v1/policy/documents/{id}`, and `POST /api/v1/policy/search` — policy state and retrieval.
+- `GET /api/v1/audit/executions/{execution_id}` — scoped chronological audit history.
+- `GET /api/v1/verification/executions/{execution_id}` — scoped independent verification records.
+- `GET /api/v1/dashboard/summary` — scoped counts from persisted application data.
+
+## Input and error handling
+
+Request bodies are capped by `MAX_REQUEST_BODY_BYTES` (1 MiB by default; allowed setting 1 KiB–10 MiB). Pydantic request schemas reject malformed, extra, or oversized fields. Error messages omit SQL, provider exceptions, secrets, passwords, and token values. A `503` is used for unavailable backend capabilities; safe business-state conflicts return `409`.

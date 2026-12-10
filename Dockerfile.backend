@@ -1,0 +1,23 @@
+FROM python:3.12.5-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN addgroup --system xfactor && adduser --system --ingroup xfactor --home /app xfactor
+WORKDIR /app
+
+COPY requirements-backend.lock ./requirements-backend.lock
+RUN python -m pip install --no-cache-dir --prefer-binary --require-hashes -r requirements-backend.lock
+
+COPY alembic.ini ./alembic.ini
+COPY alembic ./alembic
+COPY backend ./backend
+RUN mkdir -p /data /indexes && chown -R xfactor:xfactor /app /data /indexes
+
+VOLUME ["/data", "/indexes"]
+USER xfactor
+EXPOSE 8000
+HEALTHCHECK --interval=20s --timeout=3s --start-period=20s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"
+CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -23,11 +23,11 @@ def current_user(
     if credentials is None:
         raise unauthorized
     try:
-        user_id = decode_access_token(credentials.credentials, session.info["settings"])
+        user_id, token_version = decode_access_token(credentials.credentials, session.info["settings"])
     except (jwt.PyJWTError, ValueError, RuntimeError, KeyError):
         raise unauthorized from None
     user = session.scalar(select(AppUser).where(AppUser.id == user_id, AppUser.is_active.is_(True)))
-    if user is None:
+    if user is None or user.token_version != token_version:
         raise unauthorized
     # Release the authentication read transaction before handlers start separate write transactions.
     session.commit()

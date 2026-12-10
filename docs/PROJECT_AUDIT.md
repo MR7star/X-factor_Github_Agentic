@@ -658,7 +658,7 @@ Routes are grouped under `/api/v1/auth`, `/executions`, `/approvals`, `/resource
 
 The API routers validate transport inputs, derive identity from the bearer token, and pass server-built trusted contexts to `AgentService`, `ApprovalService`, and `AuditQueryService`. The existing `ToolExecutor` and enterprise services continue to own eligibility checks, idempotency keys, approval grants, mutation transactions, and independent verification. API read sessions are short lived; the authentication read transaction is closed before a handler opens an independent write transaction. Customer actions cannot supply customer IDs, roles, approval identities, grants, or idempotency keys.
 
-New executions store `initiated_by_user_id` alongside their customer binding. Clients may submit an `Idempotency-Key` header; the key is unique per customer and an exact replay returns the original execution, while reuse with a different request returns `409`. The Streamlit workspace reuses the key on retry and rotates it after success. Pending approvals list only for assigned approver scopes. Approvals are exact-payload, single-use decisions in the existing approval service; approval and execution resume remain separate steps. The customer resumes an approved execution through `POST /api/v1/executions/{id}/resume`. Resume leases and mutation idempotency preserve the Stage 6–7 local concurrency/replay behavior. Logout is client-side token removal; stateless bearer tokens cannot be individually revoked before expiry, so short expiry is configured.
+New executions store `initiated_by_user_id` alongside their customer binding. Clients may submit an `Idempotency-Key` header; the key is unique per customer and an exact replay returns the original execution, while reuse with a different request returns `409`. The Streamlit workspace reuses the key on retry and rotates it after success. Pending approvals list only for assigned approver scopes. Approvals are exact-payload, single-use decisions in the existing approval service; approval and execution resume remain separate steps. The customer resumes an approved execution through `POST /api/v1/executions/{id}/resume`. Resume leases and mutation idempotency preserve the Stage 6–7 local concurrency/replay behavior. Logout calls the API to increment the account token version and clears the local token, invalidating previously issued tokens for that account.
 
 ### Demo and live setup
 
@@ -675,3 +675,45 @@ Run `python -m pytest` for the full existing and Stage 8 suite. The Stage 8 test
 SQLite is appropriate for the single-node demo and local development. It serializes writers, has limited concurrent write throughput, and has no distributed row locks. `AUTH_SIGNING_KEY` management, token revocation, login rate limiting, and a background execution worker remain deployment work. The current API is synchronous around durable agent runs, so long model calls occupy a request worker. Stage 8 does not implement Stage 9 features.
 
 A PostgreSQL migration should keep UUID identifiers, integer minor-unit financial storage, named constraints, tenant ownership predicates, unique idempotency/reference indexes, and atomic business/approval/audit writes. Replace SQLite's writer-lock strategy with PostgreSQL transactions and appropriate row locks or optimistic updates; verify concurrent stock reservations, refund balance calculations, approval consumption, audit sequence assignment, and resume leases under multiple workers. Use Alembic on a copied database, validate/import existing history, and move the FAISS artifact to a shared/versioned store before running multiple application instances.
+
+## 19. Stage 9 final security, reliability, and release audit
+
+### Findings and changes
+
+- **High, corrected:** access tokens previously had no application issuer/audience or practical revocation. JWTs now require HS256, issuer, audience, expiry, subject, issued-at time, and a nonnegative token-version claim. Protected requests compare the claim with the active database account; logout increments the account token version and revokes existing sessions account-wide.
+- **High, corrected:** login had no bounded abuse control. A thread-safe in-process sliding window limits each source-address/normalized-account key to five failures per 15 minutes and returns `429` with `Retry-After`. This is intentionally single-process protection.
+- **High, corrected:** request bodies had no global byte bound. ASGI middleware now rejects oversized bodies with a safe `413` response before route parsing; the default is 1 MiB and configuration is bounded to 10 MiB.
+- **Medium, corrected:** insecure authentication placeholders could be configured. Production rejects missing/short keys; recognized placeholders and test markers are rejected outside explicit test configuration.
+- **Medium, corrected:** a race between approval decisions could escape the API's conflict mapping. Workflow transition failures now return `409` and the concurrent decision test confirms a single winner.
+- **Medium, corrected:** the Policy Intelligence Streamlit page used an unsupported `min_chars` argument and raised at runtime. The page now validates the minimum query length after submission. History and audit pages also display explicit empty-state guidance.
+- **Hygiene:** current-source credential-pattern scan returned no matches. This did not comprehensively audit untracked files or the full Git history; no conclusion is made about credentials that may have existed historically. `.env`, databases, SQLite sidecars, generated indexes, caches, and coverage outputs are ignored.
+
+### Release verification results
+
+- Python 3.12.5 on Windows; final `python -m pytest --cov=backend.app --cov-report=term-missing --cov-report=xml`: **178 passed, 1 upstream deprecation warning, 89% coverage** (4,189 statements; 453 missed). The final post-frontend-fix run took 206.06 seconds. See `docs/TESTING.md` for critical-path coverage details.
+- `python -m compileall -q backend frontend app.py main.py`: passed. `python -m pip check`: no broken requirements. Hash-checking dry runs passed for `requirements.lock`, `requirements-backend.lock`, and `requirements-frontend.lock`.
+- `python -m alembic upgrade head`, `current`, and `check` passed on the configured development database; current revision is **`75b26f9a92ba` (head)** and no schema drift was detected. An isolated temporary SQLite database passed full upgrade, downgrade to base, re-upgrade, and current checks. The migration test also passed within pytest.
+- A read-only SQLite `integrity_check` on the development database returned `ok`; `foreign_key_check` found zero violations. Automated tests and the agent demo used isolated temporary databases. The performance smoke used its own temporary database and policy index.
+- The original `python main.py` CLI completed all six mocked workflow steps, including the out-of-stock replacement and simulated refund fallback.
+- `python -m backend.agent_demo` completed an isolated customer order lookup with a verified result. `backend.policy_demo` completed eight policy and approval scenarios; `backend.recovery_demo` completed ten retry, approval, restart, and escalation scenarios; `backend.verification_demo` completed refund/replacement verification, failure cases, restart recovery, and ordered audit history. These demos use fictional data and fake providers.
+- Local UI inspection used a disposable SQLite database, local backend and Streamlit processes, and a fictional test account. Overview, workspace, history, enterprise explorer, policy, and audit navigation were exercised. It exposed and led to fixes for the Policy page exception and missing history/audit empty states. The fixed policy page rendered, enforced the minimum query length, and returned matching fake-index results; history/audit empty states and logout were rechecked in the browser. The AppTest login shell also passes. This was a browser smoke, not a complete human approval click-through.
+- Performance smoke, seven in-process samples per action, local Python 3.12 / temporary SQLite / deterministic demo provider / fake embeddings (milliseconds, p50 and observed maximum):
+
+  | Operation | p50 | Max |
+  | --- | ---: | ---: |
+  | Health | 1.74 | 5.48 |
+  | Authentication | 108.40 | 143.39 |
+  | Enterprise orders | 9.13 | 58.34 |
+  | Fake FAISS policy search | 17.78 | 193.16 |
+  | Deterministic agent execution | 378.19 | 520.97 |
+  | Execution history | 5.99 | 8.09 |
+  | Audit timeline | 11.85 | 29.25 |
+
+  These local measurements do not predict production performance or live-provider latency.
+
+### Deployment and external verification
+
+- Separate backend/frontend Dockerfiles, `.dockerignore`, Compose networking/volumes/health checks, and a least-privilege GitHub Actions workflow are present. The CI YAML parsed locally. **Docker is not installed**, so Linux FAISS wheel compatibility, image builds, Compose startup, persistent-volume restart, and container end-to-end behavior remain unverified. The CI workflow has not run remotely.
+- No OpenAI API key was configured, and no live API call was made. Reasoning, function calling, embedding generation, and live policy retrieval remain unverified; setup instructions are in `docs/DEPLOYMENT.md`.
+- The GitHub workflow runs dependency checks, compilation, the full tests with coverage, isolated migration verification, and both Docker builds on pull requests and pushes to `main`; it has minimal `contents: read` permission and needs no provider secret.
+- The repository remains a local/single-node demonstration. SQLite serializes writers, the login limiter is process-local, agent requests are synchronous, logout revocation is account-wide, and simulated refunds/replacements do not move money or ship goods. This is not a production-readiness claim.

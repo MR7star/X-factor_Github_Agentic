@@ -7,6 +7,8 @@ page_header("Independent verification and audit")
 try:
     items = request("/api/v1/executions?limit=50", token=api_token())["items"]
     ids = [row["execution_id"] for row in items]
+    if not ids:
+        st.info("No executions yet. Submit a customer request to create verification and audit history.")
     selected = st.selectbox("Execution", ids) if ids else st.text_input("Execution UUID")
     if selected:
         left, right = st.columns(2)

@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String, Table, Column
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, Table, Column
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.db.base import Base, utc_now
@@ -28,6 +28,7 @@ class AppUser(Base):
     __tablename__ = "app_users"
     __table_args__ = (
         CheckConstraint("role IN ('CUSTOMER','APPROVER','ADMIN')", name="valid_role"),
+        CheckConstraint("token_version >= 0", name="nonnegative_token_version"),
         Index("ix_app_users_role_active", "role", "is_active"),
     )
 
@@ -38,6 +39,7 @@ class AppUser(Base):
         ForeignKey("customers.id", ondelete="RESTRICT"), unique=True, nullable=True
     )
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
     customer: Mapped["Customer | None"] = relationship(foreign_keys=[customer_id])
     scopes: Mapped[list["Customer"]] = relationship(secondary=user_customer_scopes)

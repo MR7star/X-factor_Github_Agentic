@@ -7,7 +7,10 @@ page_header("Execution history")
 try:
     result = request("/api/v1/executions?limit=50", token=api_token())
     items = result["items"]
-    st.dataframe(items, use_container_width=True, hide_index=True)
+    if not items:
+        st.info("No executions yet. Submit a customer request in the Resolution workspace to begin.")
+    else:
+        st.dataframe(items, use_container_width=True, hide_index=True)
     ids = [row["execution_id"] for row in items]
     if ids:
         selected = st.selectbox("Execution details", ids)

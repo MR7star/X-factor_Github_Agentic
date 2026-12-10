@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     AGENT_RETRY_MAX_DELAY_SECONDS: float = Field(default=2, ge=0, le=60)
     AGENT_MAX_RECOVERY_ATTEMPTS: int = Field(default=4, ge=1, le=20)
     APPROVAL_EXPIRY_MINUTES: int = Field(default=60, ge=1, le=10080)
+    MAX_REQUEST_BODY_BYTES: int = Field(default=1048576, ge=1024, le=10485760)
 
     @model_validator(mode="after")
     def validate_policy_chunking(self):
@@ -40,6 +41,15 @@ class Settings(BaseSettings):
             raise ValueError("POLICY_CHUNK_OVERLAP must be smaller than POLICY_CHUNK_SIZE.")
         if self.AGENT_RETRY_MAX_DELAY_SECONDS < self.AGENT_RETRY_BASE_DELAY_SECONDS:
             raise ValueError("AGENT_RETRY_MAX_DELAY_SECONDS must be at least the retry base delay.")
+        auth_key = self.AUTH_SIGNING_KEY.get_secret_value().strip() if self.AUTH_SIGNING_KEY else ""
+        if self.APP_ENV.lower() in {"production", "prod"} and len(auth_key) < 32:
+            raise ValueError("AUTH_SIGNING_KEY must be configured in production.")
+        insecure_keys = ("change-me", "changeme", "secret", "password", "your-secret-key", "replace-me")
+        if auth_key and self.APP_ENV.lower() != "test":
+            lowered_key = auth_key.lower()
+            if len(auth_key) < 32 or any(placeholder in lowered_key for placeholder in insecure_keys) \
+                    or "test-auth-signing-key" in lowered_key:
+                raise ValueError("AUTH_SIGNING_KEY must be a unique secret of at least 32 characters.")
         return self
 
     model_config = SettingsConfigDict(

@@ -7,11 +7,13 @@ page_header("Policy intelligence")
 try:
     st.caption(f"Retrieval status: {request('/api/v1/policy/readiness', token=api_token())['status']}")
     with st.form("policy-search"):
-        query = st.text_input("Search policy", min_chars=3, max_chars=1000)
+        query = st.text_input("Search policy", max_chars=1000)
         category = st.selectbox("Category", ["All", "refund", "replacement", "inventory", "returns",
                                                "payment_disputes", "approvals", "escalation", "exceptions"])
         submitted = st.form_submit_button("Search")
-    if submitted:
+    if submitted and len(query.strip()) < 3:
+        st.warning("Enter at least 3 characters to search policy.")
+    elif submitted:
         data = {"query": query, "result_count": 10}
         if category != "All":
             data["category"] = category

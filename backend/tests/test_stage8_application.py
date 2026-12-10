@@ -1,4 +1,5 @@
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 import json
 from uuid import UUID, uuid4
@@ -7,7 +8,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 import jwt
-from sqlalchemy import select
+from sqlalchemy import func, select
 from streamlit.testing.v1 import AppTest
 
 from backend.app.auth.security import hash_password
@@ -50,7 +51,8 @@ def configured_app(tmp_path: Path):
                            role="APPROVER")
         approver.scopes = [session.get(Customer, DEMO_CUSTOMER_IDS[0])]
         session.add(approver)
-    settings = Settings(_env_file=None, DATABASE_URL=url, AUTH_SIGNING_KEY="test-auth-signing-key-0123456789-abcdefgh",
+    settings = Settings(_env_file=None, APP_ENV="test", DATABASE_URL=url,
+                        AUTH_SIGNING_KEY="test-auth-signing-key-0123456789-abcdefgh",
                         EXECUTION_MODE="DEMO", POLICY_INDEX_DIRECTORY=str(index_root))
     return create_app(settings)
 
@@ -84,6 +86,25 @@ def test_authenticated_customer_can_read_account_and_submit_execution(tmp_path: 
         assert client.get(f"/api/v1/audit/executions/{execution_id}", headers=headers).status_code == 200
 
 
+def test_concurrent_duplicate_submission_creates_one_execution(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        token = login(client, "river@example.test", "demo-password-123")
+        headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "parallel-submit-01"}
+
+        def submit():
+            return client.post("/api/v1/executions", headers=headers,
+                               json={"request": "Show my recent orders."})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(lambda _index: submit(), range(2)))
+        assert all(response.status_code in {200, 201} for response in responses), [r.text for r in responses]
+        assert len({response.json()["execution_id"] for response in responses}) == 1
+        with app.state.database.session() as session:
+            assert session.scalar(select(func.count(AgentExecution.id)).where(
+                AgentExecution.submission_key == "parallel-submit-01")) == 1
+
+
 def test_authentication_role_scope_and_expiration_behavior(tmp_path: Path) -> None:
     app = configured_app(tmp_path)
     with TestClient(app) as client:
@@ -107,6 +128,50 @@ def test_authentication_role_scope_and_expiration_behavior(tmp_path: Path) -> No
                                     "exp": now - timedelta(days=1)},
                                    "test-auth-signing-key-0123456789-abcdefgh", algorithm="HS256")
         assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {expired_token}"}).status_code == 401
+
+
+def test_logout_revokes_all_existing_tokens(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        token = login(client, "river@example.test", "demo-password-123")
+        headers = {"Authorization": f"Bearer {token}"}
+        assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
+        assert client.post("/api/v1/auth/logout", headers=headers).status_code == 204
+        assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+
+
+def test_login_is_rate_limited_and_returns_retry_after(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        for _ in range(5):
+            assert client.post("/api/v1/auth/login", json={
+                "email": "locked-account@example.test", "password": "wrong-password",
+            }).status_code == 401
+        limited = client.post("/api/v1/auth/login", json={
+            "email": "locked-account@example.test", "password": "wrong-password",
+        })
+        assert limited.status_code == 429
+        assert 1 <= int(limited.headers["Retry-After"]) <= 900
+        assert "password" not in limited.text.lower()
+
+
+def test_auth_signing_secret_rejects_placeholders_outside_test() -> None:
+    import pytest
+    with pytest.raises(ValueError, match="unique secret"):
+        Settings(_env_file=None, APP_ENV="development", AUTH_SIGNING_KEY="change-me-please-use-real-secret-123")
+    with pytest.raises(ValueError, match="production"):
+        Settings(_env_file=None, APP_ENV="production", AUTH_SIGNING_KEY=None)
+
+
+def test_request_body_limit_returns_safe_413(tmp_path: Path) -> None:
+    from backend.app.main import RequestBodyLimitMiddleware
+    app = configured_app(tmp_path)
+    app.add_middleware(RequestBodyLimitMiddleware, max_bytes=1024)
+    with TestClient(app) as client:
+        response = client.post("/api/v1/executions", content=b"x" * 2048,
+                               headers={"Content-Type": "application/json"})
+        assert response.status_code == 413
+        assert response.json() == {"detail": "Request body is too large."}
 
 
 def test_approval_replacement_resume_and_independent_verification(tmp_path: Path) -> None:
@@ -147,6 +212,29 @@ def test_approval_replacement_resume_and_independent_verification(tmp_path: Path
         assert "Replacement stock was reserved" in resumed.json()["final_response"]
 
 
+def test_concurrent_approval_decisions_allow_exactly_one_winner(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        customer_token = login(client, "river@example.test", "demo-password-123")
+        submission = client.post("/api/v1/executions",
+            headers={"Authorization": f"Bearer {customer_token}", "Idempotency-Key": "approve-race-0001"},
+            json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+        approval_id = submission.json()["approval_id"]
+        approver_token = login(client, "approver@example.test", "approve-password-123")
+        headers = {"Authorization": f"Bearer {approver_token}"}
+
+        def decide(_index: int):
+            return client.post(f"/api/v1/approvals/{approval_id}/approve", headers=headers,
+                               json={"reason": "Concurrent decision test."})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(decide, range(2)))
+        assert sorted(response.status_code for response in responses) == [200, 409]
+        with app.state.database.session() as session:
+            approval = session.get(ApprovalRequestRecord, UUID(approval_id))
+            assert approval.status == "APPROVED"
+
+
 def test_oos_refund_alternative_rejection_does_not_mutate_payment(tmp_path: Path) -> None:
     app = configured_app(tmp_path)
     with TestClient(app) as client:
@@ -169,6 +257,34 @@ def test_oos_refund_alternative_rejection_does_not_mutate_payment(tmp_path: Path
             assert payment.status == "CAPTURED"
             assert session.scalar(select(Replacement.id).join(Replacement.order_item).join(Order).where(
                 Order.order_number == "DEMO-ORDER-OOS")) is None
+
+
+def test_oos_refund_approval_resume_and_verification(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        customer_token = login(client, "river@example.test", "demo-password-123")
+        customer_headers = {"Authorization": f"Bearer {customer_token}", "Idempotency-Key": "oos-refund-accept-01"}
+        submitted = client.post("/api/v1/executions", headers=customer_headers,
+            json={"request": "The damaged product on DEMO-ORDER-OOS cannot be replaced; please refund it."})
+        assert submitted.status_code == 201, submitted.text
+        execution_id, approval_id = submitted.json()["execution_id"], submitted.json()["approval_id"]
+        assert submitted.json()["status"] == "PAUSED_FOR_APPROVAL"
+        approver_token = login(client, "approver@example.test", "approve-password-123")
+        approver_headers = {"Authorization": f"Bearer {approver_token}"}
+        approved = client.post(f"/api/v1/approvals/{approval_id}/approve", headers=approver_headers,
+                               json={"reason": "Approved for the synthetic demo scenario."})
+        assert approved.status_code == 200, approved.text
+        resumed = client.post(f"/api/v1/executions/{execution_id}/resume", headers=customer_headers)
+        assert resumed.status_code == 200, resumed.text
+        assert resumed.json()["status"] == "COMPLETED"
+        assert "simulated refund" in resumed.json()["final_response"].lower()
+        verification = client.get(f"/api/v1/verification/executions/{execution_id}", headers=customer_headers)
+        assert verification.status_code == 200
+        assert verification.json()["results"][0]["status"] == "VERIFIED"
+        with app.state.database.session() as session:
+            payment = session.scalar(select(Payment).where(Payment.payment_reference == "DEMO-PAY-OOS"))
+            assert payment.status == "REFUNDED"
+            assert payment.refunds
 
 
 def test_customer_can_cancel_pending_execution(tmp_path: Path) -> None:

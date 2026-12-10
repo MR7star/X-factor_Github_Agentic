@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 import logging
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from backend.app.api.routes.health import router as health_router
 from backend.app.api.routes.auth import router as auth_router
@@ -21,6 +22,42 @@ from backend.app.exceptions.base import AppException
 from backend.app.policy.embeddings import FakeEmbeddingProvider, OpenAIEmbeddingProvider
 
 logger = logging.getLogger(__name__)
+
+
+class RequestBodyLimitMiddleware:
+    """Bound request bodies before route handlers or Pydantic parse them."""
+
+    def __init__(self, app: ASGIApp, *, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        body = bytearray()
+        while True:
+            message: Message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body.extend(message.get("body", b""))
+            if len(body) > self.max_bytes:
+                response = JSONResponse(status_code=413, content={"detail": "Request body is too large."})
+                await response(scope, receive, send)
+                return
+            if not message.get("more_body", False):
+                break
+        raw_body = bytes(body)
+        delivered = False
+
+        async def replay_body() -> Message:
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type": "http.request", "body": raw_body, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        await self.app(scope, replay_body, send)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -42,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         debug=resolved_settings.DEBUG,
         lifespan=lifespan,
     )
+    application.add_middleware(RequestBodyLimitMiddleware, max_bytes=resolved_settings.MAX_REQUEST_BODY_BYTES)
     application.state.settings = resolved_settings
     application.state.database = database
     if resolved_settings.EXECUTION_MODE == "DEMO":

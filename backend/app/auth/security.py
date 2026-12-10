@@ -9,6 +9,8 @@ from backend.app.core.config import Settings
 
 _hasher = PasswordHasher()
 _ALGORITHM = "HS256"
+_ISSUER = "xfactor-api"
+_AUDIENCE = "xfactor-client"
 
 
 def hash_password(password: str) -> str:
@@ -32,13 +34,20 @@ def signing_key(settings: Settings) -> str:
     return value
 
 
-def issue_access_token(user_id: UUID, settings: Settings) -> tuple[str, datetime]:
+def issue_access_token(user_id: UUID, settings: Settings, *, token_version: int = 0) -> tuple[str, datetime]:
     now = datetime.now(UTC)
     expires = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    token = jwt.encode({"sub": str(user_id), "iat": now, "exp": expires}, signing_key(settings), algorithm=_ALGORITHM)
+    token = jwt.encode({"sub": str(user_id), "iat": now, "exp": expires, "ver": token_version,
+                        "iss": _ISSUER, "aud": _AUDIENCE}, signing_key(settings), algorithm=_ALGORITHM)
     return token, expires
 
 
-def decode_access_token(token: str, settings: Settings) -> UUID:
-    payload = jwt.decode(token, signing_key(settings), algorithms=[_ALGORITHM], options={"require": ["sub", "exp", "iat"]})
-    return UUID(payload["sub"])
+def decode_access_token(token: str, settings: Settings) -> tuple[UUID, int]:
+    payload = jwt.decode(
+        token, signing_key(settings), algorithms=[_ALGORITHM], issuer=_ISSUER, audience=_AUDIENCE,
+        options={"require": ["sub", "exp", "iat", "ver", "iss", "aud"]},
+    )
+    version = payload["ver"]
+    if type(version) is not int or version < 0:
+        raise jwt.InvalidTokenError("Invalid token version.")
+    return UUID(payload["sub"]), version

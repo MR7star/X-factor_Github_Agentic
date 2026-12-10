@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app.agent.approvals import TrustedApproverContext
+from backend.app.agent.approvals import ApprovalWorkflowError, TrustedApproverContext
 from backend.app.agent.service import AgentService
 from backend.app.api.dependencies import agent_service
 from backend.app.api.schemas.executions import DecisionRequest
@@ -61,7 +61,7 @@ def decide(approval_id: UUID, body: DecisionRequest, *, accept: bool, user: AppU
     try:
         decision = (service.approve(approval_id, caller=caller, reason=body.reason) if accept
                     else service.reject(approval_id, caller=caller, reason=body.reason))
-    except (ValueError, LookupError):
+    except (ApprovalWorkflowError, ValueError, LookupError):
         raise HTTPException(409, "The approval request cannot be decided in its current state.") from None
     return decision.model_dump(mode="json")
 

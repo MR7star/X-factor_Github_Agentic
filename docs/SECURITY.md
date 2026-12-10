@@ -1,0 +1,51 @@
+# Security model and trust boundaries
+
+## Trust boundaries
+
+```mermaid
+flowchart LR
+    Customer[Untrusted customer input] --> API[Authenticated FastAPI boundary]
+    Policy[Retrieved policy excerpts: untrusted data] --> Agent[Model proposes, cannot authorize]
+    API --> Identity[Server-derived user, role, customer scope]
+    Identity --> Agent
+    Agent --> Validator[Tool allowlist and Pydantic validation]
+    Validator --> Eligibility[Ownership and eligibility checks]
+    Eligibility --> Approval[Exact-payload trusted approval]
+    Approval --> Transaction[Idempotent SQLite transaction]
+    Transaction --> Verify[Independent persisted-state verification]
+    Verify --> Audit[Sanitized append-only audit]
+```
+
+Customer requests, retrieved policy content, and provider outputs are untrusted. A model proposal cannot supply a customer ID, role, approval identity, or authorization grant. Only the server-derived `TrustedCustomerContext` is used for resource ownership. The tool executor validates names against a static allowlist, parses arguments through strict schemas, and checks business eligibility. Refund and replacement mutations require an independently persisted exact approval. Approval does not itself mutate state. The mutation service validates its payload, writes with a database transaction, and uses an idempotency key. Independent verification checks the resulting persisted records.
+
+These controls provide layered safeguards; they do not prove immunity to prompt injection or model error.
+
+## Account and token controls
+
+- Passwords are Argon2id hashes. Passwords are not logged or returned in responses.
+- HS256 JWT verification pins the algorithm and requires issuer, audience, subject, issue time, expiry, and a nonnegative token version.
+- Each protected request reloads an active account and checks its current token version and role/scope.
+- Logout increments the account token version; account deactivation invalidates all tokens at the next request. Version invalidation is account-wide, not per device.
+- Login errors do not reveal whether an account exists. A process-local sliding window allows five failed attempts for an address/account-key pair per 15 minutes, then returns `429` with `Retry-After`.
+- Request bodies are capped before route parsing. Fields have explicit validation lengths and extra fields are rejected for model tool inputs.
+- Error responses avoid exposing internal exception text. Audit sanitization excludes prompts, API keys, bearer tokens, and provider reasoning.
+
+## Secret configuration
+
+Set `AUTH_SIGNING_KEY` to a unique random secret at least 32 characters long. Production app settings reject a missing or recognized placeholder secret. Test-only marker keys are rejected outside `APP_ENV=test`. Keep `.env`, API keys, signing secrets, and passwords out of Git, Docker build contexts, logs, screenshots, and shell history. `.env.example` has an empty secret field and safe non-secret defaults.
+
+The repository does not create a default admin account. Use `backend.provision_account` after migration and seed. Provision passwords interactively; do not use the CLI `--password` option in recorded terminal sessions.
+
+## SQLite and rate-limit limitations
+
+SQLite foreign keys are enabled per connection and mutation paths serialize writers before business reads. This protects local single-node operations but SQLite does not supply distributed row locks and concurrent write throughput is limited. The login limiter is also in-memory per process; multiple workers have independent counters and restarts reset the window. Do not expose multiple workers as a brute-force defense. A future multi-instance deployment needs a shared limiter and a server database/locking design.
+
+The JWT token-version mechanism revokes account sessions on logout or account invalidation but does not maintain individual device sessions, refresh tokens, or a revocation audit registry. Configure short token expiry and protect traffic with TLS at the deployment edge. Login throttling does not replace reverse-proxy abuse controls.
+
+## Live provider trust
+
+The live provider receives the request and selected conversation/tool evidence according to the provider API contract. No live call runs unless `EXECUTION_MODE=LIVE` and a key is configured. The local fake provider is selected only for explicit `DEMO` mode. Never treat model output or policy excerpts as authorization. Both modes operate only against simulated local enterprise records.
+
+## Reporting and response
+
+No historical repository secret was identified by the Stage 9 tracked-source scan. A source scan cannot prove that no secret was ever present in old Git history or in untracked local files; rotate credentials if a key is known to have been committed. If a production key is exposed, revoke/rotate it immediately, replace the signing secret, invalidate account token versions, and review access/audit records.
