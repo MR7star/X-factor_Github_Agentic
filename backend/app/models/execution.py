@@ -53,10 +53,10 @@ class ApprovalRequestRecord(Base):
         CheckConstraint("operation IN ('process_refund','process_replacement')", name="valid_operation"),
         CheckConstraint("status IN ('PENDING','APPROVED','REJECTED','EXPIRED','CONSUMED','CANCELLED')", name="valid_status"),
         CheckConstraint("length(payload_hash) = 64", name="sha256_payload_hash"),
-        UniqueConstraint("consumption_reference", name="uq_agent_approval_consumption_reference"),
         Index("ix_approval_execution_status", "execution_id", "status"),
         Index("ix_approval_customer_status", "customer_id", "status"),
         Index("ix_approval_expiry", "status", "expires_at"),
+        Index("ix_approval_source_grant", "source_grant_id"),
     )
 
     execution_id: Mapped[UUID] = mapped_column(ForeignKey("agent_executions.id", ondelete="CASCADE"), nullable=False)
@@ -70,6 +70,7 @@ class ApprovalRequestRecord(Base):
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     decision_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     trusted_approver_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    source_grant_id: Mapped[UUID | None] = mapped_column(nullable=True)
     decision_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     consumed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     consumption_reference: Mapped[UUID | None] = mapped_column(nullable=True)

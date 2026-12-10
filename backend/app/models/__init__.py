@@ -7,6 +7,7 @@ from backend.app.models.payment import Payment
 from backend.app.models.product import Product
 from backend.app.models.policy import PolicyChunk, PolicyDocument
 from backend.app.models.execution import AgentExecution, ApprovalRequestRecord
+from backend.app.models.audit import ExecutionAuditEvent, VerificationRecord
 from backend.app.models.refund import Refund
 from backend.app.models.replacement import Replacement, ReplacementAllocation
 from backend.app.models.warehouse import Warehouse
@@ -15,6 +16,8 @@ __all__ = [
     "Customer",
     "AgentExecution",
     "ApprovalRequestRecord",
+    "ExecutionAuditEvent",
+    "VerificationRecord",
     "Inventory",
     "Order",
     "OrderItem",

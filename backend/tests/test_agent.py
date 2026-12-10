@@ -1,4 +1,5 @@
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -6,7 +7,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from alembic import command
 from alembic.config import Config
@@ -24,16 +25,21 @@ from backend.app.agent.openai_provider import OpenAIProvider
 from backend.app.agent.provider import ProposedCall, ProviderError, ProviderTurn
 from backend.app.agent.service import AgentService
 from backend.app.agent.state import initialize_state
+from backend.app.audit.contracts import TrustedAuditCaller
+from backend.app.audit.service import AuditQueryService, AuditService
 from backend.app.core.config import Settings
 from backend.app.db.base import utc_now
 from backend.app.db.session import Database
-from backend.app.models import AgentExecution, ApprovalRequestRecord, Inventory, Order, OrderItem, Payment, PolicyDocument, Refund, RefundStatus, Replacement
+from backend.app.models import AgentExecution, ApprovalRequestRecord, ExecutionAuditEvent, Inventory, Order, OrderItem, Payment, PolicyDocument, Refund, RefundStatus, Replacement, VerificationRecord
 from backend.app.policy.embeddings import FakeEmbeddingProvider
 from backend.app.policy.index import PolicyVectorIndex
 from backend.app.policy.ingestion import ingest_directory
 from backend.app.schemas.common import ToolSuccess
 from backend.app.schemas.enterprise import RefundDetails
 from backend.app.tools import TOOL_REGISTRY
+from backend.app.verification.contracts import VerificationOutcome, VerificationRequest, VerificationStatus, VerificationType
+from backend.app.verification.registry import VerificationRegistry
+from backend.app.verification.service import VerificationService
 from backend.seed_demo import DEMO_CUSTOMER_IDS, seed_demo
 
 
@@ -238,6 +244,7 @@ def test_trusted_refund_and_replay_are_verified_from_persisted_records(database:
     ), context=context, request="Please refund the full balance on this payment.")
     assert first.status is ExecutionStatus.COMPLETED
     assert "simulated refund of 39.90" in first.final_response
+    assert first.verification_results[0]["status"] == VerificationStatus.VERIFIED.value
     replay = run(database, ScriptedProvider(
         call("refund", "process_refund", payment_id=payment, amount="39.900"), finish("e1", objective="refund"),
     ), context=context)
@@ -249,6 +256,10 @@ def test_trusted_refund_and_replay_are_verified_from_persisted_records(database:
         refund = session.scalars(select(Refund)).one()
         assert refund.idempotency_key == f"xfactor-agent-refund-{approval.approval_id.hex}"
         assert refund.amount == Decimal("39.90")
+        assert session.scalar(select(func.count()).select_from(ExecutionAuditEvent).where(
+            ExecutionAuditEvent.execution_id == first.execution_id,
+            ExecutionAuditEvent.event_type == "OPERATION_COMMITTED",
+        )) == 1
 
 
 def test_trusted_replacement_checks_reserved_quantities_and_replays(database: Database) -> None:
@@ -262,6 +273,7 @@ def test_trusted_replacement_checks_reserved_quantities_and_replays(database: Da
         finish("e2", "e3", objective="replacement"),
     ), context=context, request="Please arrange a replacement for all four headsets.")
     assert result.status is ExecutionStatus.COMPLETED and "stock was reserved" in result.final_response
+    assert result.verification_results[0]["status"] == VerificationStatus.VERIFIED.value
     assert result.final_response.count("Operation ID") == 1
     replacements = [item for item in result.observations if item.tool == "process_replacement"]
     assert replacements[1].success and replacements[1].data["replayed"]
@@ -388,6 +400,7 @@ def test_mutation_success_claim_is_checked_against_committed_state(database: Dat
     assert next(item for item in result.observations if item.tool == "process_refund").success
     assert result.status is ExecutionStatus.UNRESOLVED
     assert result.errors[-1].code == "OUTCOME_NOT_VERIFIED"
+    assert result.verification_results[0]["reason_code"] == "MISSING_OPERATION_RECORD"
     assert count(database, Refund) == 0
 
 
@@ -689,3 +702,150 @@ def test_approved_replacement_is_invalidated_when_inventory_changes(database: Da
     assert resumed.status in {ExecutionStatus.FAILED, ExecutionStatus.ESCALATED}
     assert service.approval_status(pending.approval_id, customer_id=RIVER).status == "CANCELLED"
     assert count(database, Replacement) == 0
+
+
+def test_audit_timeline_is_ordered_customer_scoped_and_redacts_sensitive_metadata(database: Database) -> None:
+    result = run(database, ScriptedProvider(
+        call("order", "get_order_status", order_number=RIVER_ORDER), finish("e1"),
+    ), context=TrustedCustomerContext(customer_id=RIVER))
+    audit = AuditService(database)
+    event = audit.append(
+        execution_id=result.execution_id, event_type="TOOL_RESULT", actor_category="tool",
+        metadata={"safe_id": "event", "email": "private@example.test", "prompt": "private prompt"},
+        event_key="test-redaction",
+    )
+    assert event.metadata == {"safe_id": "event"}
+    query = AuditQueryService(database)
+    history = query.get_execution_history(result.execution_id, caller=TrustedAuditCaller(customer_id=RIVER))
+    assert history is not None
+    assert [item.sequence_number for item in history.timeline] == sorted(
+        item.sequence_number for item in history.timeline
+    )
+    assert "original_request" not in history.summary.model_dump()
+    assert query.get_execution_history(
+        result.execution_id, caller=TrustedAuditCaller(customer_id=AVERY),
+    ) is None
+    assert not hasattr(audit, "update") and not hasattr(audit, "delete")
+
+
+def test_audit_event_rolls_back_with_its_business_transaction(database: Database) -> None:
+    result = run(database, ScriptedProvider(
+        call("order", "get_order_status", order_number=RIVER_ORDER), finish("e1"),
+    ), context=TrustedCustomerContext(customer_id=RIVER))
+    with database.session() as session:
+        before = session.scalar(select(func.count()).select_from(ExecutionAuditEvent).where(
+            ExecutionAuditEvent.execution_id == result.execution_id,
+        ))
+    with pytest.raises(RuntimeError, match="force rollback"):
+        with database.session() as session, session.begin():
+            AuditService.append_in_session(
+                session, execution_id=result.execution_id, event_type="OPERATION_COMMITTED",
+                actor_category="tool", event_key="rolled-back-operation",
+            )
+            raise RuntimeError("force rollback")
+    with database.session() as session:
+        after = session.scalar(select(func.count()).select_from(ExecutionAuditEvent).where(
+            ExecutionAuditEvent.execution_id == result.execution_id,
+        ))
+    assert after == before
+
+
+def test_concurrent_audit_appends_receive_unique_ordered_sequences(database: Database) -> None:
+    result = run(database, ScriptedProvider(
+        call("order", "get_order_status", order_number=RIVER_ORDER), finish("e1"),
+    ), context=TrustedCustomerContext(customer_id=RIVER))
+    service = AuditService(database)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        events = list(pool.map(lambda index: service.append(
+            execution_id=result.execution_id, event_type="RECOVERY_ATTEMPTED", actor_category="system",
+            event_key=f"concurrent-audit:{index}", metadata={"worker": index},
+        ), range(8)))
+    sequences = [event.sequence_number for event in events]
+    assert len(set(sequences)) == 8
+    with database.session() as session:
+        persisted = list(session.scalars(select(ExecutionAuditEvent.sequence_number).where(
+            ExecutionAuditEvent.execution_id == result.execution_id,
+        ).order_by(ExecutionAuditEvent.sequence_number)))
+    assert persisted == list(range(1, max(persisted) + 1))
+
+
+def test_verification_retries_are_bounded_and_persist_each_attempt(database: Database) -> None:
+    result = run(database, ScriptedProvider(
+        call("order", "get_order_status", order_number=RIVER_ORDER), finish("e1"),
+    ), context=TrustedCustomerContext(customer_id=RIVER))
+    observation = next(item for item in result.observations if item.evidence_id == "e1")
+    request = VerificationRequest(
+        execution_id=result.execution_id, customer_id=RIVER, verification_type=VerificationType.READ_ONLY,
+        evidence_id="e1", tool_name="get_order_status", observation=observation.data or {},
+        arguments={"order_number": RIVER_ORDER},
+    )
+    registry = VerificationRegistry()
+    registry.register(VerificationType.READ_ONLY, lambda _session, req: VerificationOutcome(
+        verification_type=req.verification_type, status=VerificationStatus.INCONCLUSIVE,
+        reason_code="TEMPORARY_FAILURE",
+    ))
+    outcomes = VerificationService(database, registry=registry, max_retries=2).verify([request])
+    assert len(outcomes) == 1 and outcomes[0].status is VerificationStatus.INCONCLUSIVE
+    assert outcomes[0].attempt_number == 3
+    with database.session() as session:
+        attempts = list(session.scalars(select(VerificationRecord).where(
+            VerificationRecord.execution_id == result.execution_id,
+            VerificationRecord.reason_code == "TEMPORARY_FAILURE",
+        )))
+    assert [row.attempt_number for row in attempts] == [1, 2, 3]
+
+
+def test_replacement_allocation_corruption_fails_independent_verification(database: Database) -> None:
+    item_id = order_item_id(database, RIVER_ORDER)
+    approval = ReplacementApproval(approval_id=uuid4(), order_item_id=item_id, quantity=1)
+    context = TrustedCustomerContext(customer_id=RIVER, replacement_approvals=(approval,))
+    result = run(database, ScriptedProvider(
+        call("replace", "process_replacement", order_number=RIVER_ORDER,
+             order_item_id=item_id, quantity=1), finish("e2", objective="replacement"),
+    ), context=context, request="Replace one item")
+    op_id = UUID(next(item.data["operation_id"] for item in result.observations
+                      if item.tool == "process_replacement" and item.success))
+    with database.session() as session, session.begin():
+        replacement = session.get(Replacement, op_id)
+        for allocation in list(replacement.allocations):
+            session.delete(allocation)
+    request = VerificationRequest(
+        execution_id=result.execution_id, customer_id=RIVER,
+        verification_type=VerificationType.REPLACEMENT, operation_id=op_id,
+        operation="process_replacement", resource_id=item_id, expected_quantity=1,
+        idempotency_key=f"xfactor-agent-replacement-{approval.approval_id.hex}",
+        approval_id=approval.approval_id,
+    )
+    outcome = VerificationService(database).verify([request])[0]
+    assert outcome.status is VerificationStatus.FAILED
+    assert outcome.reason_code == "REPLACEMENT_ALLOCATION_OR_QUANTITY_MISMATCH"
+
+
+def test_refund_verification_rejects_wrong_amount_owner_and_approval(database: Database) -> None:
+    payment = payment_id(database, AVERY_PAYMENT)
+    approval = RefundApproval(approval_id=uuid4(), payment_id=payment, amount=Decimal("1.00"))
+    context = TrustedCustomerContext(customer_id=AVERY, refund_approvals=(approval,))
+    result = run(database, ScriptedProvider(
+        call("refund", "process_refund", payment_reference=AVERY_PAYMENT, amount="1.00"),
+        finish("e2", objective="refund"),
+    ), context=context, request="Please issue a simulated refund")
+    operation_id = UUID(next(item.data["operation_id"] for item in result.observations
+                             if item.tool == "process_refund" and item.success))
+    base = dict(
+        execution_id=result.execution_id, verification_type=VerificationType.REFUND,
+        operation_id=operation_id, operation="process_refund", resource_id=payment,
+        expected_amount=Decimal("1.00"), idempotency_key=f"xfactor-agent-refund-{approval.approval_id.hex}",
+        approval_id=approval.approval_id,
+    )
+    with database.session() as session, session.begin():
+        session.get(Refund, operation_id).amount = Decimal("0.99")
+    wrong_amount = VerificationRequest(customer_id=AVERY, **base)
+    assert VerificationService(database).verify([wrong_amount])[0].reason_code == "REFUND_AMOUNT_OR_STATUS_MISMATCH"
+    wrong_owner = VerificationRequest(customer_id=RIVER, **base)
+    assert VerificationService(database).verify([wrong_owner])[0].reason_code == "MISSING_OPERATION_RECORD"
+    with database.session() as session, session.begin():
+        session.get(Refund, operation_id).amount = Decimal("1.00")
+    wrong_approval = VerificationRequest(
+        customer_id=AVERY, **{**base, "approval_id": uuid4()},
+    )
+    assert VerificationService(database).verify([wrong_approval])[0].reason_code == "APPROVAL_NOT_CONSUMED_FOR_OPERATION"

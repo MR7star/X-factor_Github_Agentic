@@ -20,6 +20,7 @@ from backend.app.agent.tool_execution import MutationReceipt, prepare_call
 from backend.app.db.base import utc_now
 from backend.app.db.session import Database, create_session_factory
 from backend.app.models import AgentExecution
+from backend.app.audit.service import AuditService
 
 
 CHECKPOINT_VERSION = 1
@@ -73,6 +74,7 @@ def checkpoint_payload(state: AgentState) -> dict[str, Any]:
         "approval_id": str(state["approval_id"]) if state["approval_id"] else None,
         "escalation_reason": state["escalation_reason"],
         "final_response": state["final_response"],
+        "verification_results": state.get("verification_results", []),
     }
 
 
@@ -116,6 +118,7 @@ def restore_checkpoint(raw: str, *, execution_id: UUID, timeout_seconds: float) 
             "approval_id": UUID(data["approval_id"]) if data["approval_id"] else None,
             "escalation_reason": data["escalation_reason"],
             "final_response": data["final_response"],
+            "verification_results": data.get("verification_results", []),
         })
         receipts = {}
         for key, value in data["receipts"].items():
@@ -172,6 +175,12 @@ class ExecutionRepository:
                 status=state["status"].value, original_request=state["customer_request"],
                 checkpoint_json=payload, remaining_seconds=max(0.0, remaining_seconds),
             ))
+            session.flush()
+            AuditService.append_in_session(
+                session, execution_id=state["execution_id"], event_type="EXECUTION_STARTED",
+                actor_category="application", metadata={"customer_id": str(state["context"].customer_id)},
+                event_key="execution-started",
+            )
 
     def save(self, state: AgentState, *, step: str, remaining_seconds: float) -> None:
         payload = json.dumps(checkpoint_payload(state), separators=(",", ":"), ensure_ascii=True)
@@ -195,6 +204,19 @@ class ExecutionRepository:
             ))
             if result.rowcount != 1:
                 raise ConcurrentExecution("Execution checkpoint was updated by another worker.")
+            if step == "terminal":
+                event_type = {
+                    ExecutionStatus.COMPLETED: "EXECUTION_COMPLETED",
+                    ExecutionStatus.ESCALATED: "EXECUTION_ESCALATED",
+                    ExecutionStatus.CANCELLED: "EXECUTION_CANCELLED",
+                    ExecutionStatus.FAILED: "EXECUTION_FAILED",
+                }.get(state["status"])
+                if event_type:
+                    AuditService.append_in_session(
+                        session, execution_id=state["execution_id"], event_type=event_type,
+                        actor_category="system", metadata={"status": state["status"].value},
+                        event_key=f"execution-terminal:{state['status'].value}",
+                    )
 
     def load(self, execution_id: UUID) -> AgentExecution | None:
         with self.database.session() as session:

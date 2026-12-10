@@ -99,6 +99,7 @@ class AgentResult(BaseModel):
     approval_request: ApprovalRequest | None = None
     approval_id: UUID | None = None
     escalation_reason: str | None = None
+    verification_results: list[dict] = Field(default_factory=list)
 
 
 class FinishProposal(ToolInput):

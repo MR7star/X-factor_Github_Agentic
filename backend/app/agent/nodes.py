@@ -19,6 +19,10 @@ from backend.app.agent.tool_execution import REPEATED_FAILURE, ToolExecutor, pre
 from backend.app.core.config import Settings
 from backend.app.agent.persistence import ExecutionRepository
 from backend.app.agent.recovery import FailureCategory, RecoveryAction, RetryPolicy, classify_failure, retry_async
+from backend.app.verification.contracts import VerificationStatus
+from backend.app.verification.service import VerificationService
+from backend.app.verification.reconciliation import requests_for_state
+from backend.app.audit.service import AuditService
 from time import monotonic
 
 
@@ -172,6 +176,14 @@ class AgentNodes:
             seen.add(call.call_id)
         prepared = tuple(map(prepare_call, calls))
         if self.repository:
+            audit = AuditService(self.executor.database)
+            for index, call in enumerate(calls):
+                audit.append(
+                    execution_id=state["execution_id"], event_type="TOOL_PROPOSED", actor_category="agent",
+                    event_key=f"tool-proposed:{state['iterations']}:{index}",
+                    metadata={"tool": call.name, "call_id": call.call_id},
+                )
+        if self.repository:
             checkpoint = dict(state)
             checkpoint.update({"prepared_calls": prepared})
             self.repository.save(checkpoint, step="validate_calls",
@@ -229,6 +241,12 @@ class AgentNodes:
                     self.repository.save(before, step=f"tool:{name}",
                                          remaining_seconds=max(0.0, state["deadline"] - monotonic()))
                 try:
+                    if self.repository and name in MUTATION_TOOLS:
+                        AuditService(self.executor.database).append(
+                            execution_id=state["execution_id"], event_type="OPERATION_ATTEMPTED",
+                            actor_category="agent", event_key=f"operation-attempt:{tool_calls}",
+                            metadata={"operation": name, "evidence_id": f"e{tool_calls}"},
+                        )
                     result = self.executor.execute(
                         call, state["context"], f"e{tool_calls}", failures, state["deadline"],
                         observations=observations,
@@ -244,6 +262,12 @@ class AgentNodes:
                         reconciliation_attempted = True
                         retry_number += 1
                         retry_count += 1
+                        if self.repository:
+                            AuditService(self.executor.database).append(
+                                execution_id=state["execution_id"], event_type="RECOVERY_ATTEMPTED",
+                                actor_category="system", event_key=f"reconcile:{tool_calls}:{retry_number}",
+                                metadata={"operation": name, "mode": "idempotent_reconciliation"},
+                            )
                         retry_counts[call.signature] = retry_counts.get(call.signature, 0) + 1
                         history.append(ExecutionEvent(step="reconcile", summary="Rechecking the same idempotent operation after an uncertain response."))
                         remaining = max(0.0, state["deadline"] - monotonic())
@@ -275,6 +299,12 @@ class AgentNodes:
                         errors.append(TIME_LIMIT_ERROR)
                         break
                     history.append(ExecutionEvent(step="retry", summary=f"Retrying {name} after a classified transient failure."))
+                    if self.repository:
+                        AuditService(self.executor.database).append(
+                            execution_id=state["execution_id"], event_type="RETRY_SCHEDULED",
+                            actor_category="system", event_key=f"retry:{tool_calls}:{retry_number}",
+                            metadata={"tool": name, "attempt": retry_number},
+                        )
                     retry_state = dict(state)
                     retry_state.update({
                         "messages": messages, "observations": observations, "history": history,
@@ -291,6 +321,34 @@ class AgentNodes:
                 break
             assert result is not None
             observation = result.observation
+            if self.repository:
+                if name in MUTATION_TOOLS:
+                    audit_type = "TOOL_AUTHORIZED" if observation.success else "TOOL_REJECTED"
+                    AuditService(self.executor.database).append(
+                        execution_id=state["execution_id"], event_type=audit_type,
+                        actor_category="system", operation_id=result.receipt.operation_id if result.receipt else None,
+                        event_key=f"tool-authorization:{observation.evidence_id}",
+                        metadata={"tool": name, "success": observation.success,
+                                  "error_code": observation.error.code if observation.error else None},
+                    )
+                metadata = {"tool": observation.tool, "evidence_id": observation.evidence_id,
+                            "success": observation.success}
+                if observation.error:
+                    metadata["error_code"] = observation.error.code
+                elif observation.tool == "search_enterprise_policy" and observation.data:
+                    metadata["policy_references"] = [
+                        {key: row[key] for key in ("policy_identifier", "version", "section_identifier", "chunk_identifier")
+                         if key in row}
+                        for row in observation.data.get("results", [])
+                    ]
+                AuditService(self.executor.database).append(
+                    execution_id=state["execution_id"],
+                    event_type=("POLICY_EVIDENCE_RETRIEVED" if observation.tool == "search_enterprise_policy"
+                                and observation.success else "TOOL_RESULT"),
+                    actor_category="tool", correlation_id=state["execution_id"],
+                    operation_id=result.receipt.operation_id if result.receipt else None,
+                    event_key=f"tool-result:{observation.evidence_id}", metadata=metadata,
+                )
             observations.append(observation)
             if result.receipt is not None:
                 receipts[observation.evidence_id] = result.receipt
@@ -405,6 +463,40 @@ class AgentNodes:
     def evaluate_outcome(self, state: AgentState) -> dict:
         try:
             remaining_time(state["deadline"])
+            if state["finish"] is not None and state["finish"].outcome == "completed":
+                outcomes = VerificationService(
+                    self.executor.database, max_retries=self.settings.AGENT_MAX_RETRIES,
+                ).verify(requests_for_state(state))
+                serialized = [item.model_dump(mode="json") for item in outcomes]
+                if any(item.status == VerificationStatus.FAILED for item in outcomes):
+                    if outcomes and all(item.reason_code == "MISSING_OPERATION_RECORD" for item in outcomes):
+                        return {
+                            "status": ExecutionStatus.UNRESOLVED,
+                            "verification_results": serialized,
+                            "final_response": "The requested outcome could not be verified against committed records.",
+                            "errors": [*state["errors"], AgentError(
+                                code="OUTCOME_NOT_VERIFIED",
+                                message="No committed operation record supports the reported result.",
+                            )],
+                        }
+                    return {
+                        "status": ExecutionStatus.ESCALATED,
+                        "escalation_reason": "INDEPENDENT_VERIFICATION_FAILED",
+                        "verification_results": serialized,
+                        "final_response": f"This request needs human review. Reference {state['execution_id']} (INDEPENDENT_VERIFICATION_FAILED).",
+                        "errors": [*state["errors"], AgentError(code="INDEPENDENT_VERIFICATION_FAILED", message="Independent checks found a mismatch in the recorded outcome.")],
+                    }
+                if any(item.status == VerificationStatus.INCONCLUSIVE for item in outcomes):
+                    return {
+                        "status": ExecutionStatus.ESCALATED,
+                        "escalation_reason": "INDEPENDENT_VERIFICATION_INCONCLUSIVE",
+                        "verification_results": serialized,
+                        "final_response": f"This request needs human review. Reference {state['execution_id']} (INDEPENDENT_VERIFICATION_INCONCLUSIVE).",
+                        "errors": [*state["errors"], AgentError(code="INDEPENDENT_VERIFICATION_INCONCLUSIVE", message="The recorded outcome could not be independently verified.")],
+                    }
+                result = evaluate(state, self.executor.database)
+                result["verification_results"] = serialized
+                return result
             return evaluate(state, self.executor.database)
         except DeadlineReached:
             return _time_limit(state)

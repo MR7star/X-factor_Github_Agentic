@@ -591,3 +591,53 @@ Run the offline Stage 6 scenarios with `python -m backend.recovery_demo`. It cre
 Run `python -m pytest` for the full suite. New Stage 6 tests use migrated temporary SQLite databases and fake policy embeddings/providers; they do not use the configured development database or make live OpenAI calls. For schema checks, use `python -m alembic upgrade head`, `python -m alembic current`, and `python -m alembic check`; use `python -m pip check` for installed dependency consistency.
 
 These guarantees are local-process SQLite guarantees, not distributed workflow guarantees. SQLite serializes writers and can bottleneck concurrent traffic. Leases recover after their expiry but require the caller to invoke resume/recovery; no background worker or public approval API is included. Durable checkpoints are versioned JSON and require a migration or compatibility path if the format changes. PostgreSQL migration work should preserve check constraints, exact minor-unit amounts, foreign keys, uniqueness, optimistic versions, and atomic approval-consumption/mutation transactions, then test row-lock/lease behavior under concurrent workers. The local FAISS index still needs a separate shared artifact strategy before multi-host deployment.
+
+## 17. Stage 7 Independent Verification and Audit History
+
+### Verification architecture and statuses
+
+`backend.app.verification` contains typed requests/results, a verifier registry, separate refund, replacement, and read-only verifiers, a reconciliation builder for checkpoint evidence, and the fresh-session verification orchestrator. `AgentNodes.evaluate_outcome` runs this deterministic layer before the graph may report completion. It reads persisted state through a new database session and does not call the model provider. The existing mutation evaluator remains a second check after independent verification.
+
+Refund verification checks the committed refund, payment/order/customer ownership, exact decimal amount and idempotency key, processed status, payment-level cumulative refund limit, and the exact consumed approval payload. Replacement verification checks the order item and customer, requested quantity, allocation sum, purchased quantity limit, product consistency, reserved stock against all recorded replacement holds, idempotency key, and consumed approval. It uses allocation records instead of assuming pooled inventory totals did not change. Read-only verification replays supported structured lookups against authoritative services and compares them to the selected tool observation. If current data differs from the historical result, the check is `INCONCLUSIVE` with the historical evidence ID and current values; it does not treat a past observation as a current fact. Arbitrary natural-language claims are never independently certified.
+
+Statuses are `VERIFIED`, `FAILED`, `INCONCLUSIVE`, and `NOT_APPLICABLE`. Each attempt receives its own persistent row and timestamp, evidence, reason code, policy references, and approval references. `INCONCLUSIVE` database checks retry up to the configured agent retry count; unresolved results escalate instead of completing. A fabricated mutation response with no committed operation record stays unresolved, while integrity mismatches or invalid approvals escalate. Missing selected evidence cannot complete a mutation. No automatic compensating refund or replacement is issued.
+
+### Persistent timeline and access boundaries
+
+Migration `bdd2321ba377` adds `execution_audit_events` and `verification_records`, and stores the source identifier for trusted pre-authorizations. Audit events have UUIDs, per-execution ordered sequence numbers, actor categories, timestamps, correlation/operation IDs, structured metadata, and optional per-execution idempotency keys. The insert-only `AuditService` redacts sensitive metadata keys. `AuditQueryService` returns a structured execution summary, ordered timeline, tool events, policy refs, approval history, recovery events, verification history, and final status. Queries require a trusted caller customer ID and return no history for another customer's execution. No public history endpoint is registered.
+
+The timeline omits the original request, raw prompts, tool arguments, policy excerpts, and approval decision prose. These records provide application-level append-only behavior, not cryptographic tamper proofing. Database administrators can still alter SQLite files directly. Audit views are intended for a later authenticated Stage 8 API and UI integration; trusted caller identities must remain application supplied.
+
+### Transaction boundaries, replay, and recovery
+
+Execution creation and its `EXECUTION_STARTED` event share a transaction. Each mutation writes `OPERATION_COMMITTED` and consumes its approval in the same transaction as the refund/replacement record and inventory changes. The earlier attempt event is durable separately so it remains visible if the mutation rolls back. Stable event keys suppress duplicate committed events during idempotent replay. SQLite's writer lock is acquired before assigning the next sequence number; concurrent audit appends are serialized locally.
+
+If a process stops after mutation commit but before checkpoint persistence, the operation, approval consumption, and committed audit event remain durable. The Stage 6 idempotency key lets resume/recovery retrieve that same operation rather than create a duplicate. The restored execution then independently verifies the operation and records a new verification attempt. If verification or final checkpoint storage is temporarily unavailable, the committed business operation is not rolled back; the execution remains recoverable and cannot be marked completed without a verification result. Verification persistence and its timeline event share a transaction. Terminal status and its audit event share the terminal checkpoint transaction.
+
+### Offline demonstration and tests
+
+Run the isolated Stage 7 walkthrough from the repository root:
+
+```powershell
+python -m backend.verification_demo
+```
+
+The command creates a temporary migrated SQLite database and fake FAISS index, seeds fictional records, and removes both when it exits. Its JSON output demonstrates a verified simulated refund, verified replacement reservation, false tool success rejection, an incorrect refund amount, incomplete replacement allocation, a bounded temporary verification failure, restart recovery without duplicate mutation, and the ordered audit timeline. It makes no live OpenAI calls and does not use the configured development database. `--keep-temp` retains the temporary folder for inspection.
+
+Run the full suite and schema checks with:
+
+```powershell
+python -m pytest
+python -m alembic upgrade head
+python -m alembic current
+python -m alembic check
+python -m pip check
+```
+
+The Stage 7 tests use the existing migrated temporary database fixture and isolated policy-index directory. They cover verified refund/replacement outcomes, fabricated success, incorrect amount and owner, approval mismatch, missing and incomplete records, retry persistence, ordered/redacted customer-scoped audit history, transaction rollback, restart replay, and migration upgrade/downgrade. Automated tests never point at the development database or its FAISS index. Existing CLI, agent, policy, and recovery demos remain available as separate commands.
+
+### Limitations and later PostgreSQL considerations
+
+Read-only checks compare current state with the selected historical observation; a legitimate subsequent business change therefore yields `INCONCLUSIVE` and may require review. The verifier checks modeled database invariants but cannot establish an external bank transfer, carrier pickup, shipment, or delivery. Refund responses remain simulated records; replacement responses mean stock was reserved. There is no background verification worker, public audit API, external observability platform, or cryptographic audit chain.
+
+SQLite serializes writers and is suitable for this single-node demonstration workload, not high-write multi-host operation. A future PostgreSQL migration should preserve the UUID and exact-money types, ownership predicates, approval payload hashes, idempotency uniqueness, event ordering, and atomic mutation/approval/audit transaction. Replace SQLite's writer-lock sequencing with a database-native concurrency strategy, validate concurrent verifier and resume behavior, and migrate audit and verification history without rewriting prior events.

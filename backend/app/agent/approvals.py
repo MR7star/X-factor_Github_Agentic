@@ -13,6 +13,7 @@ from backend.app.agent.contracts import ApprovalRequest, ExecutionStatus, Refund
 from backend.app.db.base import utc_now
 from backend.app.db.session import Database
 from backend.app.models import AgentExecution, ApprovalRequestRecord
+from backend.app.audit.service import AuditService
 from backend.app.services.transactions import acquire_sqlite_writer
 
 
@@ -142,6 +143,11 @@ class ApprovalService:
                     existing.status = "EXPIRED"
                     existing.decision_at = now
                     existing.decision_reason = "Approval expired before request replay."
+                    AuditService.append_in_session(
+                        session, execution_id=state["execution_id"], event_type="APPROVAL_EXPIRED",
+                        actor_category="system", metadata={"approval_id": str(existing.id)},
+                        event_key=f"approval-expired:{existing.id}",
+                    )
                 row = ApprovalRequestRecord(
                     id=uuid4(), execution_id=state["execution_id"], customer_id=state["context"].customer_id,
                     operation=request.operation, canonical_payload_json=json.dumps(payload, sort_keys=True),
@@ -163,42 +169,56 @@ class ApprovalService:
             execution.resume_lease_expires_at = None
             execution.state_version += 1
             execution.updated_at = now
+            AuditService.append_in_session(
+                session, execution_id=state["execution_id"], event_type="APPROVAL_REQUESTED",
+                actor_category="agent", metadata={"approval_id": str(row.id), "operation": request.operation},
+                event_key=f"approval-requested:{row.id}",
+            )
             return _view(row)
 
     def record_preapproved(self, execution_id: UUID, context: TrustedCustomerContext) -> None:
         """Persist exact grants provided by trusted application code before a graph can use them."""
-        requests = [ApprovalRequest(operation="process_refund", resource_id=grant.payment_id, amount=grant.amount)
-                    for grant in context.refund_approvals]
-        requests.extend(ApprovalRequest(operation="process_replacement", resource_id=grant.order_item_id,
-                                        quantity=grant.quantity) for grant in context.replacement_approvals)
-        if not requests:
+        grants = [
+            (grant.approval_id, ApprovalRequest(operation="process_refund", resource_id=grant.payment_id,
+                                                amount=grant.amount))
+            for grant in context.refund_approvals
+        ]
+        grants.extend(
+            (grant.approval_id, ApprovalRequest(operation="process_replacement", resource_id=grant.order_item_id,
+                                                quantity=grant.quantity))
+            for grant in context.replacement_approvals
+        )
+        if not grants:
             return
         now = utc_now()
         with self.database.session() as session, session.begin():
             acquire_sqlite_writer(session, ApprovalRequestRecord.__table__)
-            for request in requests:
-                matching_id = next(
-                    grant.approval_id for grant in context.refund_approvals
-                    if request.operation == "process_refund" and grant.payment_id == request.resource_id
-                    and grant.amount == request.amount
-                ) if request.operation == "process_refund" else next(
-                    grant.approval_id for grant in context.replacement_approvals
-                    if grant.order_item_id == request.resource_id and grant.quantity == request.quantity
-                )
+            for source_grant_id, request in grants:
                 payload = canonical_payload(request)
                 digest = payload_hash(execution_id, context.customer_id, payload)
-                existing = session.get(ApprovalRequestRecord, matching_id)
+                existing = session.scalar(select(ApprovalRequestRecord).where(
+                    ApprovalRequestRecord.execution_id == execution_id,
+                    ApprovalRequestRecord.customer_id == context.customer_id,
+                    ApprovalRequestRecord.source_grant_id == source_grant_id,
+                ))
                 if existing is not None:
-                    if existing.execution_id != execution_id or existing.payload_hash != digest:
-                        raise ApprovalWorkflowError("Trusted approval identifier is already bound elsewhere.")
+                    if existing.payload_hash != digest or existing.status not in {"APPROVED", "CONSUMED"}:
+                        raise ApprovalWorkflowError("Trusted approval identifier is bound to another operation.")
                     continue
                 session.add(ApprovalRequestRecord(
-                    id=matching_id, execution_id=execution_id, customer_id=context.customer_id,
+                    id=uuid4(), execution_id=execution_id, customer_id=context.customer_id,
                     operation=request.operation, canonical_payload_json=json.dumps(payload, sort_keys=True),
                     payload_hash=digest, policy_evidence_refs_json="[]", status="APPROVED",
+                    source_grant_id=source_grant_id,
                     expires_at=now + timedelta(minutes=self.expiry_minutes), decision_at=now,
                     trusted_approver_id="trusted-application", decision_reason="Pre-authorized by trusted application.",
                 ))
+                AuditService.append_in_session(
+                    session, execution_id=execution_id, event_type="APPROVAL_GRANTED",
+                    actor_category="application", metadata={"source_grant_id": str(source_grant_id),
+                                                              "operation": request.operation},
+                    event_key=f"preapproved-grant:{source_grant_id}",
+                )
 
     def get_status(self, approval_id: UUID, *, customer_id: UUID) -> ApprovalView | None:
         with self.database.session() as session:
@@ -249,6 +269,16 @@ class ApprovalService:
                 if execution:
                     _escalate_execution(execution, reason="APPROVAL_EXPIRED",
                                         message="Approval expired before a decision; request a new review.", now=now)
+                    AuditService.append_in_session(
+                        session, execution_id=execution.id, event_type="APPROVAL_EXPIRED",
+                        actor_category="system", metadata={"approval_id": str(row.id)},
+                        event_key=f"approval-expired:{row.id}",
+                    )
+                    AuditService.append_in_session(
+                        session, execution_id=execution.id, event_type="EXECUTION_ESCALATED",
+                        actor_category="system", metadata={"reason_code": "APPROVAL_EXPIRED"},
+                        event_key="execution-terminal:ESCALATED",
+                    )
                 result = _view(row)
             else:
                 row.status = status
@@ -264,6 +294,18 @@ class ApprovalService:
                 else:
                     execution.status = "PAUSED_FOR_APPROVAL"
                     execution.updated_at = now
+                AuditService.append_in_session(
+                    session, execution_id=execution.id,
+                    event_type=("APPROVAL_REJECTED" if status == "REJECTED" else "APPROVAL_GRANTED"),
+                    actor_category="approver", metadata={"approval_id": str(row.id), "approver_id": caller.approver_id},
+                    event_key=f"approval-decision:{row.id}",
+                )
+                if status == "REJECTED":
+                    AuditService.append_in_session(
+                        session, execution_id=execution.id, event_type="EXECUTION_ESCALATED",
+                        actor_category="system", metadata={"reason_code": "APPROVAL_REJECTED"},
+                        event_key="execution-terminal:ESCALATED",
+                    )
                 result = _view(row)
         return result
 
@@ -282,6 +324,17 @@ class ApprovalService:
                 if execution:
                     _escalate_execution(execution, reason="APPROVAL_EXPIRED",
                                         message="Approval expired before execution; request a new review.", now=now)
+                AuditService.append_in_session(
+                    session, execution_id=row.execution_id, event_type="APPROVAL_EXPIRED",
+                    actor_category="system", metadata={"approval_id": str(row.id)},
+                    event_key=f"approval-expired:{row.id}",
+                )
+                if execution:
+                    AuditService.append_in_session(
+                        session, execution_id=row.execution_id, event_type="EXECUTION_ESCALATED",
+                        actor_category="system", metadata={"reason_code": "APPROVAL_EXPIRED"},
+                        event_key="execution-terminal:ESCALATED",
+                    )
             return len(rows)
 
     def cancel(self, execution_id: UUID, *, context: TrustedCustomerContext,
@@ -308,6 +361,16 @@ class ApprovalService:
             checkpoint["status"] = ExecutionStatus.CANCELLED.value
             checkpoint["final_response"] = "This execution was cancelled before completion."
             execution.checkpoint_json = json.dumps(checkpoint, separators=(",", ":"))
+            AuditService.append_in_session(
+                session, execution_id=execution.id, event_type="APPROVAL_CANCELLED",
+                actor_category="application", metadata={"approval_id": str(execution.pending_approval_id)} if execution.pending_approval_id else {},
+                event_key=f"approval-cancelled:{execution.id}",
+            )
+            AuditService.append_in_session(
+                session, execution_id=execution.id, event_type="EXECUTION_CANCELLED",
+                actor_category="application", event_key="execution-terminal:CANCELLED",
+                metadata={"status": ExecutionStatus.CANCELLED.value},
+            )
             return True
 
     def invalidate_approved(self, approval_id: UUID, *, execution_id: UUID, reason: str) -> bool:
@@ -358,6 +421,16 @@ class ApprovalService:
                 approval.decision_reason = "Approval expired before resume."
                 _escalate_execution(execution, reason="APPROVAL_EXPIRED",
                                     message="Approval expired before resume; request a new review.", now=now)
+                AuditService.append_in_session(
+                    session, execution_id=execution.id, event_type="APPROVAL_EXPIRED",
+                    actor_category="system", metadata={"approval_id": str(approval.id)},
+                    event_key=f"approval-expired:{approval.id}",
+                )
+                AuditService.append_in_session(
+                    session, execution_id=execution.id, event_type="EXECUTION_ESCALATED",
+                    actor_category="system", metadata={"reason_code": "APPROVAL_EXPIRED"},
+                    event_key="execution-terminal:ESCALATED",
+                )
                 expired = True
             elif approval.status == "APPROVED" and approval.expires_at <= now:
                 approval.status = "EXPIRED"
@@ -365,6 +438,16 @@ class ApprovalService:
                 approval.decision_reason = "Approval expired before resume."
                 _escalate_execution(execution, reason="APPROVAL_EXPIRED",
                                     message="Approval expired before resume; request a new review.", now=now)
+                AuditService.append_in_session(
+                    session, execution_id=execution.id, event_type="APPROVAL_EXPIRED",
+                    actor_category="system", metadata={"approval_id": str(approval.id)},
+                    event_key=f"approval-expired:{approval.id}",
+                )
+                AuditService.append_in_session(
+                    session, execution_id=execution.id, event_type="EXECUTION_ESCALATED",
+                    actor_category="system", metadata={"reason_code": "APPROVAL_EXPIRED"},
+                    event_key="execution-terminal:ESCALATED",
+                )
                 expired = True
             if expired:
                 pass
@@ -403,6 +486,11 @@ class ApprovalService:
             execution.resume_lease_token = token
             execution.resume_lease_expires_at = now + timedelta(seconds=self.resume_lease_seconds)
             execution.updated_at = now
+            AuditService.append_in_session(
+                session, execution_id=execution.id, event_type="RECOVERY_ATTEMPTED",
+                actor_category="application", metadata={"mode": "interrupted"},
+                event_key=f"recovery-claim:{token}",
+            )
             session.flush()
             return execution, token
 
@@ -427,6 +515,17 @@ class ApprovalService:
             row.pending_approval_id = None
             row.state_version += 1
             row.updated_at = now
+            event_type = {
+                ExecutionStatus.COMPLETED: "EXECUTION_COMPLETED",
+                ExecutionStatus.ESCALATED: "EXECUTION_ESCALATED",
+                ExecutionStatus.CANCELLED: "EXECUTION_CANCELLED",
+                ExecutionStatus.FAILED: "EXECUTION_FAILED",
+            }.get(status)
+            if event_type:
+                AuditService.append_in_session(
+                    session, execution_id=execution_id, event_type=event_type, actor_category="system",
+                    metadata={"status": status.value}, event_key=f"execution-terminal:{status.value}",
+                )
 
     def release_resume(self, execution_id: UUID, *, lease_token: str) -> None:
         """Make a failed worker's checkpoint claimable after its transaction unwinds."""
@@ -447,8 +546,14 @@ class ApprovalService:
                       customer_id: UUID, operation: str, payload: dict, payload_digest: str,
                       operation_id: UUID) -> None:
         row = session.scalar(select(ApprovalRequestRecord).where(ApprovalRequestRecord.id == approval_id))
-        # Stage 4 also supports exact grants issued directly by trusted application code.
-        # Those grants are intentionally not HITL records and may be replayed across runs.
+        if row is None:
+            row = session.scalar(select(ApprovalRequestRecord).where(
+                ApprovalRequestRecord.source_grant_id == approval_id,
+                ApprovalRequestRecord.execution_id == execution_id,
+                ApprovalRequestRecord.customer_id == customer_id,
+            ))
+        # The optional return keeps compatibility for trusted grants created by older callers
+        # that predate persistent grant registration.
         if row is None:
             return
         if (row is None or row.execution_id != execution_id or row.customer_id != customer_id

@@ -37,6 +37,7 @@ class AgentState(TypedDict):
     classifications: list[dict]
     escalation_reason: str | None
     final_response: str
+    verification_results: list[dict]
 
 
 def initialize_state(request: str, context: TrustedCustomerContext, timeout: float) -> AgentState:
@@ -47,5 +48,5 @@ def initialize_state(request: str, context: TrustedCustomerContext, timeout: flo
         tool_calls=0, deadline=monotonic() + timeout, status=ExecutionStatus.RUNNING,
         finish=None, approval_request=None, final_response="",
         approval_id=None, pending_call_index=0, retry_counts={}, retry_count=0,
-        recovery_attempts=0, classifications=[], escalation_reason=None,
+        recovery_attempts=0, classifications=[], escalation_reason=None, verification_results=[],
     )

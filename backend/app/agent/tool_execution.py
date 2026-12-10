@@ -24,6 +24,7 @@ from backend.app.policy.embeddings import EmbeddingError, OpenAIEmbeddingProvide
 from backend.app.policy.evaluation import evaluate_operation
 from backend.app.policy.search import PolicySearchInput, policy_search
 from backend.app.agent.approvals import ApprovalService, canonical_payload, payload_hash
+from backend.app.audit.service import AuditService
 
 
 @dataclass(frozen=True)
@@ -179,6 +180,15 @@ class ToolExecutor:
                             payload=payload,
                             payload_digest=payload_hash(context.execution_id, context.customer_id, payload),
                             operation_id=result.data.operation_id,
+                        )
+                    if context.execution_id is not None:
+                        AuditService.append_in_session(
+                            session, execution_id=context.execution_id,
+                            event_type="OPERATION_COMMITTED", actor_category="tool",
+                            operation_id=result.data.operation_id,
+                            correlation_id=None,
+                            event_key=f"operation-committed:{result.data.operation_id}",
+                            metadata={"operation": grant.request.operation, "status": "committed"},
                         )
                 if name == "check_inventory":
                     data = {"total_available": data["total_available"]}

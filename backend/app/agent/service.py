@@ -1,7 +1,7 @@
 """Application service for durable autonomous executions and trusted approvals."""
 
 from time import monotonic
-from uuid import UUID
+from uuid import UUID, uuid4
 from math import ceil
 
 from langsmith import tracing_context
@@ -24,6 +24,7 @@ from backend.app.agent.state import initialize_state
 from backend.app.agent.tool_execution import ToolExecutor
 from backend.app.core.config import Settings
 from backend.app.db.session import Database
+from backend.app.audit.service import AuditService
 
 
 class AgentService:
@@ -72,6 +73,7 @@ class AgentService:
             state["errors"].append(AgentError(code="TIME_LIMIT", message="The execution deadline elapsed."))
             state["final_response"] = "The run reached an execution limit before verifying the requested outcome."
             return self._result(state)
+        self.approvals.record_preapproved(state["execution_id"], context)
         with tracing_context(enabled=False, parent=False):
             state = await self._graph.ainvoke(
                 state, config={"recursion_limit": 4 * self.settings.AGENT_MAX_ITERATIONS + 10},
@@ -98,6 +100,10 @@ class AgentService:
             )
             if state["context"].customer_id != trusted_context.customer_id:
                 raise ValueError("Execution customer does not match the trusted context.")
+            AuditService(self.database).append(
+                execution_id=execution.id, event_type="CHECKPOINT_RESTORED", actor_category="application",
+                event_key=f"checkpoint-restored:{uuid4()}", metadata={"mode": "approval_resume"},
+            )
             state["context"] = self._context_for_approval(
                 state["context"], approval, execution.id,
             )
@@ -169,6 +175,10 @@ class AgentService:
             )
             if state["context"].customer_id != trusted_context.customer_id:
                 raise ValueError("Execution customer does not match the trusted context.")
+            AuditService(self.database).append(
+                execution_id=execution_id, event_type="CHECKPOINT_RESTORED", actor_category="application",
+                event_key=f"checkpoint-restored:{uuid4()}", metadata={"mode": "interrupted_recovery"},
+            )
             state["context"] = trusted_context.model_copy(update={"execution_id": execution_id})
             state["deadline"] = monotonic() + row.remaining_seconds
             with tracing_context(enabled=False, parent=False):
@@ -198,4 +208,5 @@ class AgentService:
             history=state["history"], observations=state["observations"], errors=state["errors"],
             approval_request=state["approval_request"], approval_id=state["approval_id"],
             escalation_reason=state["escalation_reason"],
+            verification_results=state.get("verification_results", []),
         )
