@@ -15,7 +15,7 @@ python -m compileall -q backend frontend app.py main.py
 
 The default test suite uses temporary SQLite files and fake providers. It does not make live OpenAI calls or use the configured development database for test records. Policy tests use temporary index directories. Migration tests upgrade, downgrade, and re-upgrade an isolated database.
 
-Gemini adapter tests mock SDK responses and never call Google. They cover provider selection, tool conversion, manual execution, continuation signatures, embedding task types, error classification, and response validation. `python -m backend.gemini_smoke` without `--confirm-live` checks local configuration and sends no API request.
+Gemini adapter tests mock SDK responses and never call Google. They cover provider selection, tool conversion, manual execution, continuation signatures, embedding task types, error classification, and response validation. Smoke validation tests cover exact terminal enum matching, successful read-only tool calls, authoritative evidence links, failed/inconclusive verification, and sanitized diagnostic output. `python -m backend.gemini_smoke` without `--confirm-live` checks local configuration and sends no API request.
 
 ## Coverage interpretation
 
