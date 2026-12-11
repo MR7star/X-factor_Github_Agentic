@@ -1,9 +1,12 @@
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from backend.app.agent.contracts import ExecutionStatus, ToolObservation
 from backend.app.verification.contracts import VerificationStatus
+from backend import gemini_smoke
 from backend.gemini_smoke import validate_read_only_smoke_result
 
 
@@ -93,3 +96,17 @@ def test_failure_prints_sanitized_diagnostics(capsys):
     assert '"required_evidence_exists": false' in output
     assert '"failed_conditions": [' in output
     assert "api-key:must-not-appear" not in output
+
+
+def test_smoke_fixture_effective_date_uses_utc_across_local_midnight(monkeypatch):
+    instant = datetime(2026, 12, 10, 20, 0, tzinfo=UTC)
+
+    class FrozenDateTime:
+        @staticmethod
+        def now(tz=None):
+            return instant.astimezone(tz) if tz else instant.replace(tzinfo=None)
+
+    monkeypatch.setattr(gemini_smoke, "datetime", FrozenDateTime)
+
+    assert instant.astimezone(ZoneInfo("Asia/Kolkata")).date() == date(2026, 12, 11)
+    assert gemini_smoke._utc_effective_date() == date(2026, 12, 10)

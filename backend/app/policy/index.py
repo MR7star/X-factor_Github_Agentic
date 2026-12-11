@@ -10,7 +10,7 @@ import uuid
 
 import faiss
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from backend.app.models import PolicyChunk, PolicyDocument
@@ -154,33 +154,170 @@ class PolicyVectorIndex:
 
     def search(self, session: Session, query: str, *, top_k: int, min_score: float,
                category: str | None = None) -> list[RetrievedPolicy]:
+        return self._search(session, query, top_k=top_k, min_score=min_score,
+                            category=category, diagnostics=False)[0]
+
+    def search_with_diagnostics(self, session: Session, query: str, *, top_k: int, min_score: float,
+                                category: str | None = None) -> tuple[list[RetrievedPolicy], dict]:
+        """Search once and return bounded, content-free diagnostics from that same embedding call."""
+        results, diagnostics = self._search(
+            session, query, top_k=top_k, min_score=min_score, category=category, diagnostics=True,
+        )
+        return results, diagnostics
+
+    def _search(self, session: Session, query: str, *, top_k: int, min_score: float,
+                category: str | None, diagnostics: bool) -> tuple[list[RetrievedPolicy], dict]:
         index, chunk_ids = self._load(session)
-        if not chunk_ids:
-            return []
-        embed_query = getattr(self.provider, "embed_queries", self.provider.embed)
-        query_vector = validate_vectors(embed_query([query]), self.provider.dimension, 1)
+        if not chunk_ids and not diagnostics:
+            return [], {}
+
+        # An empty index is diagnosed without an extra provider call. For a
+        # non-empty index the normal retrieval query embedding is reused for
+        # both FAISS scoring and its norm diagnostics.
+        if chunk_ids:
+            embed_query = getattr(self.provider, "embed_queries", self.provider.embed)
+            query_vector = validate_vectors(embed_query([query]), self.provider.dimension, 1)
+        else:
+            query_vector = []
         matrix = np.asarray(query_vector, dtype=np.float32)
-        faiss.normalize_L2(matrix)
-        scores, positions = index.search(matrix, len(chunk_ids))
-        wanted = set(chunk_ids)
-        rows = list(session.scalars(
-            select(PolicyChunk).join(PolicyDocument).where(
-                PolicyDocument.active.is_(True), PolicyDocument.embedding_model == self.provider.identity,
-                PolicyDocument.effective_date <= datetime.now(UTC).date(),
-                PolicyChunk.chunk_identifier.in_(wanted),
-            ).options(joinedload(PolicyChunk.document))
-        ))
-        by_id = {row.chunk_identifier: row for row in rows}
+        query_norm_before = float(np.linalg.norm(matrix[0])) if len(matrix) else None
+        if len(matrix):
+            faiss.normalize_L2(matrix)
+        query_norm_after = float(np.linalg.norm(matrix[0])) if len(matrix) else None
+        if chunk_ids:
+            scores, positions = index.search(matrix, len(chunk_ids))
+            candidates = [(float(score), int(position))
+                          for score, position in zip(scores[0], positions[0]) if position >= 0]
+        else:
+            candidates = []
+
+        by_id = {}
+        if chunk_ids:
+            rows = list(session.scalars(
+                select(PolicyChunk).join(PolicyDocument).where(
+                    PolicyChunk.chunk_identifier.in_(set(chunk_ids)),
+                ).options(joinedload(PolicyChunk.document))
+            ))
+            by_id = {row.chunk_identifier: row for row in rows}
+
+        rejection_counts = {
+            "missing_sqlite_record": 0,
+            "embedding_metadata_mismatch": 0,
+            "inactive_policy": 0,
+            "future_effective_date": 0,
+            "category_mismatch": 0,
+            "below_similarity_threshold": 0,
+        }
+        raw_candidates = []
         results = []
-        for score, position in zip(scores[0], positions[0]):
-            if position < 0:
+        eligible = []
+        today_utc = datetime.now(UTC).date()
+        for score, position in candidates:
+            chunk_id = chunk_ids[position]
+            row = by_id.get(chunk_id)
+            raw_candidates.append({"chunk_identifier": chunk_id, "score": score})
+            if row is None:
+                rejection_counts["missing_sqlite_record"] += 1
                 continue
-            row = by_id.get(chunk_ids[int(position)])
-            if row is None or (category and row.document.category != category.lower()) or float(score) < min_score:
+            rejected = False
+            if row.embedding_model != self.provider.identity or row.document.embedding_model != self.provider.identity:
+                rejection_counts["embedding_metadata_mismatch"] += 1
+                rejected = True
+            if not row.document.active:
+                rejection_counts["inactive_policy"] += 1
+                rejected = True
+            if row.document.effective_date > today_utc:
+                rejection_counts["future_effective_date"] += 1
+                rejected = True
+            if category and row.document.category != category.lower():
+                rejection_counts["category_mismatch"] += 1
+                rejected = True
+            if score < min_score:
+                rejection_counts["below_similarity_threshold"] += 1
+                rejected = True
+            if rejected:
                 continue
+            eligible.append((score, row))
+
+        for score, row in eligible[:max(0, top_k)]:
             doc = row.document
             results.append(RetrievedPolicy(doc.policy_identifier, doc.title, doc.version,
                 row.section_identifier, row.section_title, doc.source, row.text, float(score), row.chunk_identifier))
-            if len(results) >= top_k:
-                break
-        return results
+        if not diagnostics:
+            return results, {}
+
+        document_norms = []
+        for position, chunk_id in enumerate(chunk_ids[:32]):
+            row = by_id.get(chunk_id)
+            if row is None:
+                continue
+            try:
+                stored = np.asarray(json.loads(row.embedding_json), dtype=np.float32)
+                norm_before = float(np.linalg.norm(stored))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                norm_before = None
+            try:
+                normalized = np.asarray(index.reconstruct(position), dtype=np.float32)
+                norm_after = float(np.linalg.norm(normalized))
+            except Exception:
+                norm_after = None
+            document_norms.append({
+                "chunk_identifier": chunk_id,
+                "before_normalization": norm_before,
+                "after_normalization": norm_after,
+            })
+        diagnostics_result = {
+            "embedding_provider": self.provider.provider_id,
+            "embedding_model": self.provider.model,
+            "embedding_identity": self.provider.identity,
+            "embedding_dimensions": self.provider.dimension,
+            "document_task_type": getattr(self.provider, "document_task_type", None),
+            "query_task_type": getattr(self.provider, "query_task_type", None),
+            "persisted_policy_document_count": session.scalar(select(func.count()).select_from(PolicyDocument)),
+            "persisted_policy_chunk_count": session.scalar(select(func.count()).select_from(PolicyChunk)),
+            "active_policy_document_count": session.scalar(select(func.count()).select_from(PolicyDocument).where(
+                PolicyDocument.active.is_(True),
+            )),
+            "inactive_policy_document_count": session.scalar(select(func.count()).select_from(PolicyDocument).where(
+                PolicyDocument.active.is_(False),
+            )),
+            "future_effective_policy_document_count": session.scalar(
+                select(func.count()).select_from(PolicyDocument).where(
+                    PolicyDocument.effective_date > today_utc,
+                )
+            ),
+            "document_embedding_metadata_mismatch_count": session.scalar(
+                select(func.count()).select_from(PolicyDocument).where(
+                    PolicyDocument.embedding_model != self.provider.identity,
+                )
+            ),
+            "chunk_embedding_metadata_mismatch_count": session.scalar(
+                select(func.count()).select_from(PolicyChunk).where(
+                    PolicyChunk.embedding_model != self.provider.identity,
+                )
+            ),
+            "eligible_index_chunk_count": len(chunk_ids),
+            "indexed_policy_identifier_count": len({
+                row.document.policy_identifier for row in by_id.values()
+            }),
+            "indexed_policy_version_count": len({
+                (row.document.policy_identifier, row.document.version) for row in by_id.values()
+            }),
+            "faiss_index_vector_count": int(index.ntotal),
+            "faiss_index_dimensions": int(index.d),
+            "vector_id_mapping_count": len(chunk_ids),
+            "document_vector_norms": document_norms,
+            "document_norms_truncated": max(0, len(chunk_ids) - len(document_norms)),
+            "query_vector_norm_before_normalization": query_norm_before,
+            "query_vector_norm_after_normalization": query_norm_after,
+            "query_embedding_generated": bool(len(matrix)),
+            "configured_top_k": top_k,
+            "configured_similarity_threshold": min_score,
+            "category_filter": category,
+            "raw_candidate_count": len(candidates),
+            "raw_candidates": raw_candidates[:32],
+            "raw_candidates_truncated": max(0, len(raw_candidates) - 32),
+            "candidates_rejected_by_filter": rejection_counts,
+            "final_retrieved_match_count": len(results),
+        }
+        return results, diagnostics_result

@@ -155,8 +155,37 @@ def test_gemini_embeddings_use_distinct_retrieval_tasks_and_validate_vectors():
     assert [item["config"].task_type for item in calls] == ["RETRIEVAL_DOCUMENT", "RETRIEVAL_QUERY"]
     assert calls[0]["config"].output_dimensionality == 768
     assert provider.identity != "fake:fake-hash-v1:384:token-hash-v1"
+    assert provider.document_task_type == "RETRIEVAL_DOCUMENT"
+    assert provider.query_task_type == "RETRIEVAL_QUERY"
     with pytest.raises(EmbeddingError):
         GeminiEmbeddingProvider("key", "gemini-embedding-001", 100)
+
+
+def test_gemini_embedding_batch_order_count_and_dimension_are_preserved():
+    calls = []
+
+    class Models:
+        @staticmethod
+        def embed_content(**kwargs):
+            calls.append(kwargs)
+            # Response ordering follows the provider's input ordering.
+            return SimpleNamespace(embeddings=[
+                SimpleNamespace(values=[1.0, 0.0] + [0.0] * 766),
+                SimpleNamespace(values=[0.0, 1.0] + [0.0] * 766),
+            ])
+
+    provider = GeminiEmbeddingProvider(
+        "mock-key", "gemini-embedding-001", 768,
+        client=SimpleNamespace(models=Models()),
+    )
+    vectors = provider.embed_documents(["first", "second"])
+
+    assert len(vectors) == 2 and all(len(vector) == 768 for vector in vectors)
+    assert vectors[0][:2] == [1.0, 0.0]
+    assert vectors[1][:2] == [0.0, 1.0]
+    assert calls[0]["contents"] == ["first", "second"]
+    assert calls[0]["config"].task_type == "RETRIEVAL_DOCUMENT"
+    assert calls[0]["config"].output_dimensionality == 768
 
 
 def test_gemini_embedding_response_rejects_nonfinite_values():

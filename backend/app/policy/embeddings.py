@@ -114,6 +114,8 @@ class GeminiEmbeddingProvider:
     """Gemini text embeddings with separate retrieval task encodings."""
 
     provider_id = "gemini"
+    document_task_type = "RETRIEVAL_DOCUMENT"
+    query_task_type = "RETRIEVAL_QUERY"
     batch_size = 32
     supported_dimensions = frozenset({128, 256, 512, 768, 1024, 1536, 2048, 3072})
 

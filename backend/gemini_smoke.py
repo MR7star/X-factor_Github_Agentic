@@ -1,7 +1,7 @@
 """Opt-in, bounded live Gemini smoke test isolated from development data."""
 
 import argparse
-from datetime import date
+from datetime import UTC, datetime
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -39,6 +39,11 @@ def _safe_reason_code(value) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"[A-Z0-9_]{1,64}", value):
         return "OTHER"
     return value
+
+
+def _utc_effective_date():
+    """Use the same UTC calendar date as policy eligibility filtering."""
+    return datetime.now(UTC).date()
 
 
 def read_only_result_diagnostics(result) -> dict[str, object]:
@@ -148,6 +153,20 @@ def validate_read_only_smoke_result(result) -> dict[str, object]:
     return diagnostics
 
 
+def require_synthetic_retrieval(matches, diagnostics: dict, *, reasoning_calls: int,
+                                embedding_inputs: int) -> None:
+    if matches:
+        return
+    report = {
+        **diagnostics,
+        "reasoning_calls_used": reasoning_calls,
+        "embedding_inputs_used": embedding_inputs,
+        "failure_reason": "no_policy_chunks_survived_index_and_search_filters",
+    }
+    print("Synthetic Gemini retrieval diagnostics: " + json.dumps(report, sort_keys=True))
+    raise RuntimeError("Synthetic Gemini policy retrieval produced no matches; diagnostics were printed above.")
+
+
 class _BoundedProvider:
     provider_id = "gemini"
 
@@ -175,6 +194,8 @@ class _BoundedEmbedding:
         self.model = inner.model
         self.dimension = inner.dimension
         self.identity = inner.identity
+        self.document_task_type = inner.document_task_type
+        self.query_task_type = inner.query_task_type
         self.maximum = maximum
         self.inputs = 0
 
@@ -247,14 +268,17 @@ async def _run_live(args) -> int:
                                    timeout=min(30, settings.AGENT_TIMEOUT_SECONDS))
             print("Gemini reasoning and manual function-response round trip: passed")
 
-            document_text = "Fictional policy: delivered demo orders may be checked for current status."
-            query_text = "Check the status of a delivered demo order."
+            document_text = (
+                "For a delivered order, the current delivery status can be checked by its order number. "
+                "This fictional policy does not approve refunds or replacements."
+            )
+            query_text = "What is the current delivery status for order DEMO-ORDER-REPLACE?"
             vector = embedding.embed_documents([document_text])[0]
             with database.session() as session, session.begin():
                 with session.no_autoflush:
                     document = PolicyDocument(
-                        policy_identifier="GEMINI-SMOKE", title="Fictional smoke policy", version="1",
-                        source="synthetic-smoke.txt", effective_date=date.today(), active=True,
+                        policy_identifier="GEMINI-SMOKE", title="Delivered order status lookup", version="1",
+                        source="synthetic-smoke.txt", effective_date=_utc_effective_date(), active=True,
                         category="returns", content_hash=sha256(document_text.encode()).hexdigest(),
                         embedding_model=embedding.identity,
                     )
@@ -267,12 +291,16 @@ async def _run_live(args) -> int:
                     ))
             index_root = root / "policy-index"
             with database.session() as session:
-                PolicyVectorIndex(index_root, embedding).rebuild(session)
-                matches = PolicyVectorIndex(index_root, embedding).search(
-                    session, query_text, top_k=1, min_score=-1,
+                index = PolicyVectorIndex(index_root, embedding)
+                index.rebuild(session)
+                matches, retrieval_diagnostics = index.search_with_diagnostics(
+                    session, query_text, top_k=settings.POLICY_RETRIEVAL_TOP_K,
+                    min_score=settings.POLICY_RETRIEVAL_MIN_SCORE,
                 )
-            if not matches:
-                raise RuntimeError("Synthetic Gemini policy retrieval produced no matches.")
+            require_synthetic_retrieval(
+                matches, retrieval_diagnostics,
+                reasoning_calls=reasoning.calls, embedding_inputs=embedding.inputs,
+            )
             print("Gemini embeddings and isolated synthetic policy retrieval: passed")
 
             with database.session() as session:
