@@ -24,12 +24,10 @@ describe("foundation application", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("renders the branded foundation page without connecting business flows", () => {
+  it("requires a verified account before opening the workspace", () => {
     renderApp();
-    expect(
-      screen.getByRole("heading", { name: "Resolve complex operations with clarity." }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/No enterprise data, account session/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Email address" })).toBeInTheDocument();
   });
 
   it("handles not-found routes", () => {

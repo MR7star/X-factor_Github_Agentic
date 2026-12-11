@@ -23,6 +23,10 @@ Unless stated otherwise, endpoints have no filtering or sorting parameters and n
 | `GET /api/v1/auth/me` | Current profile; any active authenticated role | Bearer token | `200 UserResponse {id, email, role, customer_id|null}` | `401`; no pagination | No; boot/session identity |
 | `POST /api/v1/auth/logout` | Revoke all current user's tokens; any active authenticated role | Bearer token; no body | `204` empty body | `401`; no pagination | Yes, increments account `token_version`; logout action |
 
+### OpenAPI type-generation notes (F2)
+
+The generated TypeScript contracts in `web/src/api/generated/` come from the isolated DEMO-mode FastAPI OpenAPI document. The auth request and success response schemas are generated, and auth path literals are checked against generated operation URL types. The `UserResponse.role` schema remains `string`; the frontend validates the documented/database-supported `CUSTOMER`, `APPROVER`, and `ADMIN` values in a small runtime adapter. The OpenAPI document does not include explicit models for runtime `401`, `403`, login `429`, or signing-config `503` responses. The API client handles those runtime statuses with safe normalized error categories. These gaps do not change the backend contract.
+
 ## Runtime and dashboard (2)
 
 | Method and path | Purpose; auth / role | Request/parameters | Response and status | Errors / query features | Mutation / React consumer |

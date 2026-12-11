@@ -1,77 +1,67 @@
-# X-Factor Web Foundation
+# X-Factor Web Client
 
-React foundation for the X-Factor Enterprise Resolution Platform. The existing Python `frontend/` and Streamlit application remain the supported operational interface while this client is built in stages.
+React client for the X-Factor Enterprise Resolution Platform. The existing Python `frontend/` and Streamlit application remain available; this client is being introduced in stages without changing the backend.
 
-## Stack and version decisions
+## Stack
 
-- Node.js `>=22.22.0`; verified locally with Node.js 24.15.0 and npm 11.12.1.
-- React 19.3, TypeScript 6.0, Vite 8, Tailwind CSS 4.
-- shadcn/ui-compatible source primitives backed by Radix UI; components live in this repository for review and customization.
-- TanStack Query, React Router, Recharts, Lucide React, and Motion are installed as the approved application foundation.
-- Vitest, React Testing Library, and Playwright provide component and browser testing.
+- Node.js `>=22.22.0`, React 19, TypeScript 6, Vite 8, and Tailwind CSS 4.
+- React Router for routes and TanStack Query for server data and session-scoped cache.
+- shadcn/ui-compatible local primitives backed by Radix UI.
+- Vitest, React Testing Library, Playwright, and `@hey-api/openapi-ts` for the API contract generation workflow.
 
-Versions are exact-pinned with a committed npm lockfile. TypeScript 6.0 is used because the selected current typescript-eslint release supports TypeScript below 6.1; TypeScript 7 is not yet in that peer range. Vite 8 and its React plugin require Node 20.19+ or 22.12+; React Router 8 requires Node 22.22+. The selected versions satisfy the installed Node runtime and declared peer ranges.
+Dependencies are exact-pinned in `package.json` and `package-lock.json`. TypeScript 6.0 is retained because the selected typescript-eslint peer range supports TypeScript below 6.1. The OpenAPI generator is pinned to a version compatible with TypeScript 6 and Node 22.18+.
 
-## Prerequisites and installation
-
-Use Node.js 22.22 or newer (24 LTS/current is recommended) and npm 11 or compatible.
+## Install and run
 
 ```powershell
 cd web
 npm ci
+npm run dev
 ```
 
-## Development and quality commands
+The Vite proxy sends `/api` and `/health` to `http://127.0.0.1:8000` without rewriting paths, so the browser continues to call the backend's `/api/v1/...` routes under the same origin. No frontend API-base override or permissive CORS configuration is used.
+
+## OpenAPI contracts
+
+Generated types live in `src/api/generated/` and must not be edited manually. Regenerate them after backend API changes:
 
 ```powershell
-npm run dev          # React development server (default http://localhost:5173)
-npm run build        # Type-check and production build into dist/
-npm run preview      # Serve the production build locally
-npm run lint         # ESLint
-npm run format:check # Prettier formatting check
-npm run typecheck    # Strict TypeScript project check
-npm run test         # Vitest unit and component suite
-npm run test:watch   # Vitest watch mode
-npm run coverage     # Vitest with V8 coverage
-npm run test:e2e     # Playwright browser smoke tests
+npm run api:types
+npm run api:types:check
 ```
 
-Playwright requires its Chromium browser. Install the project browser binary if needed:
+The script imports the real FastAPI application with an isolated `Settings` instance: `EXECUTION_MODE=DEMO`, `DATABASE_URL=sqlite://`, and a temporary policy-index directory. It bypasses `.env` loading and does not start the app, connect to a database, read the persistent FAISS index, or contact AI providers. Python 3.12 and the repository's backend dependencies must be installed for type generation. The check mode regenerates into a temporary directory and fails when committed contracts drift.
+
+The auth client uses the generated login request/response and `/me` response schemas. FastAPI currently describes `UserResponse.role` as a general string, while the database constrains roles to `CUSTOMER`, `APPROVER`, and `ADMIN`; the client validates that allowlist at the account boundary. Several endpoints return untyped dictionaries, and runtime `401`/`403`/`429` responses are not represented in OpenAPI. The transport normalizes those HTTP statuses separately; see [API contracts](../docs/frontend/API_CONTRACTS.md).
+
+## Authentication and routes
+
+F2 connects `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, and `POST /api/v1/auth/logout`. Bearer tokens exist only in JavaScript memory. Browser refresh requires signing in again; there are no cookies, refresh tokens, or local/session-storage credentials. The profile and role come from `/me`. Role guards only control what the UI presents; FastAPI remains authoritative.
+
+The API client only accepts same-origin `/api/...` paths, attaches a bearer token only to those paths, supports cancellation and endpoint-specific timeouts, and never retries mutations. Login and logout use explicit timeout values; future long-running agent requests will not inherit a global timeout. Logging and telemetry do not receive credentials or raw response bodies. On logout the browser session and query cache are cleared immediately; if the service cannot confirm revocation, the login screen reports that limitation.
+
+Authenticated query keys include a unique session ID. Queries are cancelled and the in-memory TanStack Query cache is cleared on logout, expiry, unauthorized responses, or session replacement. No query-persistence adapter is installed.
+
+The development-only `__auth-role-boundary` preview requires a real backend-confirmed approver role and performs no actions. Like `__design-system`, Vite removes it from the production bundle. There is no development authentication bypass and no test account or password in the application.
+
+## Design, tests, and quality checks
+
+The login and authenticated foundation landing use the F1 design tokens, light/dark themes, visible focus, semantic labels, and reduced-motion-compatible styles. This stage does not add a sidebar, metrics, business pages, or operations.
 
 ```powershell
-npx playwright install chromium
+npm run lint
+npm run typecheck
+npm run test
+npm run coverage
+npm run build
+npm run test:e2e
+npm run format:check
+npm run api:types:check
+npm ls --depth=0
 ```
 
-The browser suite starts an isolated Vite development server on `127.0.0.1:4173`; it does not seed or connect to the configured development database or make AI provider requests.
+Most Playwright UI flows use deterministic mocked authentication responses and do not contact a database or external services. The same browser suite also runs one integration flow against FastAPI: Playwright setup migrates a disposable SQLite database, creates a randomized temporary account, and starts FastAPI plus Vite with an explicit loopback proxy target. The integration checks real login, `/me`, and account-wide token revocation. Teardown stops both servers and removes the temporary database; no persistent database, Gemini, OpenAI, or other external service is used. If needed, install Chromium with `npx playwright install chromium`.
 
-## Design system preview
+## Security limits and deferred work
 
-Run the development server and open [`/__design-system`](http://localhost:5173/__design-system). The preview is compiled out of production builds. Its sample row is explicitly labelled illustrative and is not live enterprise data. The production `/` page is a minimal branded foundation with no login, API requests, or operational actions.
-
-The UI uses semantic CSS custom properties for light and dark surfaces, primary/accent colors, neutral surfaces, status colors, focus rings, sidebar and chart palette. Light, dark, and system preference selection defaults to dark when unset. The provider synchronizes with system changes and stores only `xfactor-theme` in local storage. No business data, tokens, or credentials are persisted by this stage.
-
-Reusable primitives in `src/components/ui/` include buttons, inputs, labels, cards, badges, separators, tooltips, dropdown menus, dialogs, sheets, skeletons, alerts, tabs, selects, tables, and avatars. Shared elements include the geometric X-Factor mark, theme selector, safe loading/error/empty states, and centralized execution/approval/verification status badges.
-
-## Structure
-
-```text
-src/
-  app/                 providers and route composition
-  components/shared/   brand, themes, status and feedback states
-  components/ui/       accessible shadcn-style primitives
-  lib/                 class and status helpers
-  routes/              foundation, development preview and not-found pages
-  styles/              global styles and semantic tokens
-  test/                shared Vitest setup
-e2e/                   Playwright browser smoke tests
-```
-
-## Development API proxy
-
-Vite forwards browser requests under `/api` and `/health` to `http://127.0.0.1:8000` without rewriting paths. This preserves the backend's `/api/v1` routes and keeps requests same-origin during local development. No API client or live backend calls are implemented in F1. The proxy forwards requests only; it does not inject credentials or expose secrets. Production reverse-proxy configuration is deferred.
-
-## Accessibility and current limitations
-
-Controls use semantic elements, visible keyboard focus, accessible names and labels, Radix-managed dialog/drawer focus, status text plus icons, and reduced-motion behavior. Responsive layout is checked at 375, 768, 1024, 1440, and 1920 pixels. Automated checks are not a formal WCAG 2.2 AA certification and do not replace manual screen-reader review.
-
-Authentication, protected routes, API integration, application navigation shell, business records, metrics, approvals, execution workflows, audit displays, and real-time behavior are intentionally deferred to later frontend stages. The backend, database, FAISS indexes, Python dependencies, Streamlit frontend, Docker, and CI are unchanged by this foundation.
+Memory-only tokens reduce persistence but remain readable to same-origin JavaScript and can be used during an XSS event. Production HTTPS, CSP, secure headers, and reverse-proxy log redaction remain deployment/security-hardening work. There is no formal screen-reader certification. The shell, customer data pages, policies, agent operations, approvals, verification/audit pages, streaming, and deployment migration belong to later stages. The Streamlit interface, Python dependencies, database, FAISS indexes, Docker, and CI remain unchanged.
