@@ -35,6 +35,9 @@ htmlcov/
 # Generated policy vector indexes
 data/policy-index/
 **/policy-index/
+/data/policy-index-gemini/
+/data/policy-index-openai/
+/data/policy-index-live/
 
 # Local artifacts
 *.log
