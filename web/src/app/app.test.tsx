@@ -1,0 +1,78 @@
+import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "@/app/app";
+import { AppProviders } from "@/app/providers";
+import { GlobalErrorBoundary } from "@/components/shared/error-boundary";
+import { ErrorState, EmptyState, LoadingState } from "@/components/shared/states";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+function renderApp() {
+  return render(
+    <AppProviders>
+      <App />
+    </AppProviders>,
+  );
+}
+
+describe("foundation application", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("renders the branded foundation page without connecting business flows", () => {
+    renderApp();
+    expect(
+      screen.getByRole("heading", { name: "Resolve complex operations with clarity." }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/No enterprise data, account session/)).toBeInTheDocument();
+  });
+
+  it("handles not-found routes", () => {
+    window.history.replaceState({}, "", "/route-that-does-not-exist");
+    renderApp();
+    expect(screen.getByRole("heading", { name: "This page is not available" })).toBeInTheDocument();
+  });
+
+  it("renders labeled controls and loading, empty, and error states accessibly", () => {
+    render(
+      <>
+        <Label htmlFor="query">Query</Label>
+        <Input id="query" />
+        <Button>Save preferences</Button>
+        <LoadingState label="Loading data" />
+        <EmptyState description="No matching items." />
+        <ErrorState description="Try again later." />
+      </>,
+    );
+    expect(screen.getByRole("textbox", { name: "Query" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save preferences" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading data" })).toBeInTheDocument();
+    expect(screen.getByText("No matching items.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Try again later.");
+  });
+
+  it("shows a safe global fallback when a route component throws", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    function Broken(): ReactNode {
+      throw new Error("private internal detail");
+    }
+    render(
+      <MemoryRouter>
+        <GlobalErrorBoundary>
+          <Broken />
+        </GlobalErrorBoundary>
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole("heading", { name: "This page could not be displayed" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("private internal detail")).not.toBeInTheDocument();
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+});

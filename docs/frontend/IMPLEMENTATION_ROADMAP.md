@@ -5,7 +5,7 @@ Each implementation stage should be independently verified, reviewed, and commit
 | Stage | Objective and scope | Depends on | Expected files | Backend compatibility | Acceptance and tests | Commit, risk, rollback |
 |---|---|---|---|---|---|---|
 | **F0 — Audit (complete)** | Inspect routes, auth, lifecycle, UI, deployment; document seven audits | Existing repo | `docs/frontend/*.md` | No contract changes | Isolated OpenAPI count 32; verify contracts/roles/links and diff | Commit docs only. Risk: missed undocumented behavior; rollback by reverting audit commit |
-| **F1 — React foundation** | Create `web/` with React, strict TS, Vite, Tailwind, shadcn/ui primitives, test harness and tokens | F0 reviewed/approved | `web/package.json`, lock, Vite/TS/Tailwind config, index, app providers, styles, basic tests | No backend changes; dev `/api` proxy | Strict `tsc`, lint, Vitest, production build; keyboard smoke of shell primitives | Commit foundation. Risk: Node lock/toolchain churn; remove/restore `web/` without touching Python `frontend/` |
+| **F1 — React foundation (complete)** | Create `web/` with React, strict TS, Vite, Tailwind, shadcn/ui primitives, test harness and tokens | F0 reviewed/approved | `web/package.json`, lock, Vite/TS/Tailwind config, index, app providers, styles, tests | No backend changes; dev `/api` proxy | Strict `tsc`, lint, Vitest, production build, Playwright browser smoke and responsive checks passed; see F1 verification record below | Commit foundation. Risk: Node lock/toolchain churn; remove/restore `web/` without touching Python `frontend/` |
 | **F2 — API client/auth** | Typed `fetch`, normalized errors, memory token, login/logout/me, expiry/401/403, protected routes | F1 | `web/src/api`, `features/auth`, `routes`, auth tests | Exact bearer API; no cookie/refresh assumptions | Mock contract tests for login, 401, 403, validation, 204; refresh intentionally returns to login; revoke on logout | Commit auth. Risk: token leakage/XSS; revert auth feature while shell remains |
 | **F3 — Shell/navigation** | Responsive shell, role-aware nav, accessible nav, theme tokens | F1, F2 | `components/layout`, routes, styles | Role visibility based on `/auth/me`; server checks remain | role-specific nav tests, keyboard focus, mobile layout tests | Commit shell. Risk: accidental privilege implication; revert nav changes |
 | **F4 — Overview** | Scoped counters, runtime/provider metadata, useful loading/error/empty states | F2, F3 | overview feature/query hooks | `/dashboard/summary`, `/runtime` | fixtures for each role, runtime not-ready, API failure; no fabricated metrics | Commit overview. Risk: admin/customer scope display; revert page only |
@@ -20,7 +20,7 @@ Each implementation stage should be independently verified, reviewed, and commit
 
 ## Stage-specific dependency/order notes
 
-- F1 does not install dependencies until explicitly approved to begin implementation.
+- F1 dependencies were installed only after explicit approval to begin implementation. F2 remains pending review and approval.
 - F5 should not expose unscoped global inventory/catalog data to customers until the P1 scope question is answered.
 - F7–F8 should use server responses as the source of truth. Resume and decision endpoints do not have idempotency keys; use pending UI state and reconciliation.
 - F9 should display events/evidence, not hidden reasoning. Checkpoint storage is not a client contract.
@@ -30,3 +30,13 @@ Each implementation stage should be independently verified, reviewed, and commit
 ## Git and rollback convention
 
 Every completed stage is a small reviewable commit after its stated checks pass. Do not push without user authorization. For rollback, revert only the stage commit, preserve database/index volumes, and keep API contracts/backward compatibility. Any backend schema or auth change receives its own migration/review and isolated rollback plan.
+
+## F1 completion record — 2026-12-11
+
+- Frontend root: `web/`; the Python `frontend/`, Streamlit entry points, backend, database, FAISS indexes, Python dependencies, Docker, and CI were left untouched.
+- Environment: Node.js `v24.15.0`, npm `11.12.1`. Exact-pinned React `19.3.1`, TypeScript `6.0.3`, Vite `8.4.2`, Tailwind CSS `4.3.5`, React Router `8.5.4`, TanStack Query `5.108.7`, Recharts `3.11.3`, Lucide React `1.90.0`, Motion `15.0.2`, Vitest `5.1.2`, React Testing Library `16.3.3`, and Playwright `1.66.0`. TypeScript 6.0 was selected because the current typescript-eslint peer range is `<6.1`; TypeScript 7 is outside that supported range. The lockfile installation audited 350 packages with no reported vulnerabilities.
+- Unit/component checks: `npm run test` and `npm run coverage` passed **13 tests across 4 files**. V8 coverage: **93.84% statements, 87.27% branches, 93.05% functions, 95.20% lines**. The development-only design-system route is excluded from unit coverage and verified by browser smoke instead.
+- Quality/build checks: `npm run lint`, `npm run typecheck`, `npm run format:check`, and `npm run build` passed. Production output contains one CSS and one JavaScript bundle plus the entry HTML; a text scan found no development preview route or preview identifiers.
+- Browser checks: `npm run test:e2e` passed **3 Chromium tests** for theme switching/persistence, absence of page and console errors or external requests, dialog Escape/focus restoration, and no horizontal overflow at 375, 768, 1024, 1440, and 1920 pixels. Local screenshot artifacts: `web/test-results/f1-dark.png` and `web/test-results/f1-light.png` (ignored by Git).
+- The browser runner emitted a harmless Node warning because both `NO_COLOR` and `FORCE_COLOR` are present in the host environment. The browser tests still passed. No live backend, Gemini, or OpenAI requests were made. The Python backend suite was not rerun because backend code was not changed.
+- `web/README.md` documents the setup, scripts, design-system preview, theme handling, proxy, architecture, and deferred work. This roadmap records completion only after the checks listed above passed.

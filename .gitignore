@@ -45,6 +45,16 @@ data/policy-index/
 screenshots/
 **/screenshots/
 
+# React frontend
+web/node_modules/
+web/dist/
+web/coverage/
+web/playwright-report/
+web/test-results/
+web/.vite/
+web/.env*
+!web/.env.example
+
 # OS & IDE
 .DS_Store
 Thumbs.db
