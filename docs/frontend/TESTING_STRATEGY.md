@@ -1,0 +1,68 @@
+# React Frontend Testing Strategy
+
+## Principles
+
+- All automated tests are deterministic and use fixtures, mocked HTTP, or an isolated `DEMO` backend/database/index.
+- No test uses live Gemini/OpenAI credentials, sends a live model request, or consumes provider quota.
+- Keep the existing Python backend tests and migration checks. Frontend tests supplement them; they do not replace backend authorization, transaction, policy, or verification tests.
+- Test backend authorization at the API as well as role-aware frontend navigation. A hidden button is not an authorization test.
+- Do not use the development SQLite database or persistent FAISS index. Use per-test temporary paths and clean them up.
+
+## Unit tests (Vitest)
+
+Cover API response parsing (JSON, empty `204`, malformed response), HTTP and network error normalization, `401`/`403` behavior, validation error presentation, UUID/date/decimal formatting, money rendering without floating-point mutation logic, known/unknown status formatting, permission predicates, idempotency-key retention, and query-key construction. Unit-test cancellation handling and URL normalization. Ensure error objects and logs omit token/password/provider-secret fields.
+
+## Component tests (React Testing Library)
+
+- Login form: constraints, in-flight state, generic credential error, success and `/auth/me` bootstrap.
+- Protected routes: missing role/profile, direct URL access, 401 logout, 403 page, no loop.
+- Overview: loading, server metrics, not-ready runtime, empty/failure states.
+- Enterprise tables: headers, scope-bound fixture, pagination, row details, empty/error states.
+- Policy: category/query validation, matched/no-match/unavailable states, citations, safe rendering of excerpt text.
+- Execution submit: single click, same key for exact retry, changed request uses a new key, replay header and conflict handling, unknown timeout state.
+- Approval: exact payload and policy review, expiry display, reason, approve/reject pending lock, `409`/timeout refetch, role and scope visibility.
+- Verification/audit: sequence order, status/reason codes, evidence, safe metadata, inconclusive is not success.
+- Responsive shell: nav collapse, dialog focus, keyboard access, reduced motion, theme tokens.
+
+## API integration tests
+
+Use mocked HTTP for frontend isolation and a separate optional test job with an isolated FastAPI test app/database. Assert exact methods, paths, headers, query parameters, Pydantic/OpenAPI request schemas, response shapes, 204 handling, and error bodies. Cover:
+
+- Token expiry/revocation, logout, inactive accounts, 401/403 handling.
+- CUSTOMER ownership; APPROVER assigned-scope boundaries and cannot approve own execution; ADMIN capability limited to routes currently granted.
+- Query cache invalidation after submit/resume/cancel/approve/reject and cache clearing on account switch/logout.
+- Idempotency replay/conflict; duplicate submission prevention; decision/resume timeout reconciliation.
+- Search debouncing and abort; old response cannot overwrite newer query.
+- Policy unavailable and missing citations.
+- Customer-specific data cache keys and no cross-customer cache reuse.
+
+Backend scopes should be corrected separately before React uses currently global product/inventory/warehouse resources in customer flows.
+
+## Playwright end-to-end paths
+
+Run against mocked contract fixtures or isolated demo seed data only:
+
+1. Customer login, profile, order/payment inspection, and logout.
+2. Policy search, no-match, and unavailable-index states.
+3. Read-only execution submission, result, history, audit, independent verification display.
+4. Replacement request → pending approval → approver reviews correct customer/operation/policy → approve → customer resumes → persisted operation and independent verification shown.
+5. Refund request → approver rejects → no mutation appears; test expiry path.
+6. Cross-customer customer/approver isolation and direct URL access.
+7. Approver cannot approve their own execution; ADMIN routes do not imply unsupported account administration.
+8. API timeout after a mutation, refetch/reconciliation without blind duplicate action.
+9. Keyboard-only navigation, responsive viewport coverage, dialog focus and reduced motion.
+
+Tests may run provider adapters in deterministic fake/demo mode. Assert no provider HTTP request is made. Do not use credentialed live smoke commands.
+
+## Accessibility, security, and quality gates
+
+- Automated axe checks for representative route states plus manual keyboard/screen-reader review.
+- Check color contrast, visible focus, heading hierarchy, landmarks, labels, error associations, live-region updates, reduced motion, and accessible tables/dialogs.
+- XSS review for customer request, policy excerpt, audit metadata, reason, names, and server error text; render as text, never `dangerouslySetInnerHTML`.
+- Verify access token is memory-only, not in browser persistence/URL/console; remove authorization header from telemetry and reverse-proxy logs.
+- CSP and security headers reviewed at the production static/reverse proxy layer.
+- Type-check, lint, unit/component/integration/E2E, and production build all gate a stage commit. Backend suite remains an independent gate for backend-affecting changes.
+
+## F0 verification record
+
+F0 generated the actual OpenAPI schema with an isolated in-memory SQLite URL and demo settings and counted 32 operations. No pytest suite was run in F0; the repository's previous documented backend result is not presented as a newly rerun result. The full frontend test harness is future F1 work.

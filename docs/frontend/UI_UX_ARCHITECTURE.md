@@ -1,0 +1,88 @@
+# UI/UX Architecture Proposal
+
+> This is a proposed React experience. It does not describe components already present in the repository.
+
+## Product experience
+
+Design the application as an enterprise resolution operations console, not a chat transcript. The primary objects are customer requests, orders/payments, policy evidence, approval decisions, persisted operations, verification results, and audit events. A request composer is one part of the resolution workspace, not the whole application.
+
+Use a collapsible left navigation rail/sidebar, a compact top bar with identity/runtime status, a primary content region, and contextual drawers for evidence and resource details. On desktop, the resolution workspace can use three columns; on tablet, collapse the evidence panel into a drawer; on mobile, use a single-column flow with clear back navigation. Customer and approver landing pages should prioritize their immediate task.
+
+## Proposed design tokens
+
+| Token | Recommendation |
+|---|---|
+| Typography | Inter or system sans-serif for interface; tabular numerals for money/counters; monospace only for IDs and technical references |
+| Type scale | 12/14/16/18/20/24/30/36 px; body 14–16 px; dense table labels 12–13 px; page title 24–30 px |
+| Spacing | 4 px base; 4/8/12/16/24/32/40/48 px scale |
+| Light surfaces | Canvas `#F6F7F9`; surface `#FFFFFF`; raised surface `#FFFFFF`; divider `#E4E7EC`; text `#101828`; muted text `#667085` |
+| Dark surfaces | Canvas `#101318`; surface `#171B22`; raised `#1E242D`; divider `#303844`; text `#F2F4F7`; muted `#98A2B3` |
+| Brand/action | Deep navy `#17324D` with accessible focus outline; blue action `#2563EB`; never use color alone to convey status |
+| Status | Success `#16803C`; warning `#A15C00`; error `#B42318`; info `#175CD3`; neutral `#475467`; pair with icon and visible label |
+| Radius | 6 px controls, 8 px cards, 12 px large panels; avoid excessive pill surfaces |
+| Elevation | One subtle shadow for menus/dialogs; borders and surface contrast establish ordinary hierarchy |
+| Motion | 120–180 ms transitions for menus/drawers; respect `prefers-reduced-motion`; no simulated processing/progress |
+| Breakpoints | 640 px phone, 768 px compact/tablet, 1024 px desktop sidebar, 1280 px wide workspace; adapt layouts rather than clip tables |
+
+Use semantic tokens in CSS variables so light/dark themes share component semantics. Theme preference may be local UI state; the backend does not store it.
+
+## Components and interaction rules
+
+- **Buttons:** primary for one page-level action, secondary for navigation/neutral action, destructive for irreversible decision/cancel; disable during an in-flight request and expose busy state without fabricated completion.
+- **Forms:** labels always visible; field-level validation before submit plus authoritative server errors; preserve user input on recoverable errors. Use the existing request limits and payload constraints.
+- **Cards:** use for small summary counters only when backed by `/dashboard/summary`; no hardcoded business metrics.
+- **Tables:** sticky headers where useful, compact but readable rows, responsive horizontal overflow only as a last resort, accessible row actions, explicit empty and error states. Show only data authorized by backend scope.
+- **Badges:** textual status plus color/icon. Unknown future status strings should render as neutral `Unknown status (<value>)`, not crash.
+- **Dialogs/drawers:** approval decision details, confirmation, customer/order context, and policy references; trap focus, close with Escape where safe, restore focus to the trigger.
+- **Tooltips:** supplementary only; do not hide critical policy, error, or status meaning in hover-only UI.
+- **Skeletons:** reflect the actual endpoint data being loaded. Use a stable loading state, never fictional execution steps.
+- **Empty states:** distinguish no records, no policy match, unavailable index, expired approval, and insufficient permissions.
+- **Notifications:** announce confirmed result from the API. For a timeout after a POST, state that the outcome is unknown and offer a refresh/reconcile action before retry.
+- **Keyboard/accessibility:** WCAG 2.2 AA target; visible focus; logical headings; landmarks; keyboard-operable nav/dialogs/tables; labels and error associations; live region for async status; minimum 4.5:1 normal text contrast; reduced-motion support.
+
+## Page feasibility and data mapping
+
+| Proposed page | Existing API support | Frontend-only transformation | Backend extension needed / unavailable |
+|---|---|---|---|
+| Login/session | Login, `/auth/me`, logout, bearer contract | Password form, token kept in memory, role-aware routing, 401 re-login | Cookie/refresh/session restore would change backend |
+| Overview | Runtime and five scoped counters | Counter cards; recent execution rows can be derived from first page of execution list | Recent activity feed, richer metrics, global/customer resource counts and trend time series unavailable |
+| Resolution workspace | Synchronous submit, detail/list, customer approval state, resume, cancel | Observable timeline built from `current_step`, status, counters, final response; related audit endpoint after return | True live progress, event feed, generic recovery/resume unavailable |
+| Enterprise Explorer | Account, orders, products, inventory, payments, refunds, replacement history, warehouses | Tables, money formatting, detail drawers; page order list at max 100 but no offset | Customer search/list, product detail, pagination/filter/sort, read scope for product/inventory/warehouse decisions, direct mutations unavailable |
+| Policy Intelligence | readiness, active documents/details, semantic search with citations and score | Category selector, result cards, excerpt/citation rendering, no-match/unavailable states | Index readiness route is coarse; no upload/ingestion/admin/version activation or policy filters by customer |
+| Approval Center | Pending list/detail and approve/reject | Review drawer, exact operation diff, confirm decision, refresh authoritative result | Pagination/filter/search and decision history endpoint are absent; historical decisions can appear via execution audit |
+| Execution History | Offset/limit list, detail, approval state, cancel/resume | Client-side status facets only for current loaded page; display status/counters | Server status/search filters, sort control, total history search, arbitrary recovery unavailable |
+| Verification & Audit | Scoped event history and verification endpoint | Timeline grouping, code labels, evidence viewer, status explanations | Verification list independent of execution path/pagination unavailable; do not invent |
+| Settings | `/auth/me`, runtime | Display role/profile/runtime; theme preference local | Profile update, password update, provider changes, user/role management unavailable |
+
+### Capability labels for product planning
+
+“Supported” means a current route provides the data or action. “Frontend-only transformation” means display/layout/cache behavior can be added without changing the wire contract. “Backend extension” means the UI must not promise it until an API contract is separately approved and implemented. Full page-by-page migration status is in [FEATURE_PARITY_MATRIX.md](FEATURE_PARITY_MATRIX.md).
+
+## Role-specific navigation
+
+The permission matrix is based on backend dependencies, not hidden navigation:
+
+| Role | Landing/navigation proposal | Backend boundary |
+|---|---|---|
+| `CUSTOMER` | Overview, New resolution, My orders/payments/refunds/replacements, Policy evidence, My history, Profile | Can submit requests, view own execution/resources, resume approved operation, cancel eligible own execution. `/resources/me` is customer-only. Customer API exposure currently includes global products/inventory/warehouses; resolve P1 scope finding before using inventory as customer data. |
+| `APPROVER` | Approval queue first, scoped overview, scoped execution/audit history, Policy evidence, Profile | Read/decide approvals for assigned customer scopes; cannot decide own initiated execution; can read scoped executions/resources and audit. Cannot submit or resume/cancel customer execution endpoints. |
+| `ADMIN` | Operations overview, global history/resources, approvals, audit/verification, runtime | Current backend gives global reads for dashboard/executions/resources, approval read/decide, and can-access audit. It has no admin account, role, customer-scope, data-edit, policy-ingestion, or configuration endpoints. Do not add unsupported admin controls. |
+
+Hiding a link improves navigation but never authorizes a request. The API remains the security boundary and every protected route must still be called with server-validated identity.
+
+## Resolution workspace layout
+
+```mermaid
+flowchart LR
+  A[Request list and filters] --> B[Selected execution]
+  B --> C[Observable status, step, counters, final response]
+  B --> D[Approval checkpoint and confirmed action]
+  B --> E[Customer and order context]
+  B --> F[Policy citations and excerpts]
+  B --> G[Independent verification]
+  B --> H[Ordered audit events]
+```
+
+Left panel: new request, previous executions, client-side status filters for loaded results, pagination controls. Center: request text, response, server-returned status/step/counters, approved checkpoints, retry/recovery status when present in audit, final response. Right: customer/order/payment context, policy evidence, approval details, persisted operation, independent verification. Do not show model private reasoning, internal prompts, raw provider output, API credentials, continuation metadata, or raw stack traces.
+
+Current pagination can only use execution `limit`/`offset`; search and filters cannot be server-side yet. Approval history and audit data should be loaded on demand to avoid repeated large payloads.
