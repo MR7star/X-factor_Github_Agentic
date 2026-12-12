@@ -292,6 +292,221 @@ test("captures F3.2 role, theme, access and responsive acceptance views", async 
   await page.screenshot({ path: "test-results/f3.2/access-denied.png", animations: "disabled" });
 });
 
+test("command palette is authenticated, role-aware, searchable and keyboard accessible", async ({
+  page,
+}) => {
+  const externalRequests: string[] = [];
+  page.on("request", (request) => {
+    if (!request.url().startsWith("http://127.0.0.1")) externalRequests.push(request.url());
+  });
+  await mockAuthApi(page, {
+    roleForEmail: (email) =>
+      email.startsWith("reviewer") ? "APPROVER" : email.startsWith("admin") ? "ADMIN" : "CUSTOMER",
+  });
+  await page.goto("/");
+  await signIn(page, "customer-command@example.invalid");
+  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
+
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Search actions and navigation" });
+  await expect(dialog).toBeVisible();
+  const search = page.getByRole("combobox", { name: "Search actions and navigation" });
+  await expect(search).toBeFocused();
+  const options = dialog.getByRole("listbox", { name: "Available commands" }).getByRole("option");
+  await expect(options).toHaveCount(6);
+  await expect(options.filter({ hasText: "Open My Overview" })).toBeVisible();
+  await expect(options.filter({ hasText: "Open My Account" })).toBeVisible();
+  await expect(options.filter({ hasText: /Approval|Runtime|Refunds/ })).toHaveCount(0);
+
+  await search.fill("RUNTIME INFORMATION");
+  await expect(dialog.getByText("No matching commands")).toBeVisible();
+  await search.fill("my acc");
+  await expect(options).toHaveCount(1);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole("heading", { name: "Account details" })).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("main")).toBeFocused();
+
+  const commandTrigger = page.getByRole("button", { name: "Search actions and navigation" });
+  await commandTrigger.click();
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(commandTrigger).toBeFocused();
+
+  await page.getByRole("combobox", { name: "Color theme" }).focus();
+  await page.keyboard.press("Control+k");
+  await expect(dialog).toBeHidden();
+  await page.getByRole("main").focus();
+  await page.keyboard.press("Control+k");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await signIn(page, "reviewer-command@example.invalid");
+  await expect(page.getByRole("navigation", { name: "Application" })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Application" })
+    .getByRole("link", { name: "Approval Overview" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Approval workspace" })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(dialog.getByRole("option", { name: /Approval Queue/ })).toHaveCount(0);
+  await expect(dialog.getByRole("option", { name: /Open My Account/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await signIn(page, "admin-command@example.invalid");
+  await expect(page.getByRole("navigation", { name: "Application" })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Application" })
+    .getByRole("link", { name: "Operations Overview" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Operations workspace" })).toBeVisible();
+  await page.keyboard.press("Meta+k");
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByRole("option", { name: /Customer listing|Products|Inventory|Orders/ }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  expect(externalRequests).toEqual([]);
+});
+
+test("session notifications follow real clipboard feedback and clear on account switch", async ({
+  page,
+  context,
+}) => {
+  const browserErrors: string[] = [];
+  page.on("pageerror", (error) => browserErrors.push(error.message));
+  await mockAuthApi(page, {
+    roleForEmail: (email) => (email.startsWith("reviewer") ? "APPROVER" : "CUSTOMER"),
+  });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  await signIn(page, "customer-notice@example.invalid");
+  await expect(page.getByRole("button", { name: "Notifications, 0 unread" })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Application" })
+    .getByRole("link", { name: "My Account" })
+    .click();
+  await page.getByRole("button", { name: "Copy email address" }).click();
+  await expect(page.getByRole("status")).toContainText("email address copied");
+  await expect(page.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible();
+
+  const notificationTrigger = page.getByRole("button", { name: "Notifications, 1 unread" });
+  await notificationTrigger.click();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  await expect(panel).toContainText("Current session only · 1 unread");
+  await expect(panel).toContainText("email address copied");
+  await panel.getByRole("button", { name: "Mark all notifications as read" }).click();
+  await expect(panel).toContainText("Current session only · 0 unread");
+  await panel.getByRole("button", { name: /Dismiss notification:/ }).click();
+  await expect(panel.getByText("You’re all caught up")).toBeVisible();
+  await panel.getByRole("button", { name: "Close panel" }).click();
+  await expect(page.getByRole("button", { name: "Notifications, 0 unread" })).toBeFocused();
+
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await signIn(page, "reviewer-notice@example.invalid");
+  await expect(page.getByRole("heading", { name: "Account details" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Signed-in identity" })).toContainText("Approver");
+  await expect(page.getByRole("button", { name: "Notifications, 0 unread" })).toBeVisible();
+  await page.getByRole("button", { name: "Notifications, 0 unread" }).click();
+  await expect(page.getByRole("dialog", { name: "Notifications" })).toContainText(
+    "You’re all caught up",
+  );
+  expect(browserErrors).toEqual([]);
+});
+
+test("captures F3.3 interaction acceptance views and checks mobile overflow", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mockAuthApi(page);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  await signIn(page, "customer-interaction@example.invalid");
+  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
+  await page.screenshot({ path: "test-results/f3.3/desktop-header.png", animations: "disabled" });
+
+  const trigger = page.getByRole("button", { name: "Search actions and navigation" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Search actions and navigation" });
+  await expect(dialog).toBeVisible();
+  await page.screenshot({ path: "test-results/f3.3/command-dark.png", animations: "disabled" });
+  const search = page.getByRole("combobox", { name: "Search actions and navigation" });
+  await search.fill("account");
+  await page.screenshot({ path: "test-results/f3.3/command-results.png", animations: "disabled" });
+  await search.fill("no-such-action");
+  await page.screenshot({ path: "test-results/f3.3/command-empty.png", animations: "disabled" });
+  await search.fill("light theme");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await trigger.click();
+  await page.screenshot({ path: "test-results/f3.3/command-light.png", animations: "disabled" });
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Notifications, 0 unread" }).click();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  await expect(panel.getByText("You’re all caught up")).toBeVisible();
+  await page.screenshot({
+    path: "test-results/f3.3/notifications-empty.png",
+    animations: "disabled",
+  });
+  await panel.getByRole("button", { name: "Close panel" }).click();
+  await page
+    .getByRole("navigation", { name: "Application" })
+    .getByRole("link", { name: "My Account" })
+    .click();
+  await page.getByRole("button", { name: "Copy email address" }).click();
+  await expect(page.getByRole("status")).toContainText("email address copied");
+  await page.screenshot({ path: "test-results/f3.3/toast-feedback.png", animations: "disabled" });
+  await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
+  await expect(page.getByRole("dialog", { name: "Notifications" })).toContainText(
+    "email address copied",
+  );
+  await page.screenshot({
+    path: "test-results/f3.3/notifications-history.png",
+    animations: "disabled",
+  });
+  await page.getByRole("button", { name: "Close panel" }).click();
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  const mobileDimensions = await page.evaluate(() => ({
+    client: document.documentElement.clientWidth,
+    scroll: document.documentElement.scrollWidth,
+  }));
+  expect(mobileDimensions.scroll).toBeLessThanOrEqual(mobileDimensions.client + 1);
+  await page.screenshot({ path: "test-results/f3.3/mobile-header.png", animations: "disabled" });
+  await page.getByRole("button", { name: "Search actions and navigation" }).click();
+  await page.screenshot({ path: "test-results/f3.3/command-mobile.png", animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Notifications, 1 unread/ }).click();
+  await page.screenshot({
+    path: "test-results/f3.3/notifications-mobile.png",
+    animations: "disabled",
+  });
+  await page.getByRole("button", { name: "Close panel" }).click();
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/__interaction-preview");
+  await signIn(page, "customer-interaction@example.invalid");
+  await expect(page.getByRole("heading", { name: "Confirmation dialog preview" })).toBeVisible();
+  await page.getByRole("button", { name: "Preview destructive confirmation" }).click();
+  await expect(page.getByRole("dialog", { name: "Confirm sample action?" })).toBeVisible();
+  await page.screenshot({
+    path: "test-results/f3.3/confirmation-dialog.png",
+    animations: "disabled",
+  });
+});
+
 test("login layout has no horizontal overflow at mobile and desktop widths in both themes", async ({
   page,
 }) => {

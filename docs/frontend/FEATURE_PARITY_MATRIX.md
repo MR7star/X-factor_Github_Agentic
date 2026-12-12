@@ -59,3 +59,7 @@ Keep `app.py`, `frontend/`, Streamlit dependencies and `Dockerfile.frontend` unt
 - A rollback window and supported old/new frontend routing plan are exercised.
 
 Only then propose Streamlit retirement as a separately reviewed change.
+
+## F3.3 shared interactions
+
+F3.3 adds application-only command search, role-filtered navigation/actions, session-local notification history and real clipboard feedback, reusable confirmation/async primitives, and responsive authenticated-header controls. It adds no enterprise workflow, persistent notification service, fake business record, or global enterprise search. The current clipboard feedback is the only production event source; future modules can publish real outcomes through the session-bound interaction provider.

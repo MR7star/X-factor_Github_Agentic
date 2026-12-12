@@ -45,6 +45,13 @@ const AuthRolePreview = import.meta.env.DEV
       })),
     )
   : null;
+const InteractionPreviewPage = import.meta.env.DEV
+  ? lazy(() =>
+      import("@/routes/interaction-preview").then((module) => ({
+        default: module.InteractionPreviewPage,
+      })),
+    )
+  : null;
 
 export const appRoutes: RouteObject[] = [
   {
@@ -104,6 +111,15 @@ export const appRoutes: RouteObject[] = [
                       handle: { breadcrumb: "Role boundary preview" },
                     },
                   ],
+                },
+              ]
+            : []),
+          ...(import.meta.env.DEV && InteractionPreviewPage
+            ? [
+                {
+                  path: "__interaction-preview",
+                  element: <InteractionPreviewPage />,
+                  handle: { breadcrumb: "Interaction preview" },
                 },
               ]
             : []),

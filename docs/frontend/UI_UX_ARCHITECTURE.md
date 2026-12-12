@@ -96,3 +96,11 @@ flowchart LR
 Left panel: new request, previous executions, client-side status filters for loaded results, pagination controls. Center: request text, response, server-returned status/step/counters, approved checkpoints, retry/recovery status when present in audit, final response. Right: customer/order/payment context, policy evidence, approval details, persisted operation, independent verification. Do not show model private reasoning, internal prompts, raw provider output, API credentials, continuation metadata, or raw stack traces.
 
 Current pagination can only use execution `limit`/`offset`; search and filters cannot be server-side yet. Approval history and audit data should be loaded on demand to avoid repeated large payloads.
+
+## F3.3 shared interaction patterns
+
+The authenticated header includes a compact search/action trigger, session notification center, existing appearance control, breadcrumbs, and account menu. At narrow widths the action controls remain icon-sized with accessible names. The command palette and notification history use the shared accessible dialog/sheet primitives, themed surfaces, visible focus, bounded content, keyboard dismissal, and focus restoration. Toast severity is stated in text and icon as well as color; error feedback is persistent long enough to read and remains generic. History is not a second live region, avoiding duplicate announcements.
+
+Motion is short and nonessential; `motion-reduce` removes entry effects and `motion-safe` gates animation. Toasts use responsive bottom placement; notification history uses a full-height right sheet that fits the viewport on mobile. The notification center explicitly says history belongs only to the current session. It contains real interaction feedback only; no sample enterprise notifications are shown.
+
+Palette search is local application navigation/action search, not global enterprise search. Confirmation dialogs ask for explicit confirmation and show inline error feedback, but no business action is wired during F3.3. The email copy control confirms only after the clipboard promise resolves. Automated contrast and keyboard checks are evidence, not a formal WCAG 2.2 AA conformance claim; manual screen-reader review remains.

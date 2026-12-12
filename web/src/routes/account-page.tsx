@@ -1,6 +1,7 @@
 import { ShieldCheck } from "lucide-react";
 import { roleLabels } from "@/components/layout/navigation";
 import { PageContainer, PageHeader } from "@/components/layout/page-layout";
+import { CopyButton } from "@/components/shared/copy-button";
 import { useAuth } from "@/features/auth/auth-context";
 
 export function AccountPage() {
@@ -24,7 +25,10 @@ export function AccountPage() {
         <dl className="mt-5 divide-y divide-border border-t border-border text-sm">
           <div className="grid gap-1 py-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
             <dt className="text-muted-foreground">Email address</dt>
-            <dd className="font-medium break-all">{email}</dd>
+            <dd className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 break-all font-medium">{email}</span>
+              <CopyButton value={email} label="email address" sessionId={state.sessionId} />
+            </dd>
           </div>
           <div className="grid gap-1 pt-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
             <dt className="text-muted-foreground">Role</dt>

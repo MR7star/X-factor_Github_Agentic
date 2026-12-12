@@ -4,6 +4,7 @@ import { ApiError } from "@/api/client";
 import { ThemeProvider } from "@/components/shared/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/features/auth/auth-provider";
+import { InteractionProvider } from "@/features/interactions/interaction-provider";
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -33,7 +34,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <TooltipProvider>{children}</TooltipProvider>
+          <InteractionProvider>
+            <TooltipProvider>{children}</TooltipProvider>
+          </InteractionProvider>
         </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

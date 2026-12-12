@@ -136,3 +136,13 @@ There is no current CORS middleware. For Vite development, configure a proxy suc
 Use HTTPS in production; terminate TLS at a trusted proxy, set secure headers/CSP, do not expose secrets in static assets, and ensure proxy logs redact authorization headers and request bodies. FastAPI owns database, FAISS index, and provider secrets. Static frontend receives only public API base URL and display-safe runtime data.
 
 Docker migration proposal: build frontend in a Node builder stage, copy static output into an unprivileged static web server/reverse proxy, proxy API to preserved FastAPI service, persist SQLite and FAISS volumes separately, use `/health/ready` for backend readiness and static health for web, preserve non-root execution, and make startup ordering readiness-based. The present `Dockerfile.frontend` is Python Streamlit and must remain until parity gates pass. Docker and CI are planned; their actual runtime status is not verified here.
+
+## F3.3 interaction infrastructure
+
+`InteractionProvider` is composed beneath `AuthProvider`; it does not introduce another auth store. The accepted session ID keys the in-memory interaction state, and session-bound publishers reject asynchronous results after logout, expiry, or account replacement. Notification history is capped at 50 items and visible toasts at four. Copying the current account email is the first real event source. Browser storage and backend notification services are not used.
+
+The command registry consumes the F3.2 navigation definitions, filters by their role allowlists and availability, and adds only local theme and desktop-sidebar actions. A small local matcher ranks label, description, and keyword matches; arbitrary URL or text execution is prohibited. `Ctrl/Cmd+K` is ignored in editable controls and during IME/repeated key events. Radix owns Escape handling and focus containment; the palette returns focus to its header trigger after closing.
+
+The reusable confirmation dialog blocks duplicate pending submissions and reports safe inline failure copy. The clipboard control only reports success after the browser clipboard promise succeeds. Shared async buttons expose pending state without automatic mutation retries. These are primitives only; F3.3 adds no order, payment, refund, approval, or other enterprise mutations.
+
+See the F3.3 verification record in `IMPLEMENTATION_ROADMAP.md` for measured bundle size, tests, browser checks, screenshots, and remaining audit limitations.

@@ -1,9 +1,10 @@
-import { Menu, PanelLeftOpen } from "lucide-react";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Command, Menu, PanelLeftOpen, Search } from "lucide-react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import type { AuthenticatedAccount } from "@/api/auth";
 import { LoadingState } from "@/components/shared/states";
 import { ThemeSwitcher } from "@/components/shared/theme-switcher";
+import { NotificationCenter } from "@/components/layout/notification-center";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -13,6 +14,8 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { useAuth } from "@/features/auth/auth-context";
+import { CommandPalette } from "@/features/interactions/command-palette";
+import { useCommandPaletteShortcut } from "@/features/interactions/keyboard-shortcuts";
 import { cn } from "@/lib/utils";
 import { AccountMenu } from "./account-menu";
 import { AppSidebar } from "./app-sidebar";
@@ -37,17 +40,25 @@ export function AppShell() {
 function ShellFrame({ account }: { account: AuthenticatedAccount }) {
   const [collapsed, setCollapsed] = useState(readSidebarPreference);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [desktop, setDesktop] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(desktopViewport).matches,
+  );
   const mainRef = useRef<HTMLElement>(null);
+  const commandTriggerRef = useRef<HTMLButtonElement>(null);
   const collapsedFocus = useRef<HTMLButtonElement>(null);
   const expandedFocus = useRef<HTMLButtonElement>(null);
   const mobileTrigger = useRef<HTMLButtonElement>(null);
   const navigatedInDrawer = useRef(false);
   const { pathname } = useLocation();
   const previousPath = useRef(pathname);
+  const showCommandPalette = useCallback(() => setCommandOpen(true), []);
+  useCommandPaletteShortcut(showCommandPalette, true);
 
   useEffect(() => {
     const media = window.matchMedia(desktopViewport);
     const onViewportChange = () => {
+      setDesktop(media.matches);
       if (media.matches) setDrawerOpen(false);
     };
     media.addEventListener("change", onViewportChange);
@@ -70,6 +81,10 @@ function ShellFrame({ account }: { account: AuthenticatedAccount }) {
       const target = next ? collapsedFocus.current : expandedFocus.current;
       (target ?? mainRef.current)?.focus();
     });
+  }
+
+  function toggleSidebar() {
+    changeSidebar(!collapsed);
   }
 
   return (
@@ -155,6 +170,23 @@ function ShellFrame({ account }: { account: AuthenticatedAccount }) {
             <Breadcrumbs />
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+            <Button
+              ref={commandTriggerRef}
+              type="button"
+              variant="outline"
+              aria-label="Search actions and navigation"
+              aria-keyshortcuts="Control+K Meta+K"
+              title="Search actions and navigation (Ctrl/Cmd+K)"
+              onClick={showCommandPalette}
+              className="size-10 shrink-0 gap-2 px-0 sm:w-auto sm:px-3"
+            >
+              <Search aria-hidden="true" className="size-4" />
+              <span className="hidden text-sm text-muted-foreground sm:inline">Search</span>
+              <kbd className="hidden rounded border border-border bg-background px-1 py-0.5 text-[0.625rem] text-muted-foreground md:inline-flex">
+                <Command aria-hidden="true" className="mr-0.5 size-3" />K
+              </kbd>
+            </Button>
+            <NotificationCenter />
             <ThemeSwitcher compact />
             <span aria-hidden="true" className="hidden h-6 border-l border-border sm:block" />
             <AccountMenu account={account} />
@@ -172,6 +204,14 @@ function ShellFrame({ account }: { account: AuthenticatedAccount }) {
           </Suspense>
         </main>
       </div>
+      <CommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        account={account}
+        canToggleSidebar={desktop}
+        onToggleSidebar={toggleSidebar}
+        returnFocusRef={commandTriggerRef}
+      />
     </div>
   );
 }

@@ -80,3 +80,11 @@ Tests may run provider adapters in deterministic fake/demo mode. Assert no provi
 ## F0 verification record
 
 F0 generated the actual OpenAPI schema with an isolated in-memory SQLite URL and demo settings and counted 32 operations. No pytest suite was run in F0; the repository's previous documented backend result is not presented as a newly rerun result. The full frontend test harness is future F1 work.
+
+## F3.3 shared interaction tests
+
+Unit tests cover command registry roles, availability, safe internal destinations and deterministic local search; palette keyboard selection, navigation, empty results, and theme actions; shortcut suppression for editable/IME/repeated input; notification severity, deduplication, bounded history, read/clear/dismiss, stale-session rejection and expiry; clipboard success/failure; and confirmation pending, duplicate prevention, cancel and safe error behavior. Browser tests use mocked auth and the existing isolated FastAPI harness, never the persistent database or live AI providers.
+
+The F3.3 E2E flow verifies header and shortcut palette opening, route/action search, role-specific commands, notification empty/history states and actual clipboard feedback, account-switch clearing, and responsive header/palette/notification layouts. It captures the 12 required states under ignored `web/test-results/f3.3/` output. Responsive widths are 375, 768, 1024, 1440, and 1920 CSS pixels. These automated checks do not replace manual screen-reader and contrast assessment.
+
+F3.3 final run: **84 tests across 16 files passed** with **88.85% statement, 80.48% branch, 89.58% function, and 92.35% line coverage**. Playwright passed **21 tests**, including the temporary FastAPI integration. One initial parallel run had a single 5-second test timeout; the full coverage and subsequent full runs passed, and three isolated targeted repeats passed without changing timeouts or assertions. See the roadmap record for audit and bundle results.
