@@ -1,6 +1,7 @@
 """Run FastAPI for Playwright in the harness-owned working directory."""
 
 import os
+import json
 from pathlib import Path
 import socket
 
@@ -26,13 +27,27 @@ def main() -> None:
     from backend.app.models import AppUser
     from starlette.responses import PlainTextResponse
 
+    accounts = json.loads(os.environ["XF_E2E_ACCOUNTS"])
+    if set(accounts) != {"CUSTOMER", "APPROVER", "ADMIN"}:
+        raise RuntimeError("Playwright role accounts are incomplete.")
+
     with app.state.database.session() as session:
-        session.add(
-            AppUser(
-                email=os.environ["XF_E2E_EMAIL"],
-                password_hash=hash_password(os.environ["XF_E2E_PASSWORD"]),
-                role="ADMIN",
-            )
+        session.add_all(
+            [
+                AppUser(
+                    email=accounts[role]["email"],
+                    password_hash=hash_password(accounts[role]["password"]),
+                    role=role,
+                )
+                for role in ("CUSTOMER", "APPROVER", "ADMIN")
+            ]
+            + [
+                AppUser(
+                    email=os.environ["XF_E2E_EMAIL"],
+                    password_hash=hash_password(os.environ["XF_E2E_PASSWORD"]),
+                    role="ADMIN",
+                )
+            ]
         )
         session.commit()
 

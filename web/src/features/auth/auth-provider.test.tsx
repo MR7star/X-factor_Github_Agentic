@@ -157,7 +157,7 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Password"), password);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("heading", { name: "Overview" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My workspace" })).toBeVisible();
     expect(screen.getByText("river.example@acme.com")).toBeVisible();
     expect(screen.getByText("Customer", { exact: true })).toBeVisible();
     const fetchMock = vi.mocked(fetch);
@@ -268,7 +268,7 @@ describe("authentication lifecycle and protected routing", () => {
         expires_at: futureExpiry(),
       }),
     );
-    expect(await screen.findByRole("heading", { name: "Overview" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My workspace" })).toBeVisible();
   });
 
   it("clears a token when retrieving the trusted account profile fails", async () => {
@@ -324,7 +324,7 @@ describe("authentication lifecycle and protected routing", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Authentication status")).toHaveTextContent("unauthenticated"),
     );
-    expect(screen.queryByRole("heading", { name: "Overview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "My workspace" })).not.toBeInTheDocument();
     expect(getMemoryAccessToken()).toBeNull();
   });
 
@@ -342,7 +342,7 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Email address"), "river@example.com");
     await user.type(screen.getByLabelText("Password"), testPassword());
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "Overview" });
+    await screen.findByRole("heading", { name: "My workspace" });
 
     await user.click(screen.getByRole("button", { name: "Run concurrent unauthorized requests" }));
     expect(
@@ -391,7 +391,7 @@ describe("authentication lifecycle and protected routing", () => {
       );
       for (let index = 0; index < 12; index += 1) await Promise.resolve();
     });
-    expect(screen.getByRole("heading", { name: "Overview" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "My workspace" })).toBeVisible();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_000);
@@ -418,7 +418,7 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Email address"), "river@example.com");
     await user.type(screen.getByLabelText("Password"), testPassword());
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "Overview" });
+    await screen.findByRole("heading", { name: "My workspace" });
     await waitFor(() => expect(view.queryClient.getQueryCache().getAll()).toHaveLength(1));
     expect(view.queryClient.getQueryCache().getAll()[0]?.state.data).toEqual({
       account: "river@example.com",
@@ -447,7 +447,7 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Email address"), "river@example.com");
     await user.type(screen.getByLabelText("Password"), testPassword());
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "Overview" });
+    await screen.findByRole("heading", { name: "My workspace" });
     await user.click(screen.getByRole("button", { name: "Account menu" }));
     await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 

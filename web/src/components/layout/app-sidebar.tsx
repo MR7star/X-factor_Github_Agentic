@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { AccountIcon } from "./account-menu";
-import { accountDetails, navigationFor, roleLabels } from "./navigation";
+import { accountDetails, activeNavigationFor, roleLabels, roleWorkspaces } from "./navigation";
+import { navigationIcon } from "./navigation-icons";
 
 export function AppSidebar({
   account,
@@ -22,9 +23,7 @@ export function AppSidebar({
   collapseRef?: Ref<HTMLButtonElement>;
   onNavigate?: () => void;
 }) {
-  const entries = navigationFor(account.role).filter(
-    ({ availability }) => availability === "available",
-  );
+  const entries = activeNavigationFor(account.role);
   const groups = [...new Set(entries.map(({ group }) => group))];
 
   return (
@@ -46,7 +45,7 @@ export function AppSidebar({
             <span className="min-w-0">
               <span className="block text-sm font-semibold tracking-tight">X-Factor</span>
               <span className="block text-[0.6875rem] text-muted-foreground">
-                Enterprise operations
+                {roleWorkspaces[account.role].section}
               </span>
             </span>
           )}
@@ -90,7 +89,8 @@ export function AppSidebar({
             <ul className="space-y-1">
               {entries
                 .filter((entry) => entry.group === group)
-                .map(({ id, route, label, icon: Icon }) => {
+                .map(({ id, route, label, icon }) => {
+                  const Icon = navigationIcon(icon);
                   const link = (
                     <NavLink
                       end
@@ -98,12 +98,12 @@ export function AppSidebar({
                       aria-label={collapsed ? label : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        "shell-nav-item relative flex min-h-11 items-center gap-3 rounded-md border border-transparent text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2",
+                        "shell-nav-item relative flex min-h-11 min-w-0 items-center gap-3 overflow-hidden rounded-md border border-transparent text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2",
                         collapsed ? "justify-center" : "px-3",
                       )}
                     >
                       <Icon aria-hidden="true" className="size-[1.125rem] shrink-0" />
-                      {!collapsed && label}
+                      {!collapsed && <span className="min-w-0 truncate">{label}</span>}
                     </NavLink>
                   );
                   return (

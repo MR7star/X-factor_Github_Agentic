@@ -1,32 +1,30 @@
 import { ArrowDown, ArrowUpRight, Compass, ShieldCheck } from "lucide-react";
 import { Link } from "react-router";
 import { AccountIcon } from "@/components/layout/account-menu";
-import { accountDetails, navigationFor, roleLabels } from "@/components/layout/navigation";
-import { PageContainer, PageHeader } from "@/components/layout/page-layout";
+import {
+  accountDetails,
+  plannedFeaturesFor,
+  roleLabels,
+  roleWorkspaces,
+} from "@/components/layout/navigation";
+import { navigationIcon } from "@/components/layout/navigation-icons";
+import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-context";
-
-const workspaceGuidance = {
-  CUSTOMER:
-    "This workspace is where you’ll submit and follow resolution requests for your account.",
-  APPROVER: "This workspace is where you’ll review proposed actions for your assigned accounts.",
-  ADMIN: "This workspace is where you’ll review enterprise operations and approval evidence.",
-} as const;
 
 export function HomePage() {
   const { state } = useAuth();
   if (state.status !== "authenticated") return null;
   const { account } = state;
-  const planned = navigationFor(account.role).filter((entry) =>
-    entry.featuredFor?.includes(account.role),
-  );
+  const workspace = roleWorkspaces[account.role];
+  const planned = plannedFeaturesFor(account.role);
 
   return (
     <PageContainer>
       <PageHeader
-        section="Workspace"
-        title="Overview"
-        description="Your starting point for X-Factor operations, account access, and upcoming tools."
+        section={workspace.section}
+        title={workspace.title}
+        description={workspace.description}
       />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
@@ -41,7 +39,7 @@ export function HomePage() {
             Get oriented
           </h2>
           <p className="mt-2 mb-5 max-w-sm text-sm leading-6 text-muted-foreground">
-            {workspaceGuidance[account.role]}
+            {workspace.guidance}
           </p>
           <Button asChild variant="outline" className="mt-auto bg-card">
             <a href="#planned-heading">
@@ -84,37 +82,34 @@ export function HomePage() {
         </section>
       </div>
 
-      <section aria-labelledby="planned-heading" className="mt-8 border-t border-border pt-7">
-        <h2
-          id="planned-heading"
-          tabIndex={-1}
-          className="text-lg font-semibold tracking-tight scroll-mt-20"
-        >
-          Planned tools
-        </h2>
-        <p className="mt-1 text-sm leading-6 text-muted-foreground">
-          These areas are still in development.
-        </p>
+      <PageSection
+        title="Upcoming capabilities"
+        description="These areas are still in development."
+        className="mt-8 border-t border-border pt-7"
+      >
         <ul className="mt-4 grid gap-3 sm:grid-cols-3">
-          {planned.map(({ id, icon: Icon, label, description }) => (
-            <li
-              key={id}
-              className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-4 sm:p-5"
-            >
-              <div className="mb-4 flex items-center justify-between gap-2">
-                <span className="grid size-9 shrink-0 place-items-center rounded-md border border-border bg-secondary text-secondary-foreground">
-                  <Icon aria-hidden="true" className="size-[1.125rem]" />
-                </span>
-                <span className="rounded border border-border px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
-                  Planned
-                </span>
-              </div>
-              <h3 className="text-sm font-semibold">{label}</h3>
-              <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{description}</p>
-            </li>
-          ))}
+          {planned.map(({ id, icon, label, description }) => {
+            const Icon = navigationIcon(icon);
+            return (
+              <li
+                key={id}
+                className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-4 sm:p-5"
+              >
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-md border border-border bg-secondary text-secondary-foreground">
+                    <Icon aria-hidden="true" className="size-[1.125rem]" />
+                  </span>
+                  <span className="rounded border border-border px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
+                    Planned
+                  </span>
+                </div>
+                <h3 className="text-sm font-semibold">{label}</h3>
+                <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{description}</p>
+              </li>
+            );
+          })}
         </ul>
-      </section>
+      </PageSection>
     </PageContainer>
   );
 }

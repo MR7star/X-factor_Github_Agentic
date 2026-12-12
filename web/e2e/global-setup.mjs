@@ -70,7 +70,16 @@ export default async function globalSetup() {
   const directory = mkdtempSync(path.join(temporaryRoot, prefix));
   const portFile = path.join(directory, "backend-port");
   const identity = randomUUID();
-  const email = `browser-${randomUUID()}@example.test`;
+  const accounts = Object.fromEntries(
+    ["CUSTOMER", "APPROVER", "ADMIN"].map((role) => [
+      role,
+      {
+        email: `browser-${role.toLowerCase()}-${randomUUID()}@example.test`,
+        password: randomBytes(24).toString("base64url"),
+      },
+    ]),
+  );
+  const email = `browser-admin-smoke-${randomUUID()}@example.test`;
   const password = randomBytes(24).toString("base64url");
   const databasePath = path.join(directory, "auth.sqlite").replaceAll("\\", "/");
   let backend;
@@ -105,6 +114,7 @@ export default async function globalSetup() {
       XF_E2E_IDENTITY: identity,
       XF_E2E_EMAIL: email,
       XF_E2E_PASSWORD: password,
+      XF_E2E_ACCOUNTS: JSON.stringify(accounts),
     };
     const migration = spawnSync(
       python,
@@ -143,6 +153,7 @@ export default async function globalSetup() {
       identity,
       email,
       password,
+      accounts,
     });
     return cleanup;
   } catch (error) {

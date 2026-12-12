@@ -7,6 +7,7 @@ import { AppProviders } from "@/app/providers";
 import { appRoutes } from "@/app/routes";
 import { GlobalErrorBoundary } from "@/components/shared/error-boundary";
 import { ErrorState, EmptyState, LoadingState } from "@/components/shared/states";
+import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,17 +26,19 @@ describe("foundation application", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("requires a verified account before opening the workspace", () => {
+  it("requires a verified account before opening the workspace", async () => {
     renderApp();
-    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Email address" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Application" })).not.toBeInTheDocument();
   });
 
-  it("handles not-found routes", () => {
+  it("handles not-found routes", async () => {
     window.history.replaceState({}, "", "/route-that-does-not-exist");
     renderApp();
-    expect(screen.getByRole("heading", { name: "This page is not available" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "This page is not available" }),
+    ).toBeInTheDocument();
   });
 
   it("renders labeled controls and loading, empty, and error states accessibly", () => {
@@ -54,6 +57,32 @@ describe("foundation application", () => {
     expect(screen.getByRole("status", { name: "Loading data" })).toBeInTheDocument();
     expect(screen.getByText("No matching items.")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Try again later.");
+  });
+
+  it("supports responsive page headers and labeled sections with optional actions", () => {
+    render(
+      <PageContainer>
+        <PageHeader
+          section="Operations"
+          title="Approval overview"
+          description="Review assigned records."
+          actions={<Button>Refresh</Button>}
+        />
+        <PageSection
+          title="Assigned queue"
+          description="Planned for a later stage."
+          actions={<Button>Filter</Button>}
+        >
+          <p>Queue content</p>
+        </PageSection>
+      </PageContainer>,
+    );
+    expect(screen.getByRole("heading", { name: "Approval overview" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Assigned queue" })).toHaveTextContent(
+      "Queue content",
+    );
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filter" })).toBeInTheDocument();
   });
 
   it("shows a safe global fallback when a route component throws", () => {

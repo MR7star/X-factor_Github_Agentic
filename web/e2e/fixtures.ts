@@ -6,6 +6,7 @@ type Fixture = {
   identity: string;
   email: string;
   password: string;
+  accounts: Record<"CUSTOMER" | "APPROVER" | "ADMIN", { email: string; password: string }>;
 };
 
 export function isolatedSession(): Fixture {
@@ -17,7 +18,12 @@ export function isolatedSession(): Fixture {
     !/^http:\/\/127\.0\.0\.1:\d+$/.test(value.backendOrigin) ||
     !value.identity ||
     !value.email.endsWith("@example.test") ||
-    !value.password
+    !value.password ||
+    ![
+      value.accounts?.CUSTOMER?.email,
+      value.accounts?.APPROVER?.email,
+      value.accounts?.ADMIN?.email,
+    ].every((email) => typeof email === "string" && email.endsWith("@example.test"))
   ) {
     throw new Error("The isolated browser-test configuration is invalid.");
   }

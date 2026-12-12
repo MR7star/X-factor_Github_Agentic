@@ -28,6 +28,14 @@ Cover API response parsing (JSON, empty `204`, malformed response), HTTP and net
 
 Run `npm run test` and `npm run test:e2e` from `web/`. The shell tests cover verified identity, route metadata, planned availability, persisted sidebar preference, menu and drawer focus, and protected direct routes. Chromium checks 375, 768, 1024, 1440, and 1920px and captures ten visual references under the Git-ignored `web/test-results/f3.1/` directory.
 
+## F3.2 role and responsive checks
+
+F3.2 tests the centralized registry for CUSTOMER, APPROVER, and ADMIN; role-specific Overview copy; role-specific planned lists; allowed and denied direct routes; planned and unsupported route rendering without business API calls; route breadcrumbs; account switching; sidebar collapse; mobile drawer keyboard/focus behavior; and long identity text handling. The E2E role suite captures all three landing experiences in both themes, a collapsed sidebar, tablet navigation, a mobile drawer for each role, and an access-denied route under the Git-ignored `web/test-results/f3.2/` directory.
+
+The responsive browser checks set widths of 375, 768, 1024, 1440, and 1920 CSS pixels for each role and assert that the document does not overflow horizontally. Keyboard coverage checks skip-to-content, visible focus, drawer focus trapping, Escape and focus restoration, navigation focus movement, and theme/account controls. The isolated FastAPI harness provisions random CUSTOMER, APPROVER, and ADMIN accounts plus an independent smoke ADMIN in its disposable SQLite database. These automated checks are not a formal WCAG conformance review; manual screen-reader and contrast review remains outstanding.
+
+Lazy route loading is rendered under the application Suspense fallback. The global boundary catches route import/render failures and shows generic recovery copy, without raw import or exception details. Tests for unavailable routes assert that only authentication endpoints are requested.
+
 Playwright provisions FastAPI before starting the isolated Vite frontend. Alembic and FastAPI run from the temporary directory with explicit DEMO configuration, a disposable SQLite database, empty provider keys, and an isolated policy-index path. Vite uses an ephemeral loopback port, receives no account credentials, and proxies only to the backend origin created for that run. An identity check runs at startup, before browser credentials are submitted, and on proxied API requests. Identity and reachability failures stop forwarding. Tests use generated credentials or browser mocks and never fall back to the normal development proxy. Teardown stops the child processes and removes the temporary files.
 
 ## API integration tests

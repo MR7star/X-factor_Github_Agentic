@@ -1,11 +1,20 @@
 /* eslint-disable react-refresh/only-export-components -- This module exports the route tree, not a rendered component. */
 import { lazy } from "react";
 import type { RouteObject } from "react-router";
-import { accountDetails, overview } from "@/components/layout/navigation";
-import { AccessDeniedPage } from "@/features/auth/access-denied-page";
-import { LoginPage } from "@/features/auth/login-page";
+import { accountDetails, overview, protectedFeatureRoutes } from "@/components/layout/navigation";
 import { PublicOnlyRoute, RequireAuth, RequireRole } from "@/features/auth/route-guards";
-import { NotFoundPage } from "@/routes/not-found-page";
+
+const LoginPage = lazy(() =>
+  import("@/features/auth/login-page").then(({ LoginPage }) => ({ default: LoginPage })),
+);
+const AccessDeniedPage = lazy(() =>
+  import("@/features/auth/access-denied-page").then(({ AccessDeniedPage }) => ({
+    default: AccessDeniedPage,
+  })),
+);
+const NotFoundPage = lazy(() =>
+  import("@/routes/not-found-page").then(({ NotFoundPage }) => ({ default: NotFoundPage })),
+);
 
 const AppShell = lazy(() =>
   import("@/components/layout/app-shell").then(({ AppShell }) => ({ default: AppShell })),
@@ -15,6 +24,11 @@ const HomePage = lazy(() =>
 );
 const AccountPage = lazy(() =>
   import("@/routes/account-page").then(({ AccountPage }) => ({ default: AccountPage })),
+);
+const FeatureUnavailablePage = lazy(() =>
+  import("@/routes/feature-unavailable-page").then(({ FeatureUnavailablePage }) => ({
+    default: FeatureUnavailablePage,
+  })),
 );
 
 const DesignSystemPage = import.meta.env.DEV
@@ -53,13 +67,32 @@ export const appRoutes: RouteObject[] = [
           {
             path: accountDetails.route,
             element: <AccountPage />,
-            handle: { breadcrumb: accountDetails.label },
+            handle: { breadcrumb: accountDetails.breadcrumb },
           },
           {
             path: "access-denied",
             element: <AccessDeniedPage />,
             handle: { breadcrumb: "Access denied" },
           },
+          ...protectedFeatureRoutes().map((route) => ({
+            path: route.route.replace(/^\//, ""),
+            element: <RequireRole roles={route.roles} />,
+            children: [
+              {
+                index: true,
+                element: <FeatureUnavailablePage />,
+                handle: {
+                  breadcrumb: route.entries[0]?.breadcrumb ?? "Unavailable capability",
+                  roleBreadcrumbs: Object.fromEntries(
+                    route.entries.flatMap((entry) =>
+                      entry.roles.map((role) => [role, entry.breadcrumb]),
+                    ),
+                  ),
+                  featureEntries: route.entries,
+                },
+              },
+            ],
+          })),
           ...(import.meta.env.DEV && AuthRolePreview
             ? [
                 {

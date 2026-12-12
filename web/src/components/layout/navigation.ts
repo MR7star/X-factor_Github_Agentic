@@ -1,24 +1,32 @@
-import {
-  BookOpen,
-  Boxes,
-  CircleHelp,
-  ClipboardCheck,
-  CreditCard,
-  FileClock,
-  Fingerprint,
-  LayoutGrid,
-  ListChecks,
-  Package,
-  ScanLine,
-  Settings,
-  ShoppingBag,
-  Undo2,
-  UserRound,
-  UsersRound,
-  WandSparkles,
-  type LucideIcon,
-} from "lucide-react";
 import type { AuthenticatedRole } from "@/api/auth";
+
+export type NavigationGroup =
+  | "Workspace"
+  | "My Records"
+  | "Enterprise"
+  | "Operations"
+  | "Intelligence"
+  | "Management"
+  | "Preferences";
+export type FeatureAvailability = "available" | "planned" | "restricted" | "unsupported";
+export type NavigationIcon =
+  | "BookOpen"
+  | "Boxes"
+  | "CircleHelp"
+  | "ClipboardCheck"
+  | "CreditCard"
+  | "FileClock"
+  | "Fingerprint"
+  | "LayoutGrid"
+  | "ListChecks"
+  | "Package"
+  | "ScanLine"
+  | "Settings"
+  | "ShoppingBag"
+  | "Undo2"
+  | "UserRound"
+  | "UsersRound"
+  | "WandSparkles";
 
 export const roleLabels: Record<AuthenticatedRole, string> = {
   CUSTOMER: "Customer",
@@ -26,192 +34,391 @@ export const roleLabels: Record<AuthenticatedRole, string> = {
   ADMIN: "Administrator",
 };
 
-type NavigationEntry = {
+export const roleWorkspaces: Record<
+  AuthenticatedRole,
+  { title: string; section: string; description: string; guidance: string }
+> = {
+  CUSTOMER: {
+    title: "My workspace",
+    section: "Customer workspace",
+    description:
+      "This workspace will bring together resolution requests and records linked to your account.",
+    guidance:
+      "Your resolution requests and personal records will appear here as those tools are introduced.",
+  },
+  APPROVER: {
+    title: "Approval workspace",
+    section: "Approver workspace",
+    description:
+      "This workspace will surface work assigned to your customer scopes and its evidence.",
+    guidance:
+      "Assigned approvals and their evidence will appear here as review tools are introduced.",
+  },
+  ADMIN: {
+    title: "Operations workspace",
+    section: "Administration",
+    description: "This workspace will bring enterprise operations and permitted records together.",
+    guidance:
+      "Enterprise operation and approval records will appear here as those tools are introduced.",
+  },
+};
+
+export type NavigationEntry = {
   id: string;
   label: string;
   route: string;
-  icon: LucideIcon;
-  group: "Workspace" | "Enterprise" | "Intelligence" | "Management" | "Account";
+  icon: NavigationIcon;
+  group: NavigationGroup;
   roles: readonly AuthenticatedRole[];
-  availability: "available" | "planned";
+  availability: FeatureAvailability;
   description?: string;
   featuredFor?: readonly AuthenticatedRole[];
+  breadcrumb: string;
 };
 
 const everyone = ["CUSTOMER", "APPROVER", "ADMIN"] as const;
-const reviewers = ["APPROVER", "ADMIN"] as const;
+const admins = ["ADMIN"] as const;
 
-export const overview = {
+export const overview: NavigationEntry = {
   id: "overview",
-  label: "Overview",
+  label: "My Overview",
+  breadcrumb: "My Overview",
   route: "/",
-  icon: LayoutGrid,
+  icon: "LayoutGrid",
   group: "Workspace",
   roles: everyone,
   availability: "available",
-} satisfies NavigationEntry;
+};
 
-export const accountDetails = {
+export const accountDetails: NavigationEntry = {
   id: "account",
-  label: "Account details",
+  label: "My Account",
+  breadcrumb: "Account details",
   route: "/account",
-  icon: UserRound,
-  group: "Account",
+  icon: "UserRound",
+  group: "Preferences",
   roles: everyone,
   availability: "available",
-} satisfies NavigationEntry;
+};
 
-// Planned destinations have no route or API wiring. Role visibility follows the F0
-// contract audit, with global catalog/inventory held back for customer review in F5.0.
-const navigation: readonly NavigationEntry[] = [
+// These visibility rules mirror the audited route capabilities. Backend ownership
+// and assigned-customer checks remain authoritative for every resource request.
+export const navigationRegistry: readonly NavigationEntry[] = [
   overview,
-  accountDetails,
   {
     id: "resolution",
-    label: "Resolution Workspace",
+    label: "New Resolution",
+    breadcrumb: "New Resolution",
     route: "/resolution",
-    icon: WandSparkles,
+    icon: "WandSparkles",
     group: "Workspace",
     roles: ["CUSTOMER"],
     availability: "planned",
     featuredFor: ["CUSTOMER"],
-    description: "Submit a request and follow it through to a resolution.",
+    description: "Submit a request for an operation on records in your account.",
   },
   {
-    id: "approvals",
-    label: "Approval Center",
-    route: "/approvals",
-    icon: ClipboardCheck,
-    group: "Management",
-    roles: reviewers,
-    availability: "planned",
-    featuredFor: reviewers,
-    description: "Review proposed actions and their supporting evidence.",
-  },
-  {
-    id: "history",
-    label: "Execution History",
-    route: "/executions",
-    icon: FileClock,
+    id: "requests",
+    label: "My Requests",
+    breadcrumb: "My Requests",
+    route: "/requests",
+    icon: "FileClock",
     group: "Workspace",
-    roles: everyone,
-    availability: "planned",
-    featuredFor: everyone,
-    description: "Trace decisions and outcomes within your account’s access.",
-  },
-  {
-    id: "policy",
-    label: "Policy Intelligence",
-    route: "/policies",
-    icon: BookOpen,
-    group: "Intelligence",
-    roles: everyone,
-    availability: "planned",
-    featuredFor: everyone,
-    description: "Find policy guidance and inspect the sources behind it.",
-  },
-  {
-    id: "enterprise",
-    label: "Enterprise Explorer",
-    route: "/enterprise",
-    icon: Boxes,
-    group: "Enterprise",
-    roles: everyone,
-    availability: "planned",
-  },
-  {
-    id: "customers",
-    label: "Customers",
-    route: "/enterprise/customers",
-    icon: UsersRound,
-    group: "Enterprise",
     roles: ["CUSTOMER"],
     availability: "planned",
-    description: "Your own linked customer profile.",
+    featuredFor: ["CUSTOMER"],
+    description: "Follow the status and outcome of your resolution requests.",
+  },
+  {
+    id: "approval-queue",
+    label: "Approval Queue",
+    breadcrumb: "Approval Queue",
+    route: "/approvals",
+    icon: "ClipboardCheck",
+    group: "Management",
+    roles: ["APPROVER"],
+    availability: "planned",
+    featuredFor: ["APPROVER"],
+    description: "Inspect pending approvals in your assigned customer scopes.",
+  },
+  {
+    id: "execution-monitor",
+    label: "Execution Monitoring",
+    breadcrumb: "Execution Monitoring",
+    route: "/executions",
+    icon: "FileClock",
+    group: "Operations",
+    roles: admins,
+    availability: "planned",
+    featuredFor: ["ADMIN"],
+    description: "Review executions visible to your administrative account.",
+  },
+  {
+    id: "assigned-customers",
+    label: "Assigned Customers",
+    breadcrumb: "Assigned Customers",
+    route: "/enterprise/customers",
+    icon: "UsersRound",
+    group: "Enterprise",
+    roles: ["APPROVER"],
+    availability: "unsupported",
+    description: "There is no endpoint for listing assigned customers.",
   },
   {
     id: "orders",
-    label: "Orders",
+    label: "My Orders",
+    breadcrumb: "My Orders",
     route: "/enterprise/orders",
-    icon: ShoppingBag,
-    group: "Enterprise",
-    roles: everyone,
+    icon: "ShoppingBag",
+    group: "My Records",
+    roles: ["CUSTOMER"],
     availability: "planned",
+    featuredFor: ["CUSTOMER"],
+    description: "Review orders and items linked to your account.",
+  },
+  {
+    id: "payments",
+    label: "My Payments",
+    breadcrumb: "My Payments",
+    route: "/enterprise/payments",
+    icon: "CreditCard",
+    group: "My Records",
+    roles: ["CUSTOMER"],
+    availability: "planned",
+    featuredFor: ["CUSTOMER"],
+    description: "Review payments linked to your account.",
+  },
+  {
+    id: "refunds",
+    label: "My Refunds",
+    breadcrumb: "My Refunds",
+    route: "/enterprise/refunds",
+    icon: "Undo2",
+    group: "My Records",
+    roles: ["CUSTOMER"],
+    availability: "planned",
+    featuredFor: ["CUSTOMER"],
+    description: "Review refunds linked to your account.",
+  },
+  {
+    id: "scoped-orders",
+    label: "Scoped Orders",
+    breadcrumb: "Scoped Orders",
+    route: "/enterprise/orders",
+    icon: "ShoppingBag",
+    group: "Enterprise",
+    roles: ["APPROVER"],
+    availability: "planned",
+    featuredFor: ["APPROVER"],
+    description: "Review orders in your assigned customer scopes.",
+  },
+  {
+    id: "scoped-executions",
+    label: "Scoped Executions",
+    breadcrumb: "Scoped Executions",
+    route: "/executions",
+    icon: "FileClock",
+    group: "Operations",
+    roles: ["APPROVER"],
+    availability: "planned",
+    featuredFor: ["APPROVER"],
+    description: "Review executions in your assigned customer scopes.",
+  },
+  {
+    id: "enterprise-customers",
+    label: "Customers",
+    breadcrumb: "Customers",
+    route: "/enterprise/customers",
+    icon: "UsersRound",
+    group: "Enterprise",
+    roles: admins,
+    availability: "unsupported",
+    description: "No customer listing or search endpoint is available.",
+  },
+  {
+    id: "enterprise-orders",
+    label: "Orders",
+    breadcrumb: "Orders",
+    route: "/enterprise/orders",
+    icon: "ShoppingBag",
+    group: "Enterprise",
+    roles: admins,
+    availability: "planned",
+    featuredFor: ["ADMIN"],
+    description: "Review orders visible to your administrative account.",
   },
   {
     id: "products",
     label: "Products",
+    breadcrumb: "Products",
     route: "/enterprise/products",
-    icon: Package,
+    icon: "Package",
     group: "Enterprise",
-    roles: reviewers,
+    roles: admins,
     availability: "planned",
+    featuredFor: ["ADMIN"],
+    description: "Read-only catalog endpoint. Customer visibility awaits authorization review.",
   },
   {
     id: "inventory",
     label: "Inventory",
+    breadcrumb: "Inventory",
     route: "/enterprise/inventory",
-    icon: ScanLine,
+    icon: "ScanLine",
     group: "Enterprise",
-    roles: reviewers,
+    roles: admins,
     availability: "planned",
+    featuredFor: ["ADMIN"],
+    description: "Read-only inventory endpoint. Customer visibility awaits authorization review.",
   },
   {
-    id: "payments",
+    id: "enterprise-payments",
     label: "Payments",
+    breadcrumb: "Payments",
     route: "/enterprise/payments",
-    icon: CreditCard,
+    icon: "CreditCard",
     group: "Enterprise",
-    roles: everyone,
+    roles: admins,
     availability: "planned",
+    featuredFor: ["ADMIN"],
+    description: "Review payment records permitted to your administrative account.",
   },
   {
-    id: "refunds",
+    id: "enterprise-refunds",
     label: "Refunds",
+    breadcrumb: "Refunds",
     route: "/enterprise/refunds",
-    icon: Undo2,
+    icon: "Undo2",
     group: "Enterprise",
+    roles: admins,
+    availability: "planned",
+    featuredFor: ["ADMIN"],
+    description: "Review refund records permitted to your administrative account.",
+  },
+  {
+    id: "policy",
+    label: "Policy Intelligence",
+    breadcrumb: "Policy Intelligence",
+    route: "/policies",
+    icon: "BookOpen",
+    group: "Intelligence",
     roles: everyone,
     availability: "planned",
+    featuredFor: everyone,
+    description: "Search the shared policy corpus and review source evidence.",
   },
   {
     id: "verification",
     label: "Verification",
+    breadcrumb: "Verification",
     route: "/verification",
-    icon: Fingerprint,
+    icon: "Fingerprint",
     group: "Intelligence",
     roles: everyone,
     availability: "planned",
+    featuredFor: everyone,
+    description: "Review verification results for records you can access.",
   },
   {
     id: "audit",
     label: "Audit",
+    breadcrumb: "Audit",
     route: "/audit",
-    icon: ListChecks,
+    icon: "ListChecks",
     group: "Intelligence",
-    roles: everyone,
+    roles: ["APPROVER", "ADMIN"],
     availability: "planned",
+    featuredFor: ["APPROVER", "ADMIN"],
+    description: "Review audit evidence within assigned or administrative access.",
   },
+  {
+    id: "approval-management",
+    label: "Approval Management",
+    breadcrumb: "Approval Management",
+    route: "/approvals",
+    icon: "ClipboardCheck",
+    group: "Management",
+    roles: admins,
+    availability: "planned",
+    featuredFor: ["ADMIN"],
+    description:
+      "Review approvals available to your administrative account. Decision screens are not available yet.",
+  },
+  accountDetails,
   {
     id: "settings",
     label: "Settings",
+    breadcrumb: "Settings",
     route: "/settings",
-    icon: Settings,
-    group: "Management",
+    icon: "Settings",
+    group: "Preferences",
     roles: everyone,
-    availability: "planned",
+    availability: "unsupported",
+    description: "No account or application settings API is available.",
   },
   {
     id: "help",
     label: "Help",
+    breadcrumb: "Help",
     route: "/help",
-    icon: CircleHelp,
-    group: "Management",
+    icon: "CircleHelp",
+    group: "Preferences",
     roles: everyone,
+    availability: "unsupported",
+    description: "Help content has not been implemented.",
+  },
+  {
+    id: "runtime",
+    label: "Runtime Information",
+    breadcrumb: "Runtime Information",
+    route: "/runtime",
+    icon: "Boxes",
+    group: "Preferences",
+    roles: admins,
     availability: "planned",
+    featuredFor: ["ADMIN"],
+    description: "Read non-secret runtime metadata from the existing API.",
   },
 ];
 
-export function navigationFor(role: AuthenticatedRole) {
-  return navigation.filter((entry) => entry.roles.includes(role));
+export function navigationFor(role: AuthenticatedRole): NavigationEntry[] {
+  const roleOverview: Record<AuthenticatedRole, string> = {
+    CUSTOMER: "My Overview",
+    APPROVER: "Approval Overview",
+    ADMIN: "Operations Overview",
+  };
+  return navigationRegistry
+    .filter((entry) => entry.roles.includes(role))
+    .map((entry) =>
+      entry.id === "overview"
+        ? { ...entry, label: roleOverview[role], breadcrumb: roleOverview[role] }
+        : entry,
+    );
+}
+
+export function activeNavigationFor(role: AuthenticatedRole): NavigationEntry[] {
+  return navigationFor(role).filter((entry) => entry.availability === "available");
+}
+
+export function plannedFeaturesFor(role: AuthenticatedRole): NavigationEntry[] {
+  return navigationFor(role).filter((entry) => entry.featuredFor?.includes(role));
+}
+
+export function protectedFeatureRoutes() {
+  const routes = new Map<string, { roles: Set<AuthenticatedRole>; entries: NavigationEntry[] }>();
+  for (const entry of navigationRegistry) {
+    if (entry.availability === "available") continue;
+    const current = routes.get(entry.route);
+    if (current) {
+      for (const role of entry.roles) current.roles.add(role);
+      current.entries.push(entry);
+    } else {
+      routes.set(entry.route, { roles: new Set(entry.roles), entries: [entry] });
+    }
+  }
+  return [...routes].map(([route, { roles, entries }]) => ({
+    route,
+    roles: [...roles],
+    entries,
+  }));
 }

@@ -1,12 +1,14 @@
 # UI/UX Architecture
 
-The application shell section describes F3.1. The product experience below guides later stages.
+The application shell section describes F3.1 and F3.2. The product experience below guides later stages.
 
 ## F3.1 application shell
 
 The permanent shell uses the original X-Factor mark in a shared brand tile, a compact sticky header, a distinct sidebar surface, and a restrained active-route treatment with both a marker and a color change. The workspace introduces the current account and the next planned tools. Planned cards carry a label and have no actions or simulated data.
 
-At 1024px and above the sidebar is 248px expanded or 72px collapsed. The browser stores its collapsed preference locally. Below 1024px a modal drawer replaces it and closes on selection, Escape, or a switch to desktop. The expanded and collapsed sidebar, drawer, account popover, and breadcrumb links use semantic navigation and visible focus. The drawer traps focus and returns it to the opener after dismissal. Following a drawer link moves focus to the content region.
+F3.2 varies the Overview label, copy, and upcoming-capability cards using only the role confirmed by `/auth/me`. Customer receives “My workspace,” approver receives “Approval workspace,” and administrator receives “Operations workspace.” Navigation/breadcrumb terms are “My Overview,” “Approval Overview,” and “Operations Overview.” Cards communicate planned availability as text and are not operational links. A guarded direct route displays role-specific unavailable copy without loading data. The current page patterns do not show business counts, customer records, policy status, activity or runtime health.
+
+At 1024px and above the sidebar is 248px expanded or 72px collapsed. The browser stores its collapsed preference locally. Below 1024px a modal drawer replaces it and closes on selection, Escape, or a switch to desktop. At 768px tablet and 375px mobile widths, the same drawer is used and controls remain touch-sized. The expanded and collapsed sidebar, drawer, account popover, and breadcrumb links use semantic navigation and visible focus. The drawer traps focus and returns it to the opener after dismissal. Following a drawer link moves focus to the content region. Sidebar labels truncate instead of widening the layout; the complete link label remains available to assistive technology/tooltips. Email is breakable in the landing/account content and truncated in the sidebar with an accessible full account label.
 
 Light, dark, and system themes share semantic surface, border, text, and focus colors. The shell adds a header surface, an active navigation color, and a tinted workspace panel. The sidebar width transition respects reduced motion. The sign-in page uses the same brand tile and product descriptor. The accessibility target is WCAG 2.2 AA, with a formal assistive technology review pending.
 
@@ -18,19 +20,19 @@ Use a collapsible left navigation rail/sidebar, a compact top bar with identity/
 
 ## Proposed design tokens
 
-| Token | Recommendation |
-|---|---|
-| Typography | Inter or system sans-serif for interface; tabular numerals for money/counters; monospace only for IDs and technical references |
-| Type scale | 12/14/16/18/20/24/30/36 px; body 14–16 px; dense table labels 12–13 px; page title 24–30 px |
-| Spacing | 4 px base; 4/8/12/16/24/32/40/48 px scale |
-| Light surfaces | Canvas `#F6F7F9`; surface `#FFFFFF`; raised surface `#FFFFFF`; divider `#E4E7EC`; text `#101828`; muted text `#667085` |
-| Dark surfaces | Canvas `#101318`; surface `#171B22`; raised `#1E242D`; divider `#303844`; text `#F2F4F7`; muted `#98A2B3` |
-| Brand/action | Deep navy `#17324D` with accessible focus outline; blue action `#2563EB`; never use color alone to convey status |
-| Status | Success `#16803C`; warning `#A15C00`; error `#B42318`; info `#175CD3`; neutral `#475467`; pair with icon and visible label |
-| Radius | 6 px controls, 8 px cards, 12 px large panels; avoid excessive pill surfaces |
-| Elevation | One subtle shadow for menus/dialogs; borders and surface contrast establish ordinary hierarchy |
-| Motion | 120–180 ms transitions for menus/drawers; respect `prefers-reduced-motion`; no simulated processing/progress |
-| Breakpoints | 640 px phone, 768 px compact/tablet, 1024 px desktop sidebar, 1280 px wide workspace; adapt layouts rather than clip tables |
+| Token          | Recommendation                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Typography     | Inter or system sans-serif for interface; tabular numerals for money/counters; monospace only for IDs and technical references |
+| Type scale     | 12/14/16/18/20/24/30/36 px; body 14–16 px; dense table labels 12–13 px; page title 24–30 px                                    |
+| Spacing        | 4 px base; 4/8/12/16/24/32/40/48 px scale                                                                                      |
+| Light surfaces | Canvas `#F6F7F9`; surface `#FFFFFF`; raised surface `#FFFFFF`; divider `#E4E7EC`; text `#101828`; muted text `#667085`         |
+| Dark surfaces  | Canvas `#101318`; surface `#171B22`; raised `#1E242D`; divider `#303844`; text `#F2F4F7`; muted `#98A2B3`                      |
+| Brand/action   | Deep navy `#17324D` with accessible focus outline; blue action `#2563EB`; never use color alone to convey status               |
+| Status         | Success `#16803C`; warning `#A15C00`; error `#B42318`; info `#175CD3`; neutral `#475467`; pair with icon and visible label     |
+| Radius         | 6 px controls, 8 px cards, 12 px large panels; avoid excessive pill surfaces                                                   |
+| Elevation      | One subtle shadow for menus/dialogs; borders and surface contrast establish ordinary hierarchy                                 |
+| Motion         | 120–180 ms transitions for menus/drawers; respect `prefers-reduced-motion`; no simulated processing/progress                   |
+| Breakpoints    | 640 px phone, 768 px compact/tablet, 1024 px desktop sidebar, 1280 px wide workspace; adapt layouts rather than clip tables    |
 
 Use semantic tokens in CSS variables so light/dark themes share component semantics. Theme preference may be local UI state; the backend does not store it.
 
@@ -50,17 +52,17 @@ Use semantic tokens in CSS variables so light/dark themes share component semant
 
 ## Page feasibility and data mapping
 
-| Proposed page | Existing API support | Frontend-only transformation | Backend extension needed / unavailable |
-|---|---|---|---|
-| Login/session | Login, `/auth/me`, logout, bearer contract | Password form, token kept in memory, role-aware routing, 401 re-login | Cookie/refresh/session restore would change backend |
-| Overview | Runtime and five scoped counters | Counter cards; recent execution rows can be derived from first page of execution list | Recent activity feed, richer metrics, global/customer resource counts and trend time series unavailable |
-| Resolution workspace | Synchronous submit, detail/list, customer approval state, resume, cancel | Observable timeline built from `current_step`, status, counters, final response; related audit endpoint after return | True live progress, event feed, generic recovery/resume unavailable |
-| Enterprise Explorer | Account, orders, products, inventory, payments, refunds, replacement history, warehouses | Tables, money formatting, detail drawers; page order list at max 100 but no offset | Customer search/list, product detail, pagination/filter/sort, read scope for product/inventory/warehouse decisions, direct mutations unavailable |
-| Policy Intelligence | readiness, active documents/details, semantic search with citations and score | Category selector, result cards, excerpt/citation rendering, no-match/unavailable states | Index readiness route is coarse; no upload/ingestion/admin/version activation or policy filters by customer |
-| Approval Center | Pending list/detail and approve/reject | Review drawer, exact operation diff, confirm decision, refresh authoritative result | Pagination/filter/search and decision history endpoint are absent; historical decisions can appear via execution audit |
-| Execution History | Offset/limit list, detail, approval state, cancel/resume | Client-side status facets only for current loaded page; display status/counters | Server status/search filters, sort control, total history search, arbitrary recovery unavailable |
-| Verification & Audit | Scoped event history and verification endpoint | Timeline grouping, code labels, evidence viewer, status explanations | Verification list independent of execution path/pagination unavailable; do not invent |
-| Settings | `/auth/me`, runtime | Display role/profile/runtime; theme preference local | Profile update, password update, provider changes, user/role management unavailable |
+| Proposed page        | Existing API support                                                                     | Frontend-only transformation                                                                                         | Backend extension needed / unavailable                                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Login/session        | Login, `/auth/me`, logout, bearer contract                                               | Password form, token kept in memory, role-aware routing, 401 re-login                                                | Cookie/refresh/session restore would change backend                                                                                              |
+| Overview             | Runtime and five scoped counters                                                         | Counter cards; recent execution rows can be derived from first page of execution list                                | Recent activity feed, richer metrics, global/customer resource counts and trend time series unavailable                                          |
+| Resolution workspace | Synchronous submit, detail/list, customer approval state, resume, cancel                 | Observable timeline built from `current_step`, status, counters, final response; related audit endpoint after return | True live progress, event feed, generic recovery/resume unavailable                                                                              |
+| Enterprise Explorer  | Account, orders, products, inventory, payments, refunds, replacement history, warehouses | Tables, money formatting, detail drawers; page order list at max 100 but no offset                                   | Customer search/list, product detail, pagination/filter/sort, read scope for product/inventory/warehouse decisions, direct mutations unavailable |
+| Policy Intelligence  | readiness, active documents/details, semantic search with citations and score            | Category selector, result cards, excerpt/citation rendering, no-match/unavailable states                             | Index readiness route is coarse; no upload/ingestion/admin/version activation or policy filters by customer                                      |
+| Approval Center      | Pending list/detail and approve/reject                                                   | Review drawer, exact operation diff, confirm decision, refresh authoritative result                                  | Pagination/filter/search and decision history endpoint are absent; historical decisions can appear via execution audit                           |
+| Execution History    | Offset/limit list, detail, approval state, cancel/resume                                 | Client-side status facets only for current loaded page; display status/counters                                      | Server status/search filters, sort control, total history search, arbitrary recovery unavailable                                                 |
+| Verification & Audit | Scoped event history and verification endpoint                                           | Timeline grouping, code labels, evidence viewer, status explanations                                                 | Verification list independent of execution path/pagination unavailable; do not invent                                                            |
+| Settings             | `/auth/me`, runtime                                                                      | Display role/profile/runtime; theme preference local                                                                 | Profile update, password update, provider changes, user/role management unavailable                                                              |
 
 ### Capability labels for product planning
 
@@ -70,11 +72,11 @@ Use semantic tokens in CSS variables so light/dark themes share component semant
 
 The permission matrix is based on backend dependencies, not hidden navigation:
 
-| Role | Landing/navigation proposal | Backend boundary |
-|---|---|---|
+| Role       | Landing/navigation proposal                                                                             | Backend boundary                                                                                                                                                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CUSTOMER` | Overview, New resolution, My orders/payments/refunds/replacements, Policy evidence, My history, Profile | Can submit requests, view own execution/resources, resume approved operation, cancel eligible own execution. `/resources/me` is customer-only. Customer API exposure currently includes global products/inventory/warehouses; resolve P1 scope finding before using inventory as customer data. |
-| `APPROVER` | Approval queue first, scoped overview, scoped execution/audit history, Policy evidence, Profile | Read/decide approvals for assigned customer scopes; cannot decide own initiated execution; can read scoped executions/resources and audit. Cannot submit or resume/cancel customer execution endpoints. |
-| `ADMIN` | Operations overview, global history/resources, approvals, audit/verification, runtime | Current backend gives global reads for dashboard/executions/resources, approval read/decide, and can-access audit. It has no admin account, role, customer-scope, data-edit, policy-ingestion, or configuration endpoints. Do not add unsupported admin controls. |
+| `APPROVER` | Approval queue first, scoped overview, scoped execution/audit history, Policy evidence, Profile         | Read/decide approvals for assigned customer scopes; cannot decide own initiated execution; can read scoped executions/resources and audit. Cannot submit or resume/cancel customer execution endpoints.                                                                                         |
+| `ADMIN`    | Operations overview, global history/resources, approvals, audit/verification, runtime                   | Current backend gives global reads for dashboard/executions/resources, approval read/decide, and can-access audit. It has no admin account, role, customer-scope, data-edit, policy-ingestion, or configuration endpoints. Do not add unsupported admin controls.                               |
 
 Hiding a link improves navigation but never authorizes a request. The API remains the security boundary and every protected route must still be called with server-validated identity.
 

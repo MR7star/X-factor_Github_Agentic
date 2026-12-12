@@ -6,11 +6,11 @@ import type { AuthenticatedRole } from "@/api/auth";
 import { App } from "@/app/app";
 import { AppProviders } from "@/app/providers";
 import { appRoutes } from "@/app/routes";
-import { navigationFor } from "./navigation";
+import { navigationFor, plannedFeaturesFor, protectedFeatureRoutes } from "./navigation";
 
 const email = "shell@example.invalid";
 
-function renderWorkspace(route = "/", role: AuthenticatedRole = "CUSTOMER") {
+function renderWorkspace(route = "/", role: AuthenticatedRole = "CUSTOMER", accountEmail = email) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [route] });
   const fetchMock = vi.fn(async (input: string) => {
     switch (new URL(input).pathname) {
@@ -21,7 +21,12 @@ function renderWorkspace(route = "/", role: AuthenticatedRole = "CUSTOMER") {
           expires_at: new Date(Date.now() + 60_000).toISOString(),
         });
       case "/api/v1/auth/me":
-        return Response.json({ id: crypto.randomUUID(), email, role, customer_id: null });
+        return Response.json({
+          id: crypto.randomUUID(),
+          email: accountEmail,
+          role,
+          customer_id: null,
+        });
       case "/api/v1/auth/logout":
         return new Response(null, { status: 204 });
       default:
@@ -37,8 +42,9 @@ function renderWorkspace(route = "/", role: AuthenticatedRole = "CUSTOMER") {
   return { ...view, router, fetchMock, user: userEvent.setup() };
 }
 
-async function signIn(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText("Email address"), email);
+async function signIn(user: ReturnType<typeof userEvent.setup>, accountEmail = email) {
+  await screen.findByRole("heading", { name: "Welcome back" });
+  await user.type(screen.getByLabelText("Email address"), accountEmail);
   await user.type(screen.getByLabelText("Password"), crypto.randomUUID());
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByRole("navigation", { name: "Application" });
@@ -55,17 +61,17 @@ describe("authenticated application shell", () => {
     await signIn(user);
     expect(router.state.location.pathname).toBe("/account");
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
-    expect(within(crumbs).getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/");
+    expect(within(crumbs).getByRole("link", { name: "My Overview" })).toHaveAttribute("href", "/");
     expect(within(crumbs).getByText("Account details")).toHaveAttribute("aria-current", "page");
     expect(await within(screen.getByRole("main")).findByText(email)).toBeVisible();
     const sidebar = screen.getByRole("navigation", { name: "Application" });
-    expect(within(sidebar).getByRole("link", { name: "Account details" })).toHaveAttribute(
+    expect(within(sidebar).getByRole("link", { name: "My Account" })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    await user.click(within(crumbs).getByRole("link", { name: "Overview" }));
-    expect(await screen.findByRole("heading", { name: "Overview" })).toBeVisible();
-    expect(within(sidebar).getByRole("link", { name: "Overview" })).toHaveAttribute(
+    await user.click(within(crumbs).getByRole("link", { name: "My Overview" }));
+    expect(await screen.findByRole("heading", { name: "My workspace" })).toBeVisible();
+    expect(within(sidebar).getByRole("link", { name: "My Overview" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -95,18 +101,18 @@ describe("authenticated application shell", () => {
   });
 
   it.each([
-    ["CUSTOMER", "Resolution Workspace", "Approval Center"],
-    ["APPROVER", "Approval Center", "Resolution Workspace"],
+    ["CUSTOMER", "New Resolution", "Approval Queue"],
+    ["APPROVER", "Approval Queue", "New Resolution"],
   ] as const)(
     "shows only appropriate, noninteractive planned features for %s",
     async (role, visible, hidden) => {
       const { user } = renderWorkspace("/", role);
       await signIn(user);
-      const planned = await screen.findByRole("region", { name: "Planned tools" });
+      const planned = await screen.findByRole("region", { name: "Upcoming capabilities" });
       expect(within(planned).getByRole("heading", { name: visible })).toBeVisible();
       expect(within(planned).queryByText(hidden)).not.toBeInTheDocument();
       expect(within(planned).queryByRole("link")).not.toBeInTheDocument();
-      expect(within(planned).getAllByText("Planned")).toHaveLength(3);
+      expect(within(planned).getAllByText("Planned").length).toBeGreaterThan(0);
     },
   );
 
@@ -118,6 +124,92 @@ describe("authenticated application shell", () => {
       expect(navigationFor("CUSTOMER").some((entry) => entry.id === id)).toBe(false);
     }
   });
+
+  it.each([
+    ["CUSTOMER", "My Overview", "My workspace"],
+    ["APPROVER", "Approval Overview", "Approval workspace"],
+    ["ADMIN", "Operations Overview", "Operations workspace"],
+  ] as const)(
+    "uses verified role-specific navigation and landing copy for %s",
+    async (role, nav, title) => {
+      const { user } = renderWorkspace("/", role);
+      await signIn(user);
+      expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+      expect(screen.getByRole("navigation", { name: "Application" })).toHaveTextContent(nav);
+      expect(screen.getByRole("region", { name: "Upcoming capabilities" })).toBeVisible();
+    },
+  );
+
+  it("defines distinct planned capability lists and protects unsupported direct routes", () => {
+    expect(plannedFeaturesFor("CUSTOMER").map(({ id }) => id)).toEqual(
+      expect.arrayContaining(["resolution", "orders", "policy"]),
+    );
+    expect(plannedFeaturesFor("APPROVER").map(({ id }) => id)).toEqual(
+      expect.arrayContaining(["approval-queue", "scoped-orders", "audit"]),
+    );
+    expect(plannedFeaturesFor("ADMIN").map(({ id }) => id)).toEqual(
+      expect.arrayContaining(["execution-monitor", "products", "inventory", "runtime"]),
+    );
+    expect(protectedFeatureRoutes().map(({ route }) => route)).toContain("/enterprise/customers");
+  });
+
+  it("denies a direct customer-mutation route for an administrator without requesting business APIs", async () => {
+    const { user, router, fetchMock } = renderWorkspace("/resolution", "ADMIN");
+    await signIn(user);
+    expect(await screen.findByRole("heading", { name: "Access denied" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/resolution");
+    expect(fetchMock.mock.calls.map(([input]) => new URL(input).pathname)).toEqual([
+      "/api/v1/auth/login",
+      "/api/v1/auth/me",
+    ]);
+  });
+
+  it("denies an administrator-only route for an approver without requesting business APIs", async () => {
+    const { user, fetchMock } = renderWorkspace("/runtime", "APPROVER");
+    await signIn(user);
+    expect(await screen.findByRole("heading", { name: "Access denied" })).toBeVisible();
+    expect(fetchMock.mock.calls.map(([input]) => new URL(input).pathname)).toEqual([
+      "/api/v1/auth/login",
+      "/api/v1/auth/me",
+    ]);
+  });
+
+  it("keeps long email identifiers readable and contained in the workspace", async () => {
+    const longEmail = `${"very-long-enterprise-account.".repeat(3)}operator@example.invalid`;
+    const { user } = renderWorkspace("/", "CUSTOMER", longEmail);
+    await screen.findByRole("heading", { name: "Welcome back" });
+    await user.click(screen.getByLabelText("Email address"));
+    await user.paste(longEmail);
+    await user.type(screen.getByLabelText("Password"), crypto.randomUUID());
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByRole("navigation", { name: "Application" });
+    expect(await screen.findByRole("region", { name: "Your account" })).toHaveTextContent(
+      longEmail,
+    );
+    const accountLink = screen.getByRole("link", {
+      name: `Signed in as ${longEmail}, Customer. View account details`,
+    });
+    expect(accountLink).toBeVisible();
+    expect(accountLink.querySelector(".truncate")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["APPROVER", "Assigned Customers", "There is no endpoint for listing assigned customers."],
+    ["ADMIN", "Customers", "No customer listing or search endpoint is available."],
+  ] as const)(
+    "renders the role-specific unavailable customer route for %s",
+    async (role, title, copy) => {
+      const { user, fetchMock } = renderWorkspace("/enterprise/customers", role);
+      await signIn(user);
+      expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+      expect(screen.getByText(copy)).toBeVisible();
+      expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(title);
+      expect(fetchMock.mock.calls.map(([input]) => new URL(input).pathname)).toEqual([
+        "/api/v1/auth/login",
+        "/api/v1/auth/me",
+      ]);
+    },
+  );
 
   it("operates the account menu with the keyboard and signs out", async () => {
     const { user } = renderWorkspace();

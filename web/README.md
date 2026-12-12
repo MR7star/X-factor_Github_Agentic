@@ -46,7 +46,7 @@ The development-only `__auth-role-boundary` preview requires a real backend-conf
 
 ## Design, tests, and quality checks
 
-The authenticated shell wraps Overview and Account details. It provides a collapsible desktop sidebar, a tablet and mobile navigation drawer, route breadcrumbs, theme selection, and an account menu. The Overview shows the verified session identity and previews planned tools appropriate for the role returned by `/me`. Planned features are informational and have no route or API wiring.
+The authenticated shell wraps Overview and Account details. It provides a collapsible desktop sidebar, a tablet and mobile navigation drawer, role-aware breadcrumbs, theme selection, and an account menu. The landing workspace shows the verified session identity and previews planned tools appropriate for the role returned by `/me`. Planned and unsupported destinations have guarded placeholder routes that make their availability explicit and issue no business API requests.
 
 Light, dark and system preferences use the existing theme provider. The sidebar stores one boolean preference and the drawer keeps its state in memory. The public sign-in page uses the same brand tile in a separate layout.
 
@@ -62,12 +62,20 @@ npm run api:types:check
 npm ls --depth=0
 ```
 
-Most Playwright UI flows mock authentication. The FastAPI integration runs in a temporary working directory with a migrated SQLite database and DEMO providers. Vite and FastAPI bind ephemeral loopback ports. The test verifies a per-run backend identity through Vite before entering credentials, and Vite checks the same identity before forwarding API traffic. The integration exercises real login, `/me`, and token revocation. Teardown stops both servers and removes the temporary files.
+Most Playwright UI flows mock authentication. The FastAPI integration runs in a temporary working directory with a migrated SQLite database and DEMO providers. Vite and FastAPI bind ephemeral loopback ports. The test verifies a per-run backend identity through Vite before entering credentials, and Vite checks the same identity before forwarding API traffic. The integration exercises real login, `/me`, and token revocation. It provisions random temporary CUSTOMER, APPROVER, and ADMIN identities plus a separate smoke ADMIN, all inside the temporary database. Teardown stops both servers and removes the temporary files.
 
-Chromium captures are saved in the Git-ignored `test-results/f3.1/` directory. If needed, install Chromium with `npx playwright install chromium`.
+Chromium captures are saved in the Git-ignored `test-results/f3.1/` and `test-results/f3.2/` directories. If needed, install Chromium with `npx playwright install chromium`.
 
 The F3.1 runtime dependency audit reported zero vulnerabilities. The full audit still reports one moderate advisory (`GHSA-hhx9-57xq-r5rw`) for the development-only `@hey-api/openapi-ts@0.90.10`. Contract generation uses the local FastAPI schema and generates types only.
 
 ## Security limits and deferred work
 
-Memory-only tokens are readable to same-origin JavaScript and can be used during an XSS event. Production HTTPS, CSP, secure headers, and reverse-proxy log redaction remain deployment security work. Formal assistive technology review remains pending. Detailed role navigation, dashboards, customer data pages, policies, agent operations, approvals, verification, audit, streaming, and deployment migration belong to later stages.
+Memory-only tokens are readable to same-origin JavaScript and can be used during an XSS event. Production HTTPS, CSP, secure headers, and reverse-proxy log redaction remain deployment security work. Formal assistive technology review remains pending. Enterprise records, policy, approval, verification and audit screens are still planned; F3.2 only provides role-aware navigation and non-operational availability pages.
+
+## F3.2 role-aware shell
+
+`src/components/layout/navigation.ts` is the single frontend destination registry. It records role allowlists, `available`/`planned`/`restricted`/`unsupported` availability, group, icon, breadcrumb, and safe descriptions. The sidebar links only to implemented Overview and Account pages. Role-specific capability cards are informational. Direct URLs for other registered capabilities pass through `RequireRole` and show a truthful unavailable page without querying business endpoints. The server remains authoritative for resource ownership and approver scope.
+
+CUSTOMER sees “My Overview” and customer wording, with planned resolution, personal-record, policy, and verification capabilities. APPROVER sees “Approval Overview” and scoped approval, order, execution, policy, verification, and audit capabilities. ADMIN sees “Operations Overview” and operational, enterprise, approval-management, runtime, policy, verification, and audit capabilities. Customer listing and assigned-customer listing are marked unsupported because the current API has no list endpoint. Products and inventory remain admin-only in the UI pending a customer authorization review. This frontend allowlist does not grant backend permissions.
+
+Route modules use React lazy loading under the persistent authenticated shell and its loading fallback. Import/render failures are caught by the existing global error boundary, which displays a generic recovery page and does not expose exception details. The shell uses a mobile/tablet dialog below 1024px and a collapsible sidebar at desktop widths. Account email text wraps in page content and truncates safely in the sidebar with a full accessible label. See the F3.2 completion record in the implementation roadmap for measured bundle and test results.

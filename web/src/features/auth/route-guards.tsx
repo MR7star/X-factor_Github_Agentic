@@ -1,9 +1,15 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { LoadingState } from "@/components/shared/states";
 import type { AuthenticatedRole } from "@/api/auth";
 import { useAuth } from "@/features/auth/auth-context";
-import { AccessDeniedPage } from "@/features/auth/access-denied-page";
 import { safeInternalDestination } from "@/features/auth/safe-destination";
+
+const AccessDeniedPage = lazy(() =>
+  import("@/features/auth/access-denied-page").then(({ AccessDeniedPage }) => ({
+    default: AccessDeniedPage,
+  })),
+);
 
 function currentDestination(location: ReturnType<typeof useLocation>): string {
   return `${location.pathname}${location.search}${location.hash}`;
@@ -34,7 +40,13 @@ export function RequireAuth() {
 export function RequireRole({ roles }: { roles: readonly AuthenticatedRole[] }) {
   const { state } = useAuth();
   if (state.status !== "authenticated") return <Navigate to="/login" replace />;
-  if (!roles.includes(state.account.role)) return <AccessDeniedPage />;
+  if (!roles.includes(state.account.role)) {
+    return (
+      <Suspense fallback={<LoadingState label="Checking access" />}>
+        <AccessDeniedPage />
+      </Suspense>
+    );
+  }
   return <Outlet />;
 }
 

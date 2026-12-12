@@ -91,7 +91,7 @@ test("authenticates with the API profile, supports keyboard login and signs out"
   await signIn(page, "River@example.invalid", password);
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Your account" }).getByText("river@example.invalid"),
   ).toBeVisible();
@@ -168,7 +168,9 @@ test("role routing denies customers and allows the backend-confirmed approver ro
 test("switching accounts clears the previous account from the visible workspace", async ({
   page,
 }) => {
-  await mockAuthApi(page);
+  await mockAuthApi(page, {
+    roleForEmail: (email) => (email.startsWith("reviewer") ? "APPROVER" : "CUSTOMER"),
+  });
   await page.goto("/");
   await signIn(page, "river@example.invalid");
   await expect(
@@ -178,16 +180,116 @@ test("switching accounts clears the previous account from the visible workspace"
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 
-  await signIn(page, "avery@example.invalid");
+  await signIn(page, "reviewer@example.invalid");
   await expect(
-    page.getByRole("region", { name: "Your account" }).getByText("avery@example.invalid"),
+    page.getByRole("region", { name: "Your account" }).getByText("reviewer@example.invalid"),
   ).toBeVisible();
   await expect(page.getByText("river@example.invalid")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Approval workspace" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "My Overview" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Approval Overview" })).toBeVisible();
   const persistedValues = await page.evaluate(() =>
     JSON.stringify({ local: localStorage, session: sessionStorage }),
   );
   expect(persistedValues).not.toContain("mock-token");
   expect(persistedValues).not.toContain("river@example.invalid");
+});
+
+test("captures F3.2 role, theme, access and responsive acceptance views", async ({ page }) => {
+  const roles = [
+    { email: "customer-shot@example.invalid", role: "CUSTOMER" as const, label: "customer" },
+    { email: "approver-shot@example.invalid", role: "APPROVER" as const, label: "approver" },
+    { email: "admin-shot@example.invalid", role: "ADMIN" as const, label: "admin" },
+  ];
+  const headings = {
+    CUSTOMER: "My workspace",
+    APPROVER: "Approval workspace",
+    ADMIN: "Operations workspace",
+  };
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const account of roles) {
+    await mockAuthApi(page, { roleForEmail: () => account.role });
+    await page.goto("/");
+    await signIn(page, account.email);
+    await expect(page.getByRole("heading", { name: headings[account.role] })).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Your account" }).getByText(account.email),
+    ).toBeVisible();
+    for (const width of [375, 768, 1024, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const dimensions = await page.evaluate(() => ({
+        client: document.documentElement.clientWidth,
+        scroll: document.documentElement.scrollWidth,
+      }));
+      expect(dimensions.scroll, `${account.role} overflows at ${width}px`).toBeLessThanOrEqual(
+        dimensions.client + 1,
+      );
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.screenshot({
+      path: `test-results/f3.2/${account.label}-dark.png`,
+      animations: "disabled",
+      fullPage: true,
+    });
+    const theme = page.getByRole("combobox", { name: "Color theme" });
+    await theme.click();
+    await page.getByRole("option", { name: "Light" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.screenshot({
+      path: `test-results/f3.2/${account.label}-light.png`,
+      animations: "disabled",
+      fullPage: true,
+    });
+    await theme.click();
+    await page.getByRole("option", { name: "Dark" }).click();
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  }
+
+  await mockAuthApi(page, { roleForEmail: () => "CUSTOMER" });
+  await page.goto("/");
+  await signIn(page, "customer-collapse@example.invalid");
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+  await page.screenshot({
+    path: "test-results/f3.2/collapsed-sidebar.png",
+    animations: "disabled",
+  });
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(page.getByRole("dialog", { name: "Workspace navigation" })).toBeVisible();
+  await page.screenshot({
+    path: "test-results/f3.2/tablet-navigation.png",
+    animations: "disabled",
+  });
+  await page.getByRole("button", { name: "Close panel" }).click();
+  for (const account of roles) {
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await mockAuthApi(page, { roleForEmail: () => account.role });
+    await page.goto("/");
+    await signIn(page, account.email);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await expect(page.getByRole("dialog", { name: "Workspace navigation" })).toBeVisible();
+    await page.screenshot({
+      path: `test-results/f3.2/mobile-${account.label}.png`,
+      animations: "disabled",
+    });
+    await page.getByRole("button", { name: "Close panel" }).click();
+  }
+
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await mockAuthApi(page, { roleForEmail: () => "CUSTOMER" });
+  await page.goto("/");
+  await signIn(page, "customer-denied@example.invalid");
+  await page.goto("/runtime");
+  await signIn(page, "customer-denied@example.invalid");
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+  await page.screenshot({ path: "test-results/f3.2/access-denied.png", animations: "disabled" });
 });
 
 test("login layout has no horizontal overflow at mobile and desktop widths in both themes", async ({
@@ -235,7 +337,7 @@ test("authenticated landing is keyboard accessible and responsive in both themes
   await mockAuthApi(page);
   await page.goto("/");
   await signIn(page, "admin@example.invalid");
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
 
   const themeControl = page.getByRole("combobox", { name: "Color theme" });
   const menu = page.getByRole("button", { name: "Account menu" });
@@ -256,7 +358,7 @@ test("authenticated landing is keyboard accessible and responsive in both themes
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   for (const width of [375, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
     const dimensions = await page.evaluate(() => ({
       client: document.documentElement.clientWidth,
       scroll: document.documentElement.scrollWidth,
@@ -315,9 +417,9 @@ test("desktop shell retains layout across sessions and supports account navigati
   await page.getByRole("option", { name: "Dark" }).click();
   await signIn(page, "river@example.invalid");
   const sidebar = page.getByRole("navigation", { name: "Application" });
-  const overview = sidebar.getByRole("link", { name: "Overview" });
+  const overview = sidebar.getByRole("link", { name: "My Overview" });
   await expect(overview).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: "Resolution Workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Approval Center" })).toHaveCount(0);
   await page.screenshot({
     path: "test-results/f3.1/desktop-dark-expanded.png",
@@ -341,7 +443,7 @@ test("desktop shell retains layout across sessions and supports account navigati
   await page.keyboard.press("Enter");
   await expect(expand).toBeFocused();
   await overview.focus();
-  await expect(page.getByRole("tooltip", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("tooltip", { name: "My Overview" })).toBeVisible();
   await expand.focus();
   await expect(page.getByRole("tooltip")).toBeHidden();
   await page.screenshot({
@@ -359,11 +461,11 @@ test("desktop shell retains layout across sessions and supports account navigati
   await page.keyboard.press("Escape");
   await expect(menuButton).toBeFocused();
   await menuButton.click();
-  await menu.getByRole("menuitem", { name: "Account details" }).click();
+  await menu.getByRole("menuitem", { name: "My Account" }).click();
   await expect(page.getByRole("heading", { name: "Account details" })).toBeVisible();
   const breadcrumbs = page.getByRole("navigation", { name: "Breadcrumb" });
   await expect(breadcrumbs.getByText("Account details")).toHaveAttribute("aria-current", "page");
-  await breadcrumbs.getByRole("link", { name: "Overview" }).click();
+  await breadcrumbs.getByRole("link", { name: "My Overview" }).click();
   await expect(page.getByRole("main")).toBeFocused();
 
   await menuButton.click();
@@ -386,7 +488,7 @@ test("mobile drawer traps focus, restores it on Escape, and closes on navigation
   await mockAuthApi(page);
   await page.goto("/");
   await signIn(page, "river@example.invalid");
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
   const trigger = page.getByRole("button", { name: "Open navigation" });
   const dialog = page.getByRole("dialog", { name: "Workspace navigation" });
   await expect(page.getByRole("navigation", { name: "Application" })).toHaveCount(0);
@@ -419,7 +521,7 @@ test("mobile drawer traps focus, restores it on Escape, and closes on navigation
   await trigger.click();
   await dialog
     .getByRole("navigation", { name: "Application" })
-    .getByRole("link", { name: "Account details" })
+    .getByRole("link", { name: "My Account" })
     .click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("heading", { name: "Account details" })).toBeVisible();
@@ -444,20 +546,22 @@ test("approver sees verified identity and planned approvals with no working priv
   await expect(page).toHaveURL(/\/account$/);
   await page
     .getByRole("navigation", { name: "Breadcrumb" })
-    .getByRole("link", { name: "Overview" })
+    .getByRole("link", { name: "Approval Overview" })
     .click();
   await expect(
     page.getByRole("region", { name: "Your account" }).getByText("Approver"),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Approval Center" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Resolution Workspace" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Approval workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New Resolution" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Approval Center" })).toHaveCount(0);
   await page.screenshot({
     path: "test-results/f3.1/approver-workspace.png",
     animations: "disabled",
   });
   await page.goto("/approvals");
-  await expect(page.getByRole("heading", { name: "This page is not available" })).toBeVisible();
+  await signIn(page, "reviewer@example.invalid");
+  await expect(page.getByRole("heading", { name: "Approval Queue" })).toBeVisible();
+  await expect(page.getByText(/planned and currently unavailable/i)).toBeVisible();
 });
 
 test("skip link and reduced motion work inside the authenticated shell", async ({ page }) => {
