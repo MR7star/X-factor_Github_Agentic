@@ -24,6 +24,12 @@ Cover API response parsing (JSON, empty `204`, malformed response), HTTP and net
 - Verification/audit: sequence order, status/reason codes, evidence, safe metadata, inconclusive is not success.
 - Responsive shell: nav collapse, dialog focus, keyboard access, reduced motion, theme tokens.
 
+## F3.1 shell and browser isolation
+
+Run `npm run test` and `npm run test:e2e` from `web/`. The shell tests cover verified identity, route metadata, planned availability, persisted sidebar preference, menu and drawer focus, and protected direct routes. Chromium checks 375, 768, 1024, 1440, and 1920px and captures ten visual references under the Git-ignored `web/test-results/f3.1/` directory.
+
+Playwright provisions FastAPI before starting the isolated Vite frontend. Alembic and FastAPI run from the temporary directory with explicit DEMO configuration, a disposable SQLite database, empty provider keys, and an isolated policy-index path. Vite uses an ephemeral loopback port, receives no account credentials, and proxies only to the backend origin created for that run. An identity check runs at startup, before browser credentials are submitted, and on proxied API requests. Identity and reachability failures stop forwarding. Tests use generated credentials or browser mocks and never fall back to the normal development proxy. Teardown stops the child processes and removes the temporary files.
+
 ## API integration tests
 
 Use mocked HTTP for frontend isolation and a separate optional test job with an isolated FastAPI test app/database. Assert exact methods, paths, headers, query parameters, Pydantic/OpenAPI request schemas, response shapes, 204 handling, and error bodies. Cover:

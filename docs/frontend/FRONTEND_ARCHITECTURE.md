@@ -46,6 +46,14 @@ web/
 
 Feature modules own page composition, query hooks, local schemas, and feature tests. `api/` owns transport and endpoint serialization, not business authorization. `components/ui/` owns primitives; shared components own consistent status/evidence/error rendering. Route-level guards shape navigation after `/auth/me`; server authorization remains authoritative.
 
+## Authenticated application shell
+
+`app/routes.tsx` nests authenticated pages below `RequireAuth` and `AppShell`. The authentication provider and TanStack Query client sit above the router and keep their lifetimes across page transitions. Public login stays outside the shell. Overview and Account details render via the shell outlet and use shared `PageContainer` and `PageHeader` components.
+
+`components/layout/navigation.ts` records stable IDs, labels, paths, icons, groups, allowed roles, and availability. Only available entries are links. Planned entries can supply role-appropriate copy to Overview without creating routes or sending resource requests. The permission matrix comes from [the contract audit](API_CONTRACTS.md). Future pages need server-side authorization and, where appropriate, an explicit frontend route guard.
+
+Breadcrumbs read matched route handles with explicit labels and optional existing destinations. Nested routes can give a resource detail page a safe label without rendering a route parameter. The account menu uses the verified email and role from `/auth/me`, links to Account details, and calls the existing logout flow.
+
 ## API integration and state
 
 ### Transport

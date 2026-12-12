@@ -46,7 +46,9 @@ The development-only `__auth-role-boundary` preview requires a real backend-conf
 
 ## Design, tests, and quality checks
 
-The login and authenticated foundation landing use the F1 design tokens, light/dark themes, visible focus, semantic labels, and reduced-motion-compatible styles. This stage does not add a sidebar, metrics, business pages, or operations.
+The authenticated shell wraps Overview and Account details. It provides a collapsible desktop sidebar, a tablet and mobile navigation drawer, route breadcrumbs, theme selection, and an account menu. The Overview shows the verified session identity and previews planned tools appropriate for the role returned by `/me`. Planned features are informational and have no route or API wiring.
+
+Light, dark and system preferences use the existing theme provider. The sidebar stores one boolean preference and the drawer keeps its state in memory. The public sign-in page uses the same brand tile in a separate layout.
 
 ```powershell
 npm run lint
@@ -60,8 +62,12 @@ npm run api:types:check
 npm ls --depth=0
 ```
 
-Most Playwright UI flows use deterministic mocked authentication responses and do not contact a database or external services. The same browser suite also runs one integration flow against FastAPI: Playwright setup migrates a disposable SQLite database, creates a randomized temporary account, and starts FastAPI plus Vite with an explicit loopback proxy target. The integration checks real login, `/me`, and account-wide token revocation. Teardown stops both servers and removes the temporary database; no persistent database, Gemini, OpenAI, or other external service is used. If needed, install Chromium with `npx playwright install chromium`.
+Most Playwright UI flows mock authentication. The FastAPI integration runs in a temporary working directory with a migrated SQLite database and DEMO providers. Vite and FastAPI bind ephemeral loopback ports. The test verifies a per-run backend identity through Vite before entering credentials, and Vite checks the same identity before forwarding API traffic. The integration exercises real login, `/me`, and token revocation. Teardown stops both servers and removes the temporary files.
+
+Chromium captures are saved in the Git-ignored `test-results/f3.1/` directory. If needed, install Chromium with `npx playwright install chromium`.
+
+The F3.1 runtime dependency audit reported zero vulnerabilities. The full audit still reports one moderate advisory (`GHSA-hhx9-57xq-r5rw`) for the development-only `@hey-api/openapi-ts@0.90.10`. Contract generation uses the local FastAPI schema and generates types only.
 
 ## Security limits and deferred work
 
-Memory-only tokens reduce persistence but remain readable to same-origin JavaScript and can be used during an XSS event. Production HTTPS, CSP, secure headers, and reverse-proxy log redaction remain deployment/security-hardening work. There is no formal screen-reader certification. The shell, customer data pages, policies, agent operations, approvals, verification/audit pages, streaming, and deployment migration belong to later stages. The Streamlit interface, Python dependencies, database, FAISS indexes, Docker, and CI remain unchanged.
+Memory-only tokens are readable to same-origin JavaScript and can be used during an XSS event. Production HTTPS, CSP, secure headers, and reverse-proxy log redaction remain deployment security work. Formal assistive technology review remains pending. Detailed role navigation, dashboards, customer data pages, policies, agent operations, approvals, verification, audit, streaming, and deployment migration belong to later stages.

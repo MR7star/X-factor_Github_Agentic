@@ -1,12 +1,10 @@
 import { Link } from "react-router";
 import { ShieldX } from "lucide-react";
-import { BrandMark } from "@/components/shared/brand-mark";
 import { Button } from "@/components/ui/button";
 
 export function AccessDeniedPage() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-5 px-6 text-center">
-      <BrandMark />
+    <section className="flex min-h-[55dvh] flex-col items-center justify-center gap-5 px-6 text-center">
       <div className="grid size-14 place-items-center rounded-2xl border border-border bg-card text-muted-foreground">
         <ShieldX aria-hidden="true" className="size-6" />
       </div>
@@ -20,6 +18,6 @@ export function AccessDeniedPage() {
       <Button asChild variant="secondary">
         <Link to="/">Return to your account</Link>
       </Button>
-    </main>
+    </section>
   );
 }

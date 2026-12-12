@@ -1,61 +1,63 @@
-import { spawn, spawnSync } from "node:child_process";
+import { fork, spawn, spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { createServer } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-const webDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const e2eDirectory = path.dirname(fileURLToPath(import.meta.url));
+const webDirectory = path.resolve(e2eDirectory, "..");
 const repositoryRoot = path.resolve(webDirectory, "..");
 const temporaryRoot = path.resolve(os.tmpdir());
+const prefix = "xfactor-browser-";
 const python = process.env.PYTHON ?? (process.platform === "win32" ? "python" : "python3");
-const originalFixtureEnvironment = {
-  email: process.env.F2_TEST_EMAIL,
-  password: process.env.F2_TEST_PASSWORD,
-  backendUrl: process.env.F2_TEST_BACKEND_URL,
-  apiTarget: process.env.F2_TEST_API_TARGET,
-};
 
-function spawnAndWait(command, args, options, failureMessage) {
-  const result = spawnSync(command, args, options);
-  if (result.status !== 0) throw new Error(failureMessage);
+async function waitForBackend(child, portFile, identity) {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    if (child.exitCode !== null || child.signalCode !== null) break;
+    try {
+      const port = Number(readFileSync(portFile, "utf8"));
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error();
+      const origin = `http://127.0.0.1:${port}`;
+      const response = await fetch(`${origin}/__playwright_identity`, {
+        redirect: "error",
+        signal: AbortSignal.timeout(800),
+      });
+      if (response.ok && (await response.text()) === identity) return origin;
+    } catch {
+      // The dedicated server may still be starting.
+    }
+    await delay(250);
+  }
+  throw new Error("The isolated FastAPI backend did not prove its identity.");
 }
 
-function findAvailablePort() {
+function waitForVite(child) {
   return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address();
-      if (!address || typeof address === "string") {
-        probe.close();
-        reject(new Error("Could not reserve an isolated test port."));
-        return;
-      }
-      probe.close((error) => (error ? reject(error) : resolve(address.port)));
+    const failure = () => reject(new Error("The isolated Vite server did not start."));
+    const timer = setTimeout(failure, 30_000);
+    timer.unref();
+    child.once("exit", () => {
+      clearTimeout(timer);
+      failure();
+    });
+    child.once("error", () => {
+      clearTimeout(timer);
+      failure();
+    });
+    child.once("message", (origin) => {
+      clearTimeout(timer);
+      if (typeof origin === "string" && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) resolve(origin);
+      else failure();
     });
   });
 }
 
-async function waitForHttpOk(child, url, failureMessage) {
-  for (let attempt = 0; attempt < 180; attempt += 1) {
-    if (child.exitCode !== null || child.signalCode !== null) throw new Error(failureMessage);
-    try {
-      const response = await fetch(url);
-      if (response.ok) return;
-    } catch {
-      // The isolated process is still starting.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  throw new Error(failureMessage);
-}
-
 async function stopChild(child) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
   await new Promise((resolve) => {
-    const timer = setTimeout(resolve, 3_000);
+    const timer = setTimeout(() => child.kill("SIGKILL"), 3_000);
     child.once("exit", () => {
       clearTimeout(timer);
       resolve();
@@ -64,136 +66,87 @@ async function stopChild(child) {
   });
 }
 
-function cleanupTemporaryDirectory(directory) {
-  if (!directory) return;
-  const target = path.resolve(directory);
-  if (
-    !target.startsWith(`${temporaryRoot}${path.sep}`) ||
-    !path.basename(target).startsWith("xfactor-f2-auth-")
-  ) {
-    throw new Error("Refusing to remove files outside the isolated F2 test directory.");
-  }
-  rmSync(target, { recursive: true, force: true });
-}
-
 export default async function globalSetup() {
-  const temporaryDirectory = mkdtempSync(path.join(temporaryRoot, "xfactor-f2-auth-"));
-  const email = `f2-${randomUUID()}@example.test`;
+  const directory = mkdtempSync(path.join(temporaryRoot, prefix));
+  const portFile = path.join(directory, "backend-port");
+  const identity = randomUUID();
+  const email = `browser-${randomUUID()}@example.test`;
   const password = randomBytes(24).toString("base64url");
-  const databasePath = path.join(temporaryDirectory, "isolated-auth.sqlite").replaceAll("\\", "/");
-  let backendPort;
-  let backendUrl;
+  const databasePath = path.join(directory, "auth.sqlite").replaceAll("\\", "/");
   let backend;
   let vite;
-  let cleaned = false;
 
-  const cleanup = async () => {
-    if (cleaned) return;
-    cleaned = true;
+  async function cleanup() {
     await stopChild(vite);
     await stopChild(backend);
-    cleanupTemporaryDirectory(temporaryDirectory);
-    if (originalFixtureEnvironment.email === undefined) delete process.env.F2_TEST_EMAIL;
-    else process.env.F2_TEST_EMAIL = originalFixtureEnvironment.email;
-    if (originalFixtureEnvironment.password === undefined) delete process.env.F2_TEST_PASSWORD;
-    else process.env.F2_TEST_PASSWORD = originalFixtureEnvironment.password;
-    if (originalFixtureEnvironment.backendUrl === undefined) delete process.env.F2_TEST_BACKEND_URL;
-    else process.env.F2_TEST_BACKEND_URL = originalFixtureEnvironment.backendUrl;
-    if (originalFixtureEnvironment.apiTarget === undefined) delete process.env.F2_TEST_API_TARGET;
-    else process.env.F2_TEST_API_TARGET = originalFixtureEnvironment.apiTarget;
-  };
+    const target = path.resolve(directory);
+    if (path.dirname(target) !== temporaryRoot || !path.basename(target).startsWith(prefix)) {
+      throw new Error("Unexpected isolated browser-test directory.");
+    }
+    rmSync(target, { recursive: true, force: true });
+    delete process.env.XF_E2E_SESSION;
+  }
 
   try {
-    backendPort = await findAvailablePort();
-    backendUrl = `http://127.0.0.1:${backendPort}`;
-    const backendEnv = {
+    const env = {
       ...process.env,
+      PYTHONPATH: repositoryRoot,
+      PYTHONDONTWRITEBYTECODE: "1",
       APP_ENV: "test",
+      APP_NAME: "X-Factor browser test",
       DATABASE_URL: `sqlite:///${databasePath}`,
       EXECUTION_MODE: "DEMO",
       AI_PROVIDER: "openai",
       EMBEDDING_PROVIDER: "openai",
-      POLICY_INDEX_DIRECTORY: path.join(temporaryDirectory, "policy-index"),
+      POLICY_INDEX_DIRECTORY: path.join(directory, "policy-index"),
       AUTH_SIGNING_KEY: randomBytes(32).toString("hex"),
       OPENAI_API_KEY: "",
       GEMINI_API_KEY: "",
-      F2_TEST_EMAIL: email,
-      F2_TEST_PASSWORD: password,
-      PYTHONDONTWRITEBYTECODE: "1",
+      XF_E2E_IDENTITY: identity,
+      XF_E2E_EMAIL: email,
+      XF_E2E_PASSWORD: password,
     };
-
-    spawnAndWait(
+    const migration = spawnSync(
       python,
-      ["-m", "alembic", "upgrade", "head"],
-      { cwd: repositoryRoot, env: backendEnv, encoding: "utf8", maxBuffer: 10 * 1024 * 1024 },
-      "Alembic could not initialize the isolated authentication database.",
+      ["-m", "alembic", "-c", path.join(repositoryRoot, "alembic.ini"), "upgrade", "head"],
+      { cwd: directory, env, stdio: "ignore", timeout: 60_000 },
     );
+    if (migration.status !== 0)
+      throw new Error("Alembic could not initialize the temporary database.");
 
-    const seedScript = [
-      "import os",
-      "from backend.app.auth.security import hash_password",
-      "from backend.app.db.session import create_db_engine, create_session_factory",
-      "from backend.app.models import AppUser",
-      "engine = create_db_engine(os.environ['DATABASE_URL'])",
-      "session = create_session_factory(engine)()",
-      "session.add(AppUser(email=os.environ['F2_TEST_EMAIL'], password_hash=hash_password(os.environ['F2_TEST_PASSWORD']), role='ADMIN'))",
-      "session.commit()",
-      "session.close()",
-      "engine.dispose()",
-    ].join("; ");
-    spawnAndWait(
-      python,
-      ["-c", seedScript],
-      { cwd: repositoryRoot, env: backendEnv, encoding: "utf8", maxBuffer: 5 * 1024 * 1024 },
-      "The isolated fictional authentication account could not be provisioned.",
-    );
+    backend = spawn(python, [path.join(e2eDirectory, "isolated-backend.py")], {
+      cwd: directory,
+      env,
+      stdio: "ignore",
+    });
+    backend.on("error", () => {});
+    const backendOrigin = await waitForBackend(backend, portFile, identity);
 
-    backend = spawn(
-      python,
-      [
-        "-m",
-        "uvicorn",
-        "backend.app.main:app",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        String(backendPort),
-        "--no-access-log",
-      ],
-      { cwd: repositoryRoot, env: backendEnv, stdio: "ignore" },
-    );
-    await waitForHttpOk(
-      backend,
-      `${backendUrl}/health`,
-      "The isolated FastAPI process did not become ready.",
-    );
-
-    const cleanViteEnv = { ...process.env, F2_TEST_API_TARGET: backendUrl };
-    delete cleanViteEnv.NO_COLOR;
-    delete cleanViteEnv.FORCE_COLOR;
-    delete cleanViteEnv.F2_TEST_EMAIL;
-    delete cleanViteEnv.F2_TEST_PASSWORD;
-    delete cleanViteEnv.F2_TEST_BACKEND_URL;
-    const viteCli = path.join(webDirectory, "node_modules", "vite", "bin", "vite.js");
-    vite = spawn(
-      process.execPath,
-      [viteCli, "--host", "127.0.0.1", "--port", "4173", "--strictPort", "--bypass-lock"],
-      { cwd: webDirectory, env: cleanViteEnv, stdio: "ignore" },
-    );
-    await waitForHttpOk(
-      vite,
-      "http://127.0.0.1:4173/",
-      "The isolated Vite server did not become ready.",
-    );
-
-    process.env.F2_TEST_EMAIL = email;
-    process.env.F2_TEST_PASSWORD = password;
-    process.env.F2_TEST_BACKEND_URL = backendUrl;
-    process.env.F2_TEST_API_TARGET = backendUrl;
+    const viteEnv = { ...process.env, XF_E2E_BACKEND: backendOrigin, XF_E2E_IDENTITY: identity };
+    delete viteEnv.XF_E2E_SESSION;
+    vite = fork(path.join(e2eDirectory, "isolated-vite.mjs"), [], {
+      cwd: webDirectory,
+      env: viteEnv,
+      stdio: ["ignore", "ignore", "ignore", "ipc"],
+    });
+    const baseURL = await waitForVite(vite);
+    const response = await fetch(`${baseURL}/__playwright_identity`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok || (await response.text()) !== identity) {
+      throw new Error("The test frontend did not proxy to the expected FastAPI instance.");
+    }
+    process.env.XF_E2E_SESSION = JSON.stringify({
+      baseURL,
+      backendOrigin,
+      identity,
+      email,
+      password,
+    });
+    return cleanup;
   } catch (error) {
     await cleanup();
     throw error;
   }
-
-  return cleanup;
 }

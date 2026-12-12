@@ -30,6 +30,9 @@
   --information-foreground: #082c40;
   --brand-highlight: #67e8f9;
   --sidebar: #141820;
+  --shell-header: #161a21;
+  --nav-active: #252b43;
+  --workspace-intro: #1b2030;
   --chart-1: #a5b4fc;
   --chart-2: #67e8f9;
   --chart-3: #86efac;
@@ -68,6 +71,9 @@
   --information-foreground: #ffffff;
   --brand-highlight: #0891b2;
   --sidebar: #eef1f6;
+  --shell-header: #ffffff;
+  --nav-active: #e2e5fc;
+  --workspace-intro: #eef0fd;
   --chart-1: #4338ca;
   --chart-2: #0e7490;
   --chart-3: #16733b;
@@ -104,6 +110,7 @@
   --color-information: var(--information);
   --color-information-foreground: var(--information-foreground);
   --color-sidebar: var(--sidebar);
+  --color-shell-header: var(--shell-header);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -138,6 +145,61 @@ body {
 }
 :focus-visible {
   outline-color: var(--ring);
+}
+
+.brand-tile {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  border-radius: 0.5rem;
+  background: var(--nav-active);
+  color: var(--primary);
+}
+
+.brand-tile > svg {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+
+.shell-nav-item {
+  border-color: transparent;
+}
+
+.shell-nav-item[aria-current="page"] {
+  border-color: color-mix(in srgb, var(--primary) 26%, var(--border));
+  background: var(--nav-active);
+  color: var(--primary);
+}
+
+.shell-nav-item[aria-current="page"]::before {
+  position: absolute;
+  inset-block: 0.65rem;
+  left: -1px;
+  width: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  content: "";
+}
+
+.workspace-intro {
+  background-color: var(--workspace-intro);
+}
+
+.workspace-intro::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--primary) 44%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 1rem 1rem;
+  mask-image: radial-gradient(ellipse at 100% 0%, black 0%, transparent 53%);
+  pointer-events: none;
+  content: "";
 }
 @media (prefers-reduced-motion: reduce) {
   *,

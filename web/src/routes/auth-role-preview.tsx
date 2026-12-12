@@ -1,6 +1,6 @@
 export function AuthRolePreview() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-5xl flex-col justify-center gap-4 px-6 py-12">
+    <section className="mx-auto flex max-w-5xl flex-col justify-center gap-4 px-6 py-12">
       <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">
         Development preview
       </p>
@@ -9,6 +9,6 @@ export function AuthRolePreview() {
         This route verifies the frontend role guard. It has no operational tools and grants no
         server permissions.
       </p>
-    </main>
+    </section>
   );
 }

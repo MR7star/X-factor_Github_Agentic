@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 type Role = "CUSTOMER" | "APPROVER" | "ADMIN";
 type MockOptions = {
@@ -90,14 +91,19 @@ test("authenticates with the API profile, supports keyboard login and signs out"
   await signIn(page, "River@example.invalid", password);
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Welcome to your workspace." })).toBeVisible();
-  await expect(page.getByText("river@example.invalid")).toBeVisible();
-  await expect(page.getByText("Customer", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Your account" }).getByText("river@example.invalid"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Your account" }).getByText("Customer", { exact: true }),
+  ).toBeVisible();
   expect(observations.email).toBe("river@example.invalid");
   expect(observations.password).toBe(password);
   expect(observations.profileAuthorization).toBe("Bearer mock-token:river@example.invalid");
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect(observations.logoutCalls).toBe(1);
   expect(errors).toEqual([]);
@@ -126,7 +132,9 @@ test("browser refresh requires reauthentication and does not restore a memory to
   const observations = await mockAuthApi(page);
   await page.goto("/");
   await signIn(page, "river@example.invalid");
-  await expect(page.getByText("river@example.invalid")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Your account" }).getByText("river@example.invalid"),
+  ).toBeVisible();
   expect(observations.profileCalls).toBe(1);
 
   await page.reload();
@@ -163,12 +171,17 @@ test("switching accounts clears the previous account from the visible workspace"
   await mockAuthApi(page);
   await page.goto("/");
   await signIn(page, "river@example.invalid");
-  await expect(page.getByText("river@example.invalid")).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(
+    page.getByRole("region", { name: "Your account" }).getByText("river@example.invalid"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 
   await signIn(page, "avery@example.invalid");
-  await expect(page.getByText("avery@example.invalid")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Your account" }).getByText("avery@example.invalid"),
+  ).toBeVisible();
   await expect(page.getByText("river@example.invalid")).toHaveCount(0);
   const persistedValues = await page.evaluate(() =>
     JSON.stringify({ local: localStorage, session: sessionStorage }),
@@ -222,28 +235,28 @@ test("authenticated landing is keyboard accessible and responsive in both themes
   await mockAuthApi(page);
   await page.goto("/");
   await signIn(page, "admin@example.invalid");
-  await expect(page.getByRole("heading", { name: "Welcome to your workspace." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
   const themeControl = page.getByRole("combobox", { name: "Color theme" });
-  const signOut = page.getByRole("button", { name: "Sign out" });
+  const menu = page.getByRole("button", { name: "Account menu" });
   await themeControl.focus();
   await page.keyboard.press("Tab");
-  await expect(signOut).toBeFocused();
-  const signOutFocus = await signOut.evaluate((element) => ({
+  await expect(menu).toBeFocused();
+  const menuFocus = await menu.evaluate((element) => ({
     keyboardFocused: element.matches(":focus-visible"),
     ring: getComputedStyle(element).boxShadow,
   }));
-  expect(signOutFocus.keyboardFocused).toBe(true);
-  expect(signOutFocus.ring).not.toBe("none");
-  const signOutBounds = await signOut.boundingBox();
-  expect(signOutBounds?.height).toBeGreaterThanOrEqual(40);
+  expect(menuFocus.keyboardFocused).toBe(true);
+  expect(menuFocus.ring).not.toBe("none");
+  const menuBounds = await menu.boundingBox();
+  expect(menuBounds?.height).toBeGreaterThanOrEqual(40);
 
   await themeControl.click();
   await page.getByRole("option", { name: "Light" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   for (const width of [375, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole("heading", { name: "Welcome to your workspace." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
     const dimensions = await page.evaluate(() => ({
       client: document.documentElement.clientWidth,
       scroll: document.documentElement.scrollWidth,
@@ -264,5 +277,203 @@ test("reduced-motion preference shortens interface transitions", async ({ page }
   const duration = await page
     .getByRole("button", { name: "Sign in" })
     .evaluate((element) => Number.parseFloat(getComputedStyle(element).transitionDuration));
+  expect(duration).toBeLessThanOrEqual(0.00001);
+});
+
+test("desktop shell retains layout across sessions and supports account navigation and keyboard menus", async ({
+  page,
+  baseURL,
+}) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  const unexpectedRequests: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (
+      url.origin !== baseURL ||
+      (url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/v1/auth/"))
+    ) {
+      unexpectedRequests.push(url.pathname);
+    }
+  });
+  await mockAuthApi(page);
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Application" })).toHaveCount(0);
+  await page.screenshot({ path: "test-results/f3.1/login-dark.png", animations: "disabled" });
+  const theme = page.getByRole("combobox", { name: "Color theme" });
+  await theme.click();
+  await page.getByRole("option", { name: "Light" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.screenshot({ path: "test-results/f3.1/login-light.png", animations: "disabled" });
+  await theme.click();
+  await page.getByRole("option", { name: "Dark" }).click();
+  await signIn(page, "river@example.invalid");
+  const sidebar = page.getByRole("navigation", { name: "Application" });
+  const overview = sidebar.getByRole("link", { name: "Overview" });
+  await expect(overview).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Resolution Workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Approval Center" })).toHaveCount(0);
+  await page.screenshot({
+    path: "test-results/f3.1/desktop-dark-expanded.png",
+    animations: "disabled",
+  });
+  await page.screenshot({
+    path: "test-results/f3.1/customer-workspace.png",
+    animations: "disabled",
+  });
+  await theme.click();
+  await page.getByRole("option", { name: "Light" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.screenshot({
+    path: "test-results/f3.1/desktop-light-expanded.png",
+    animations: "disabled",
+  });
+
+  const collapse = page.getByRole("button", { name: "Collapse sidebar" });
+  const expand = page.getByRole("button", { name: "Expand sidebar" });
+  await collapse.focus();
+  await page.keyboard.press("Enter");
+  await expect(expand).toBeFocused();
+  await overview.focus();
+  await expect(page.getByRole("tooltip", { name: "Overview" })).toBeVisible();
+  await expand.focus();
+  await expect(page.getByRole("tooltip")).toBeHidden();
+  await page.screenshot({
+    path: "test-results/f3.1/desktop-collapsed.png",
+    animations: "disabled",
+  });
+
+  const menuButton = page.getByRole("button", { name: "Account menu" });
+  await menuButton.focus();
+  await page.keyboard.press("ArrowDown");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByText("river@example.invalid")).toBeVisible();
+  await expect(menu.getByText("Customer")).toBeVisible();
+  await page.screenshot({ path: "test-results/f3.1/account-menu.png", animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(menuButton).toBeFocused();
+  await menuButton.click();
+  await menu.getByRole("menuitem", { name: "Account details" }).click();
+  await expect(page.getByRole("heading", { name: "Account details" })).toBeVisible();
+  const breadcrumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(breadcrumbs.getByText("Account details")).toHaveAttribute("aria-current", "page");
+  await breadcrumbs.getByRole("link", { name: "Overview" }).click();
+  await expect(page.getByRole("main")).toBeFocused();
+
+  await menuButton.click();
+  await menu.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await signIn(page, "avery@example.invalid");
+  await expect(expand).toBeVisible();
+  await expect(page.getByText("river@example.invalid")).toHaveCount(0);
+  await expand.click();
+  await expect(collapse).toBeFocused();
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+  expect(unexpectedRequests).toEqual([]);
+});
+
+test("mobile drawer traps focus, restores it on Escape, and closes on navigation or desktop resize", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await mockAuthApi(page);
+  await page.goto("/");
+  await signIn(page, "river@example.invalid");
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  const trigger = page.getByRole("button", { name: "Open navigation" });
+  const dialog = page.getByRole("dialog", { name: "Workspace navigation" });
+  await expect(page.getByRole("navigation", { name: "Application" })).toHaveCount(0);
+  await page.screenshot({
+    path: "test-results/f3.1/mobile-closed.png",
+    animations: "disabled",
+    fullPage: true,
+  });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  const close = dialog.getByRole("button", { name: "Close panel" });
+  await close.focus();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("link", { name: "X-Factor overview" })).toBeFocused();
+  await page.screenshot({ path: "test-results/f3.1/mobile-open.png", animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+
+  const menu = page.getByRole("menu");
+  const account = page.getByRole("button", { name: "Account menu" });
+  await account.click();
+  const menuBounds = await menu.boundingBox();
+  expect(menuBounds).not.toBeNull();
+  expect(menuBounds!.x).toBeGreaterThanOrEqual(0);
+  expect(menuBounds!.x + menuBounds!.width).toBeLessThanOrEqual(375);
+  await page.keyboard.press("Escape");
+  await expect(account).toBeFocused();
+
+  await trigger.click();
+  await dialog
+    .getByRole("navigation", { name: "Application" })
+    .getByRole("link", { name: "Account details" })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Account details" })).toBeVisible();
+  await expect(page.getByRole("main")).toBeFocused();
+  await trigger.click();
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "Application" })).toBeVisible();
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(trigger).toBeVisible();
+  await expect(dialog).toBeHidden();
+});
+
+test("approver sees verified identity and planned approvals with no working privileged destinations", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await mockAuthApi(page, { roleForEmail: () => "APPROVER" });
+  await page.goto("/account");
+  await expect(page).toHaveURL(/\/login$/);
+  await signIn(page, "reviewer@example.invalid");
+  await expect(page).toHaveURL(/\/account$/);
+  await page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Overview" })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Your account" }).getByText("Approver"),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Approval Center" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Resolution Workspace" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Approval Center" })).toHaveCount(0);
+  await page.screenshot({
+    path: "test-results/f3.1/approver-workspace.png",
+    animations: "disabled",
+  });
+  await page.goto("/approvals");
+  await expect(page.getByRole("heading", { name: "This page is not available" })).toBeVisible();
+});
+
+test("skip link and reduced motion work inside the authenticated shell", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockAuthApi(page);
+  await page.goto("/");
+  await signIn(page, "river@example.invalid");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await skip.focus();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  const sidebar = page.getByRole("complementary");
+  const duration = await sidebar.evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).transitionDuration),
+  );
   expect(duration).toBeLessThanOrEqual(0.00001);
 });

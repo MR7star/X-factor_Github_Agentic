@@ -70,7 +70,13 @@ export function LoginPage() {
   return (
     <main className="min-h-screen bg-background px-5 py-5 text-foreground sm:px-8 sm:py-7">
       <header className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4">
-        <BrandMark />
+        <div className="flex items-center gap-3">
+          <BrandMark label={false} className="brand-tile" />
+          <div>
+            <p className="text-sm font-semibold tracking-tight">X-Factor</p>
+            <p className="hidden text-xs text-muted-foreground sm:block">Enterprise operations</p>
+          </div>
+        </div>
         <ThemeSwitcher />
       </header>
 

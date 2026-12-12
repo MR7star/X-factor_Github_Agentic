@@ -1,13 +1,17 @@
-import { expect, test } from "@playwright/test";
+import { expect, isolatedSession, test } from "./fixtures";
+
+test.use({ screenshot: "off" });
 
 test("uses the same-origin Vite proxy for isolated FastAPI login, profile and token revocation", async ({
   page,
 }) => {
-  const email = process.env.F2_TEST_EMAIL;
-  const password = process.env.F2_TEST_PASSWORD;
-  const backendUrl = process.env.F2_TEST_BACKEND_URL;
-  if (!email || !password || !backendUrl) {
-    throw new Error("The isolated authentication fixture was invalid.");
+  const { email, password, backendOrigin, identity, baseURL } = isolatedSession();
+  const proof = await page.request.get(`${baseURL}/__playwright_identity`, {
+    maxRedirects: 0,
+    timeout: 3_000,
+  });
+  if (!proof.ok() || (await proof.text()) !== identity) {
+    throw new Error("The isolated FastAPI identity could not be verified before login.");
   }
 
   const profileRequests: string[] = [];
@@ -38,9 +42,10 @@ test("uses the same-origin Vite proxy for isolated FastAPI login, profile and to
     await page.reload();
     expect(response.status()).toBe(200);
   }
-  await expect(page.getByRole("heading", { name: "Welcome to your workspace." })).toBeVisible();
-  await expect(page.getByText(email)).toBeVisible();
-  await expect(page.getByText("Administrator", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  const account = page.getByRole("region", { name: "Your account" });
+  await expect(account.getByText(email)).toBeVisible();
+  await expect(account.getByText("Administrator", { exact: true })).toBeVisible();
   expect(profileRequests).toHaveLength(1);
   expect(profileRequests[0]).toMatch(/^Bearer\s+.+/);
   const authenticatedToken = profileRequests[0]?.replace(/^Bearer\s+/, "") ?? "";
@@ -48,10 +53,11 @@ test("uses the same-origin Vite proxy for isolated FastAPI login, profile and to
   const logoutResponse = page.waitForResponse((response) =>
     response.url().endsWith("/api/v1/auth/logout"),
   );
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   expect((await logoutResponse).status()).toBe(204);
   await expect(page).toHaveURL(/\/login$/);
-  const revoked = await page.request.get(`${backendUrl}/api/v1/auth/me`, {
+  const revoked = await page.request.get(`${backendOrigin}/api/v1/auth/me`, {
     headers: { Authorization: `Bearer ${authenticatedToken}` },
   });
   expect(revoked.status()).toBe(401);

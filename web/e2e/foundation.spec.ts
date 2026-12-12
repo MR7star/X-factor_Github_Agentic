@@ -1,7 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("foundation renders, supports theme switching and captures light/dark references", async ({
   page,
+  baseURL,
 }) => {
   const errors: string[] = [];
   const consoleErrors: string[] = [];
@@ -11,7 +12,7 @@ test("foundation renders, supports theme switching and captures light/dark refer
     if (message.type() === "error") consoleErrors.push(message.text());
   });
   page.on("request", (request) => {
-    if (!request.url().startsWith("http://127.0.0.1:4173/")) {
+    if (new URL(request.url()).origin !== baseURL) {
       externalRequests.push(request.url());
     }
   });

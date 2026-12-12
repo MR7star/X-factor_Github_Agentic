@@ -1,6 +1,14 @@
-# UI/UX Architecture Proposal
+# UI/UX Architecture
 
-> This is a proposed React experience. It does not describe components already present in the repository.
+The application shell section describes F3.1. The product experience below guides later stages.
+
+## F3.1 application shell
+
+The permanent shell uses the original X-Factor mark in a shared brand tile, a compact sticky header, a distinct sidebar surface, and a restrained active-route treatment with both a marker and a color change. The workspace introduces the current account and the next planned tools. Planned cards carry a label and have no actions or simulated data.
+
+At 1024px and above the sidebar is 248px expanded or 72px collapsed. The browser stores its collapsed preference locally. Below 1024px a modal drawer replaces it and closes on selection, Escape, or a switch to desktop. The expanded and collapsed sidebar, drawer, account popover, and breadcrumb links use semantic navigation and visible focus. The drawer traps focus and returns it to the opener after dismissal. Following a drawer link moves focus to the content region.
+
+Light, dark, and system themes share semantic surface, border, text, and focus colors. The shell adds a header surface, an active navigation color, and a tinted workspace panel. The sidebar width transition respects reduced motion. The sign-in page uses the same brand tile and product descriptor. The accessibility target is WCAG 2.2 AA, with a formal assistive technology review pending.
 
 ## Product experience
 

@@ -10,9 +10,11 @@ export function SheetContent({
   className,
   children,
   side = "right",
+  closeClassName,
   ...props
 }: ComponentProps<typeof DialogPrimitive.Content> & {
   side?: "left" | "right" | "top" | "bottom";
+  closeClassName?: string;
 }) {
   const placement = {
     left: "inset-y-0 left-0 h-full w-[min(22rem,90vw)]",
@@ -34,7 +36,10 @@ export function SheetContent({
         {children}
         <DialogPrimitive.Close
           aria-label="Close panel"
-          className="absolute right-4 top-4 rounded p-1 text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "absolute right-4 top-4 rounded p-1 text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            closeClassName,
+          )}
         >
           <X aria-hidden="true" className="size-4" />
         </DialogPrimitive.Close>

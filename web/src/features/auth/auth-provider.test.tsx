@@ -11,6 +11,7 @@ import { AuthProvider } from "@/features/auth/auth-provider";
 import { useAuth } from "@/features/auth/auth-context";
 import { LoginPage } from "@/features/auth/login-page";
 import { PublicOnlyRoute, RequireAuth, RequireRole } from "@/features/auth/route-guards";
+import { AccountMenu } from "@/components/layout/account-menu";
 import { HomePage } from "@/routes/home-page";
 import { NotFoundPage } from "@/routes/not-found-page";
 
@@ -98,6 +99,7 @@ function AuthTestRoutes() {
       <output aria-label="Authentication status">{state.status}</output>
       <CacheSeed />
       <AuthTestControls />
+      {state.status === "authenticated" && <AccountMenu account={state.account} />}
       <Routes>
         <Route
           path="/login"
@@ -155,11 +157,9 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Password"), password);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "Welcome to your workspace." }),
-    ).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeVisible();
     expect(screen.getByText("river.example@acme.com")).toBeVisible();
-    expect(screen.getByText("Customer", { selector: "span" })).toBeVisible();
+    expect(screen.getByText("Customer", { exact: true })).toBeVisible();
     const fetchMock = vi.mocked(fetch);
     const loginRequest = fetchMock.mock.calls.find(([input]) =>
       String(input).includes("/auth/login"),
@@ -268,9 +268,7 @@ describe("authentication lifecycle and protected routing", () => {
         expires_at: futureExpiry(),
       }),
     );
-    expect(
-      await screen.findByRole("heading", { name: "Welcome to your workspace." }),
-    ).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeVisible();
   });
 
   it("clears a token when retrieving the trusted account profile fails", async () => {
@@ -326,9 +324,7 @@ describe("authentication lifecycle and protected routing", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Authentication status")).toHaveTextContent("unauthenticated"),
     );
-    expect(
-      screen.queryByRole("heading", { name: "Welcome to your workspace." }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Overview" })).not.toBeInTheDocument();
     expect(getMemoryAccessToken()).toBeNull();
   });
 
@@ -346,7 +342,7 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Email address"), "river@example.com");
     await user.type(screen.getByLabelText("Password"), testPassword());
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "Welcome to your workspace." });
+    await screen.findByRole("heading", { name: "Overview" });
 
     await user.click(screen.getByRole("button", { name: "Run concurrent unauthorized requests" }));
     expect(
@@ -395,7 +391,7 @@ describe("authentication lifecycle and protected routing", () => {
       );
       for (let index = 0; index < 12; index += 1) await Promise.resolve();
     });
-    expect(screen.getByRole("heading", { name: "Welcome to your workspace." })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Overview" })).toBeVisible();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_000);
@@ -422,13 +418,14 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Email address"), "river@example.com");
     await user.type(screen.getByLabelText("Password"), testPassword());
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "Welcome to your workspace." });
+    await screen.findByRole("heading", { name: "Overview" });
     await waitFor(() => expect(view.queryClient.getQueryCache().getAll()).toHaveLength(1));
     expect(view.queryClient.getQueryCache().getAll()[0]?.state.data).toEqual({
       account: "river@example.com",
     });
 
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await user.click(screen.getByRole("button", { name: "Account menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeVisible();
     await waitFor(() => expect(view.queryClient.getQueryCache().getAll()).toHaveLength(0));
 
@@ -450,8 +447,9 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Email address"), "river@example.com");
     await user.type(screen.getByLabelText("Password"), testPassword());
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "Welcome to your workspace." });
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await screen.findByRole("heading", { name: "Overview" });
+    await user.click(screen.getByRole("button", { name: "Account menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 
     expect(await screen.findByText(/could not confirm token revocation/)).toBeVisible();
     expect(getMemoryAccessToken()).toBeNull();

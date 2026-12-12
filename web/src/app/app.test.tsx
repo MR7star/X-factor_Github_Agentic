@@ -1,9 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app/app";
 import { AppProviders } from "@/app/providers";
+import { appRoutes } from "@/app/routes";
 import { GlobalErrorBoundary } from "@/components/shared/error-boundary";
 import { ErrorState, EmptyState, LoadingState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import { Label } from "@/components/ui/label";
 function renderApp() {
   return render(
     <AppProviders>
-      <App />
+      <App router={createMemoryRouter(appRoutes, { initialEntries: [window.location.pathname] })} />
     </AppProviders>,
   );
 }
@@ -28,6 +29,7 @@ describe("foundation application", () => {
     renderApp();
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Email address" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Application" })).not.toBeInTheDocument();
   });
 
   it("handles not-found routes", () => {
