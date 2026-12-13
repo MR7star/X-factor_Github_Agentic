@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 from hashlib import sha256
 import json
 import os
@@ -17,8 +18,30 @@ from backend.app.models import PolicyChunk, PolicyDocument
 from backend.app.policy.embeddings import EmbeddingError, EmbeddingProvider, validate_vectors
 
 
+class PolicyIndexStatus(StrEnum):
+    READY = "ready"
+    UNCONFIGURED = "unconfigured"
+    EMPTY = "empty"
+    MISSING = "missing"
+    CORRUPT = "corrupt"
+    STALE = "stale"
+    INCOMPATIBLE = "incompatible"
+
+
 class PolicyIndexError(RuntimeError):
-    pass
+    status = PolicyIndexStatus.CORRUPT
+
+
+class PolicyIndexMissingError(PolicyIndexError):
+    status = PolicyIndexStatus.MISSING
+
+
+class PolicyIndexStaleError(PolicyIndexError):
+    status = PolicyIndexStatus.STALE
+
+
+class PolicyIndexIncompatibleError(PolicyIndexError):
+    status = PolicyIndexStatus.INCOMPATIBLE
 
 
 @dataclass(frozen=True)
@@ -116,6 +139,8 @@ class PolicyVectorIndex:
     def _load(self, session: Session):
         current = self.root / "CURRENT"
         try:
+            if not current.exists():
+                raise PolicyIndexMissingError("The policy index is missing; rebuild it.")
             generation = current.read_text(encoding="ascii").strip()
             if not re.fullmatch(r"[0-9a-f]{32}", generation):
                 raise PolicyIndexError("The policy index pointer is invalid.")
@@ -135,9 +160,9 @@ class PolicyVectorIndex:
                 and manifest.get("configuration") == self.provider.identity
             )
             if not (legacy_compatible or current_compatible):
-                raise PolicyIndexError("The policy index uses an incompatible format or embedding model.")
+                raise PolicyIndexIncompatibleError("The policy index uses an incompatible format or embedding model.")
             if manifest["dimension"] != self.provider.dimension or manifest["count"] != len(chunk_ids):
-                raise PolicyIndexError("The policy index dimensions or mapping are incompatible.")
+                raise PolicyIndexIncompatibleError("The policy index dimensions or mapping are incompatible.")
             if sha256(index_path.read_bytes()).hexdigest() != manifest["index_sha256"]:
                 raise PolicyIndexError("The policy index failed its integrity check.")
             index = faiss.read_index(str(index_path))
@@ -145,11 +170,15 @@ class PolicyVectorIndex:
                 raise PolicyIndexError("The policy index contents do not match its manifest.")
         except PolicyIndexError:
             raise
+        except FileNotFoundError as exc:
+            if not current.exists():
+                raise PolicyIndexMissingError("The policy index is missing; rebuild it.") from exc
+            raise PolicyIndexError("The policy index is missing metadata or is corrupted; rebuild it.") from exc
         except Exception as exc:
             raise PolicyIndexError("The policy index is missing or corrupted; rebuild it.") from exc
         rows = _active_rows(session, self.provider.identity)
         if manifest["fingerprint"] != _fingerprint(rows) or chunk_ids != [row.chunk_identifier for row in rows]:
-            raise PolicyIndexError("The policy index is stale; rebuild it before retrieval.")
+            raise PolicyIndexStaleError("The policy index is stale; rebuild it before retrieval.")
         return index, chunk_ids
 
     def search(self, session: Session, query: str, *, top_k: int, min_score: float,

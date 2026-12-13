@@ -16,7 +16,18 @@ from backend.app.core.config import Settings
 from backend.app.db.base import utc_now
 from backend.app.db.session import Database
 from backend.app.main import create_app
-from backend.app.models import AgentExecution, AppUser, ApprovalRequestRecord, Customer, Order, Payment, Replacement
+from backend.app.models import (
+    AgentExecution,
+    AppUser,
+    ApprovalRequestRecord,
+    Customer,
+    Order,
+    Payment,
+    PolicyDocument,
+    PolicyChunk,
+    Refund,
+    Replacement,
+)
 from backend.app.policy.embeddings import FakeEmbeddingProvider
 from backend.app.policy.index import PolicyVectorIndex
 from backend.app.policy.ingestion import ingest_directory
@@ -51,6 +62,8 @@ def configured_app(tmp_path: Path):
                            role="APPROVER")
         approver.scopes = [session.get(Customer, DEMO_CUSTOMER_IDS[0])]
         session.add(approver)
+        session.add(AppUser(email="admin@example.test", password_hash=hash_password("admin-password-123"),
+                            role="ADMIN"))
     settings = Settings(_env_file=None, APP_ENV="test", DATABASE_URL=url,
                         AUTH_SIGNING_KEY="test-auth-signing-key-0123456789-abcdefgh",
                         EXECUTION_MODE="DEMO", POLICY_INDEX_DIRECTORY=str(index_root))
@@ -328,13 +341,12 @@ def test_approver_cannot_approve_their_own_execution(tmp_path: Path) -> None:
 
 
 def test_database_readiness_and_sensitive_error_handling(tmp_path: Path, monkeypatch) -> None:
-    import backend.app.api.routes.health as health
     app = configured_app(tmp_path)
     with TestClient(app) as client:
         ready = client.get("/health/ready")
         assert ready.status_code == 200
         assert ready.json() == {"status": "ready", "database": "connected"}
-        monkeypatch.setattr(health, "check_database_connectivity", lambda _engine: False)
+        monkeypatch.setattr(Database, "check_connectivity", lambda _database: False)
         down = client.get("/health/ready")
         assert down.status_code == 503
         assert "password" not in down.text.lower()
@@ -347,11 +359,18 @@ def test_runtime_provider_endpoint_is_authenticated_and_reports_demo_readiness(t
         token = login(client, "river@example.test", "demo-password-123")
         response = client.get("/api/v1/runtime", headers={"Authorization": f"Bearer {token}"})
         assert response.status_code == 200
-        assert response.json() == {
+        payload = response.json()
+        assert {
             "execution_mode": "DEMO", "reasoning_provider": "demo",
             "reasoning_model": "deterministic-demo-v1", "embedding_provider": "fake",
-            "embedding_model": "fake-hash-v1", "policy_index_ready": True, "live_ai": False,
-        }
+            "embedding_model": "fake-hash-v1", "embedding_dimension": 384,
+            "reasoning_configuration": "configured", "reasoning_connectivity": "not_applicable",
+            "embedding_configuration": "configured", "embedding_connectivity": "not_applicable",
+            "agent_execution_status": "available", "policy_index_status": "ready",
+            "policy_index_ready": True, "live_ai": False,
+        }.items() <= payload.items()
+        assert payload["application_version"] == app.state.settings.APP_VERSION
+        assert not any(secret in response.text for secret in ("test-auth-signing-key", "OPENAI_API_KEY", "GEMINI_API_KEY"))
 
 
 def test_policy_search_and_live_mode_never_falls_back_to_fake(tmp_path: Path) -> None:
@@ -386,6 +405,289 @@ def test_policy_search_and_live_mode_never_falls_back_to_fake(tmp_path: Path) ->
         assert execution.json()["status"] != "COMPLETED"
 
 
+def test_policy_readiness_matches_runtime_and_validates_each_index_failure(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    index_root = Path(app.state.settings.POLICY_INDEX_DIRECTORY) / "fake-hash-v1"
+    with TestClient(app) as client:
+        token = login(client, "river@example.test", "demo-password-123")
+        headers = {"Authorization": f"Bearer {token}"}
+
+        def assert_status(expected: str) -> None:
+            app.state.policy_index_availability.invalidate()
+            runtime = client.get("/api/v1/runtime", headers=headers)
+            readiness = client.get("/api/v1/policy/readiness", headers=headers)
+            assert runtime.status_code == readiness.status_code == 200
+            assert runtime.json()["policy_index_status"] == expected
+            assert readiness.json()["index_status"] == expected
+            assert runtime.json()["policy_index_ready"] is (expected == "ready")
+            assert readiness.json()["index_ready"] is (expected == "ready")
+            assert readiness.json()["retrieval_mode"] == "demo"
+            assert readiness.json()["status"] == ("ready" if expected == "ready" else "unavailable")
+
+        assert_status("ready")
+        generation = index_root / f"generation-{(index_root / 'CURRENT').read_text(encoding='ascii').strip()}"
+        vectors = generation / "vectors.faiss"
+        original_vectors = vectors.read_bytes()
+        vectors.write_bytes(b"corrupt synthetic FAISS data")
+        assert_status("corrupt")
+        vectors.write_bytes(original_vectors)
+
+        with app.state.database.session() as session:
+            chunk = session.scalar(select(PolicyChunk).limit(1))
+            assert chunk is not None
+            chunk.text += " synthetic stale-index regression"
+            session.commit()
+        assert_status("stale")
+
+        with app.state.database.session() as session:
+            PolicyVectorIndex(app.state.settings.POLICY_INDEX_DIRECTORY, FakeEmbeddingProvider()).rebuild(session)
+        app.state.policy_index_availability.invalidate()
+        generation = index_root / f"generation-{(index_root / 'CURRENT').read_text(encoding='ascii').strip()}"
+        manifest_path = generation / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["provider"] = "gemini"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        assert_status("incompatible")
+
+        with app.state.database.session() as session:
+            PolicyVectorIndex(app.state.settings.POLICY_INDEX_DIRECTORY, FakeEmbeddingProvider()).rebuild(session)
+        app.state.policy_index_availability.invalidate()
+        generation = index_root / f"generation-{(index_root / 'CURRENT').read_text(encoding='ascii').strip()}"
+        manifest_path = generation / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["dimension"] = 1
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        assert_status("incompatible")
+
+        with app.state.database.session() as session:
+            PolicyVectorIndex(app.state.settings.POLICY_INDEX_DIRECTORY, FakeEmbeddingProvider()).rebuild(session)
+        app.state.policy_index_availability.invalidate()
+        generation = index_root / f"generation-{(index_root / 'CURRENT').read_text(encoding='ascii').strip()}"
+        (generation / "manifest.json").unlink()
+        assert_status("corrupt")
+
+        with app.state.database.session() as session:
+            PolicyVectorIndex(app.state.settings.POLICY_INDEX_DIRECTORY, FakeEmbeddingProvider()).rebuild(session)
+        (index_root / "CURRENT").unlink()
+        assert_status("missing")
+
+
+def test_runtime_validation_is_cached_and_does_not_call_provider(tmp_path: Path, monkeypatch) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        token = login(client, "river@example.test", "demo-password-123")
+        headers = {"Authorization": f"Bearer {token}"}
+        calls = 0
+        original_load = PolicyVectorIndex._load
+
+        def counted_load(index, session):
+            nonlocal calls
+            calls += 1
+            return original_load(index, session)
+
+        def forbidden(*_args, **_kwargs):
+            raise AssertionError("Runtime/readiness must not call an AI provider.")
+
+        monkeypatch.setattr(PolicyVectorIndex, "_load", counted_load)
+        monkeypatch.setattr(app.state.agent_provider, "decide", forbidden)
+        monkeypatch.setattr(app.state.embedding_provider, "embed", forbidden)
+        monkeypatch.setattr(app.state.embedding_provider, "embed_queries", forbidden)
+        assert client.get("/health", headers=headers).status_code == 200
+        assert client.get("/health/ready", headers=headers).status_code == 200
+        assert client.get("/api/v1/runtime", headers=headers).status_code == 200
+        assert client.get("/api/v1/runtime", headers=headers).status_code == 200
+        assert client.get("/api/v1/policy/readiness", headers=headers).status_code == 200
+        assert calls == 1
+
+
+def test_empty_policy_corpus_is_not_reported_as_retrieval_ready(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with app.state.database.session() as session, session.begin():
+        for document in session.scalars(select(PolicyDocument)).all():
+            document.active = False
+    with app.state.database.session() as session:
+        assert PolicyVectorIndex(app.state.settings.POLICY_INDEX_DIRECTORY, FakeEmbeddingProvider()).rebuild(session) == 0
+    app.state.policy_index_availability.invalidate()
+    with TestClient(app) as client:
+        token = login(client, "river@example.test", "demo-password-123")
+        headers = {"Authorization": f"Bearer {token}"}
+        runtime = client.get("/api/v1/runtime", headers=headers).json()
+        readiness = client.get("/api/v1/policy/readiness", headers=headers).json()
+    assert runtime["policy_index_status"] == readiness["index_status"] == "empty"
+    assert runtime["policy_index_ready"] is readiness["index_ready"] is False
+    assert readiness["status"] == "unavailable"
+
+
+def test_live_runtime_reports_provider_configuration_without_connectivity_claims(tmp_path: Path, monkeypatch) -> None:
+    demo_app = configured_app(tmp_path)
+    database_url = demo_app.state.settings.DATABASE_URL
+    common = {
+        "_env_file": None,
+        "APP_ENV": "test",
+        "DATABASE_URL": database_url,
+        "AUTH_SIGNING_KEY": "test-auth-signing-key-0123456789-abcdefgh",
+        "EXECUTION_MODE": "LIVE",
+        "POLICY_INDEX_DIRECTORY": str(tmp_path / "missing-live-index"),
+        "OPENAI_API_KEY": "synthetic-openai-key",
+        "GEMINI_API_KEY": "synthetic-gemini-key",
+    }
+    configurations = (
+        ("gemini", "openai", "gemini-4-hydrogen", "text-embedding-3-small", 1536),
+        ("openai", "gemini", "gpt-5-mini", "gemini-embedding-001", 768),
+    )
+    for reasoning_provider, embedding_provider, reasoning_model, embedding_model, dimension in configurations:
+        settings = Settings(
+            **common,
+            AI_PROVIDER=reasoning_provider,
+            EMBEDDING_PROVIDER=embedding_provider,
+        )
+        app = create_app(settings)
+        def forbidden(*_args, **_kwargs):
+            raise AssertionError("Health and runtime status checks must not call live providers.")
+
+        monkeypatch.setattr(app.state.agent_provider, "decide", forbidden)
+        monkeypatch.setattr(app.state.embedding_provider, "embed", forbidden)
+        if hasattr(app.state.embedding_provider, "embed_queries"):
+            monkeypatch.setattr(app.state.embedding_provider, "embed_queries", forbidden)
+        with TestClient(app) as client:
+            token = login(client, "river@example.test", "demo-password-123")
+            headers = {"Authorization": f"Bearer {token}"}
+            assert client.get("/health").status_code == 200
+            assert client.get("/health/ready").status_code == 200
+            response = client.get("/api/v1/runtime", headers=headers)
+            assert client.get("/api/v1/policy/readiness", headers=headers).status_code == 200
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["execution_mode"] == "LIVE"
+        assert payload["reasoning_provider"] == reasoning_provider
+        assert payload["reasoning_model"] == reasoning_model
+        assert payload["embedding_provider"] == embedding_provider
+        assert payload["embedding_model"] == embedding_model
+        assert payload["embedding_dimension"] == dimension
+        assert payload["reasoning_configuration"] == payload["embedding_configuration"] == "configured"
+        assert payload["reasoning_connectivity"] == payload["embedding_connectivity"] == "unknown"
+        assert payload["agent_execution_status"] == "configured_unverified"
+        assert payload["policy_index_status"] == "missing"
+        assert payload["policy_index_ready"] is False
+        assert payload["live_ai"] is True
+        assert "synthetic-" not in response.text
+
+
+def test_live_runtime_reports_missing_openai_credentials_without_fallback(tmp_path: Path) -> None:
+    demo_app = configured_app(tmp_path)
+    settings = Settings(
+        _env_file=None,
+        APP_ENV="test",
+        DATABASE_URL=demo_app.state.settings.DATABASE_URL,
+        AUTH_SIGNING_KEY="test-auth-signing-key-0123456789-abcdefgh",
+        EXECUTION_MODE="LIVE",
+        AI_PROVIDER="openai",
+        EMBEDDING_PROVIDER="openai",
+        OPENAI_API_KEY=None,
+        POLICY_INDEX_DIRECTORY=str(tmp_path / "missing-index"),
+    )
+    app = create_app(settings)
+    with TestClient(app) as client:
+        token = login(client, "river@example.test", "demo-password-123")
+        response = client.get("/api/v1/runtime", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["reasoning_provider"] == payload["embedding_provider"] == "openai"
+    assert payload["reasoning_configuration"] == payload["embedding_configuration"] == "missing"
+    assert payload["reasoning_connectivity"] == payload["embedding_connectivity"] == "unknown"
+    assert payload["agent_execution_status"] == "unavailable"
+    assert payload["policy_index_status"] == "unconfigured"
+
+
+def test_runtime_is_available_to_all_authenticated_roles_without_secrets(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    credentials = (
+        ("river@example.test", "demo-password-123"),
+        ("approver@example.test", "approve-password-123"),
+        ("admin@example.test", "admin-password-123"),
+    )
+    with TestClient(app) as client:
+        for email, password in credentials:
+            token = login(client, email, password)
+            response = client.get("/api/v1/runtime", headers={"Authorization": f"Bearer {token}"})
+            assert response.status_code == 200
+            assert "AUTH_SIGNING_KEY" not in response.text
+            assert "DATABASE_URL" not in response.text
+            assert "API_KEY" not in response.text
+
+
+def test_dashboard_summary_is_empty_for_empty_database(tmp_path: Path) -> None:
+    url = f"sqlite:///{(tmp_path / 'empty.db').as_posix()}"
+    migrate(url)
+    database = Database(url)
+    with database.session() as session, session.begin():
+        session.add(AppUser(email="empty-admin@example.test", password_hash=hash_password("empty-admin-password"),
+                            role="ADMIN"))
+    app = create_app(Settings(
+        _env_file=None,
+        APP_ENV="test",
+        DATABASE_URL=url,
+        AUTH_SIGNING_KEY="test-auth-signing-key-0123456789-abcdefgh",
+        EXECUTION_MODE="DEMO",
+        POLICY_INDEX_DIRECTORY=str(tmp_path / "index"),
+    ))
+    with TestClient(app) as client:
+        token = login(client, "empty-admin@example.test", "empty-admin-password")
+        response = client.get("/api/v1/dashboard/summary", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert response.json() == {
+        "executions": 0, "pending_approvals": 0, "orders": 0, "payments": 0, "refunds": 0,
+    }
+
+
+def test_dashboard_summary_enforces_customer_and_approver_scope(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with app.state.database.session() as session, session.begin():
+        for customer_id, status in ((DEMO_CUSTOMER_IDS[0], "PAUSED_FOR_APPROVAL"),
+                                    (DEMO_CUSTOMER_IDS[1], "COMPLETED")):
+            session.add(AgentExecution(
+                customer_id=customer_id,
+                status=status,
+                original_request="Synthetic dashboard scope verification",
+                checkpoint_json="{}",
+            ))
+
+    def expected_for(customer_id):
+        with app.state.database.session() as session:
+            return {
+                "executions": session.scalar(select(func.count(AgentExecution.id)).where(
+                    AgentExecution.customer_id == customer_id)) or 0,
+                "pending_approvals": session.scalar(select(func.count(AgentExecution.id)).where(
+                    AgentExecution.customer_id == customer_id,
+                    AgentExecution.status == "PAUSED_FOR_APPROVAL")) or 0,
+                "orders": session.scalar(select(func.count(Order.id)).where(Order.customer_id == customer_id)) or 0,
+                "payments": session.scalar(select(func.count(Payment.id)).join(Order).where(
+                    Order.customer_id == customer_id)) or 0,
+                "refunds": session.scalar(select(func.count(Refund.id)).join(Payment).join(Order).where(
+                    Order.customer_id == customer_id)) or 0,
+            }
+
+    customer_expected = expected_for(DEMO_CUSTOMER_IDS[0])
+    other_expected = expected_for(DEMO_CUSTOMER_IDS[1])
+    with TestClient(app) as client:
+        summaries = {}
+        for email, password in (
+            ("river@example.test", "demo-password-123"),
+            ("approver@example.test", "approve-password-123"),
+            ("admin@example.test", "admin-password-123"),
+        ):
+            token = login(client, email, password)
+            response = client.get("/api/v1/dashboard/summary", headers={"Authorization": f"Bearer {token}"})
+            assert response.status_code == 200
+            summaries[email] = response.json()
+    assert summaries["river@example.test"] == customer_expected
+    assert summaries["approver@example.test"] == customer_expected
+    assert summaries["admin@example.test"] == {
+        key: customer_expected[key] + other_expected[key]
+        for key in customer_expected
+    }
+
+
 def test_streamlit_login_shell_runs_without_api_access(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("API_BASE_URL", "http://127.0.0.1:1")
     result = AppTest.from_file(str(ROOT / "app.py")).run(timeout=20)
@@ -394,14 +696,16 @@ def test_streamlit_login_shell_runs_without_api_access(tmp_path: Path, monkeypat
     assert result.text_input[0].label == "Email"
 
 
-def test_overview_labels_gemini_as_live_ai_without_credentials(monkeypatch) -> None:
+def test_overview_labels_live_mode_without_claiming_connectivity(monkeypatch) -> None:
     import frontend.api
 
     def fake_request(path, **_kwargs):
         if path == "/api/v1/runtime":
             return {"execution_mode": "LIVE", "reasoning_provider": "gemini",
                     "reasoning_model": "gemini-4-hydrogen", "embedding_provider": "gemini",
-                    "embedding_model": "gemini-embedding-001", "policy_index_ready": True, "live_ai": True}
+                    "embedding_model": "gemini-embedding-001", "policy_index_ready": True, "live_ai": True,
+                    "policy_index_status": "ready", "reasoning_connectivity": "unknown",
+                    "embedding_configuration": "configured", "agent_execution_status": "configured_unverified"}
         return {"executions": 1, "pending_approvals": 0, "orders": 1, "payments": 1, "refunds": 0}
 
     monkeypatch.setattr(frontend.api, "request", fake_request)
@@ -409,7 +713,7 @@ def test_overview_labels_gemini_as_live_ai_without_credentials(monkeypatch) -> N
     result.session_state["access_token"] = "synthetic-test-token"
     result.run(timeout=20)
     assert not result.exception
-    assert any("LIVE AI — GOOGLE GEMINI" in item.value for item in result.info)
+    assert any("LIVE MODE · GOOGLE GEMINI" in item.value for item in result.info)
 
 
 def test_latest_migration_upgrade_downgrade_upgrade_isolated(tmp_path: Path) -> None:

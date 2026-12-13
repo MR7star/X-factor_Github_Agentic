@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from backend.app.api.schemas.runtime import DashboardSummaryResponse
 from backend.app.auth.dependencies import current_user
 from backend.app.db.session import get_db
 from backend.app.models import AgentExecution, AppUser, Order, Payment, Refund
@@ -11,8 +12,9 @@ from backend.app.models import AgentExecution, AppUser, Order, Payment, Refund
 router = APIRouter(prefix="/api/v1/dashboard", tags=["Dashboard"])
 
 
-@router.get("/summary")
-def summary(user: Annotated[AppUser, Depends(current_user)], session: Annotated[Session, Depends(get_db)]) -> dict:
+@router.get("/summary", response_model=DashboardSummaryResponse)
+def summary(user: Annotated[AppUser, Depends(current_user)],
+            session: Annotated[Session, Depends(get_db)]) -> DashboardSummaryResponse:
     customer_ids = None
     if user.role == "CUSTOMER":
         customer_ids = [user.customer_id] if user.customer_id else []
@@ -30,8 +32,10 @@ def summary(user: Annotated[AppUser, Depends(current_user)], session: Annotated[
     pending_query = select(func.count(AgentExecution.id)).where(AgentExecution.status == "PAUSED_FOR_APPROVAL")
     if customer_ids is not None:
         pending_query = pending_query.where(AgentExecution.customer_id.in_(customer_ids))
-    return {"executions": session.scalar(execution_query) or 0,
-            "pending_approvals": session.scalar(pending_query) or 0,
-            "orders": session.scalar(order_query) or 0,
-            "payments": session.scalar(payment_query) or 0,
-            "refunds": session.scalar(refund_query) or 0}
+    return DashboardSummaryResponse(
+        executions=session.scalar(execution_query) or 0,
+        pending_approvals=session.scalar(pending_query) or 0,
+        orders=session.scalar(order_query) or 0,
+        payments=session.scalar(payment_query) or 0,
+        refunds=session.scalar(refund_query) or 0,
+    )

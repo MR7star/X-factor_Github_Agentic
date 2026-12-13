@@ -39,13 +39,19 @@ Only scoped `APPROVER` accounts and `ADMIN` accounts may access the approval que
 
 ## Policy, audit, readiness, dashboard
 
-- `GET /health` — process liveness.
-- `GET /health/ready` — database connectivity check; `503` indicates the service is not ready.
+- `GET /health` — process liveness. Returns configured application name/version without opening the database or contacting providers.
+- `GET /health/ready` — read-only database availability check; `503` means the database is unconfigured or unavailable. SQLite readiness does not create a missing file, directory, schema, or record.
 - `GET /api/v1/policy/readiness`, `GET /api/v1/policy/documents`, `GET /api/v1/policy/documents/{id}`, and `POST /api/v1/policy/search` — policy state and retrieval.
 - `GET /api/v1/audit/executions/{execution_id}` — scoped chronological audit history.
 - `GET /api/v1/verification/executions/{execution_id}` — scoped independent verification records.
 - `GET /api/v1/dashboard/summary` — scoped counts from persisted application data.
-- `GET /api/v1/runtime` — authenticated, non-secret execution mode, reasoning/embedding providers and models, and validated policy-index readiness for the Streamlit overview.
+- `GET /api/v1/runtime` — authenticated typed mode, provider configuration/connectivity states, model identities, embedding dimension, and validated policy-index availability. `LIVE` means live provider selection; the status route does not probe connectivity, quota, or execution success. `DEMO` is deterministic and does not call external AI.
+
+Runtime and policy-index readiness use the same FAISS integrity and SQLite fingerprint validator. The application caches this status snapshot for at most two seconds per provider/index configuration; policy searches still validate the index before use. Status requests do not generate embeddings, rebuild indexes, or make external AI calls. `GET /api/v1/policy/readiness` keeps its existing `status` and `retrieval_mode` fields and adds detailed `index_status`, provider configuration, and connectivity fields. The legacy runtime `live_ai` field remains for compatibility and mirrors only whether `execution_mode` is `LIVE`; use `agent_execution_status` and `reasoning_connectivity` for operational interpretation.
+
+`GET /api/v1/dashboard/summary` returns counts of persisted executions, paused-for-approval executions, orders, payments, and refunds. Customers see their linked customer's counts, approvers see counts for explicitly assigned customer scopes, and administrators see global counts. Empty databases return zeroes. The contract does not include trends, activity timelines, or customer/inventory totals.
+
+Compatibility note: no route or existing runtime/dashboard field was removed. When live credentials are missing, `reasoning_provider` and `embedding_provider` now retain the configured provider identity and model instead of the ambiguous `unconfigured` placeholder; the new `*_configuration` fields report `missing`. Policy readiness `status` now means the index passed retrieval validation, rather than merely that a provider and an active document exist. Streamlit continues to read the same runtime fields and now labels `LIVE MODE` with connectivity/configuration details rather than claiming `LIVE AI`. The old `live_ai` boolean remains deprecated and reflects mode selection only.
 
 ## Input and error handling
 

@@ -19,6 +19,7 @@ from backend.app.core.logging import setup_logging
 from backend.app.db.session import Database
 from backend.app.exceptions.base import AppException
 from backend.app.providers import build_agent_provider, build_embedding_provider
+from backend.app.policy.availability import PolicyIndexAvailabilityCache
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.database = database
     application.state.agent_provider = build_agent_provider(resolved_settings)
     application.state.embedding_provider = build_embedding_provider(resolved_settings)
+    application.state.policy_index_availability = PolicyIndexAvailabilityCache()
 
     @application.exception_handler(AppException)
     async def app_exception_handler(

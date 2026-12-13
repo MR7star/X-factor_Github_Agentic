@@ -528,10 +528,15 @@ def test_readiness_fails_on_unusable_sqlite_file(tmp_path: Path) -> None:
 def test_readiness_recovers_after_database_directory_becomes_available(tmp_path: Path) -> None:
     blocker = tmp_path / "database"
     blocker.touch()
-    application = create_app(Settings(DATABASE_URL=f"sqlite:///{(blocker / 'test.db').as_posix()}"))
+    database_file = blocker / "test.db"
+    database_url = f"sqlite:///{database_file.as_posix()}"
+    application = create_app(Settings(DATABASE_URL=database_url))
     with TestClient(application) as client:
         assert client.get("/health/ready").status_code == 503
         blocker.unlink()
+        assert client.get("/health/ready").status_code == 503
+        assert not database_file.exists(), "Readiness must not create a SQLite database."
+        command.upgrade(_migration_config(database_url), "head")
         assert client.get("/health/ready").status_code == 200
 
 
@@ -540,6 +545,17 @@ def test_readiness_when_database_is_unconfigured() -> None:
         response = client.get("/health/ready")
         assert response.status_code == 503
         assert response.json() == {"status": "unhealthy", "database": "unconfigured"}
+
+
+def test_readiness_does_not_create_missing_database_or_parent_directory(tmp_path: Path) -> None:
+    database_file = tmp_path / "not-created" / "database.db"
+    application = create_app(Settings(DATABASE_URL=f"sqlite:///{database_file.as_posix()}"))
+    with TestClient(application) as client:
+        response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json() == {"status": "unhealthy", "database": "disconnected"}
+    assert not database_file.exists()
+    assert not database_file.parent.exists()
 
 
 def test_request_session_commits_explicitly_and_rolls_back_uncommitted_changes(

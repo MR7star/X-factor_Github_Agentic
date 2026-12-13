@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.core.config import Settings
-from backend.app.db.session import Database, check_database_connectivity
+from backend.app.db.session import Database
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Health"])
@@ -56,7 +56,7 @@ def readiness_check(request: Request) -> JSONResponse | ReadinessResponse:
 
     database: Database = request.app.state.database
     try:
-        connected = check_database_connectivity(database.engine)
+        connected = database.check_connectivity()
     except (SQLAlchemyError, OSError, ValueError, ImportError):
         connected = False
 

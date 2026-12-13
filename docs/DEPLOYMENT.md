@@ -122,6 +122,8 @@ uvicorn backend.app.main:app --reload
 
 Run Streamlit separately with `streamlit run app.py`; it gets non-secret runtime details from authenticated `GET /api/v1/runtime` and cannot modify server provider selection. Policy ingestion supports `--provider fake|openai|gemini`; `--rebuild-only` rejects incompatible vector spaces. Startup never automatically ingests.
 
+The public `/health` endpoint reports process liveness only and is independent of database/provider availability. `/health/ready` checks the configured database without writing records or running migrations; a missing file-backed SQLite database remains missing and returns `503` until initialized by the operator. It does not require AI credentials or a policy index, since login and enterprise reads remain available when those optional agent capabilities are degraded. Authenticated runtime output describes `LIVE` provider selection and credential configuration separately from connectivity; provider connectivity remains unknown until an explicitly authorized operation is attempted.
+
 The smoke command is a local configuration check unless explicitly opted in:
 
 ```powershell

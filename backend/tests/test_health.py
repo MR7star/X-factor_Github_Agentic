@@ -36,6 +36,17 @@ def test_health_application_version_configured() -> None:
     assert payload["version"] == "2.5.0"
 
 
+def test_liveness_does_not_initialize_database_or_call_external_providers() -> None:
+    application = create_app(Settings(_env_file=None, DATABASE_URL=None, EXECUTION_MODE="DEMO"))
+    with TestClient(application) as client:
+        response = client.get("/health")
+    assert response.status_code == 200
+    assert application.state.database._resources is None
+    assert response.json() == {
+        "status": "healthy", "application": "X-Factor", "version": application.state.settings.APP_VERSION,
+    }
+
+
 def test_create_app_returns_independent_instances() -> None:
     app_one = create_app(settings=Settings(APP_NAME="App-One", APP_VERSION="1.0.1"))
     app_two = create_app(settings=Settings(APP_NAME="App-Two", APP_VERSION="2.0.2"))

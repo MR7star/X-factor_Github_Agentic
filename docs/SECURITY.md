@@ -53,3 +53,9 @@ Google documents separate Free-tier data use: Free-tier content may be used to i
 ## Reporting and response
 
 No historical repository secret was identified by the Stage 9 tracked-source scan. A source scan cannot prove that no secret was ever present in old Git history or in untracked local files; rotate credentials if a key is known to have been committed. If a production key is exposed, revoke/rotate it immediately, replace the signing secret, invalidate account token versions, and review access/audit records.
+
+## Health and runtime disclosures
+
+Public `GET /health` returns only the configured application name and version and does not access the database or provider clients. Public `GET /health/ready` exposes only `ready/connected` or `unhealthy/unconfigured|disconnected`; it logs a generic connectivity failure and omits database URL/path, SQL error, stack trace, and credentials. For missing file-backed SQLite databases, readiness checks existence before constructing/opening the engine, avoiding file or directory creation as a health-check side effect.
+
+Runtime and policy readiness details require any active authenticated account, with existing user reload, active-account, and token-version checks. Response schemas expose selected provider/model identifiers, credential configuration status, and live connectivity as `unknown`; they never include keys or database configuration. A configured key or client is not proof of connectivity. The deprecated `live_ai` compatibility field means only that `LIVE` mode is selected; it is not a connectivity or execution-success claim. Enterprise effects remain simulated. Policy availability is derived from the validated index metadata/status enum, not raw paths or exception messages.

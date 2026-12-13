@@ -5,7 +5,8 @@ from frontend.ui import api_token, page_header, show_error
 
 page_header("Policy intelligence")
 try:
-    st.caption(f"Retrieval status: {request('/api/v1/policy/readiness', token=api_token())['status']}")
+    readiness = request("/api/v1/policy/readiness", token=api_token())
+    st.caption(f"Retrieval status: {readiness['status']} · Policy index: {readiness['index_status']}")
     with st.form("policy-search"):
         query = st.text_input("Search policy", max_chars=1000)
         category = st.selectbox("Category", ["All", "refund", "replacement", "inventory", "returns",

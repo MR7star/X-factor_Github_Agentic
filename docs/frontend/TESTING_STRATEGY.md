@@ -22,6 +22,10 @@ Cover API response parsing (JSON, empty `204`, malformed response), HTTP and net
 - Execution submit: single click, same key for exact retry, changed request uses a new key, replay header and conflict handling, unknown timeout state.
 - Approval: exact payload and policy review, expiry display, reason, approve/reject pending lock, `409`/timeout refetch, role and scope visibility.
 - Verification/audit: sequence order, status/reason codes, evidence, safe metadata, inconclusive is not success.
+
+F4.0 does not add dashboard UI tests or visualizations. Backend/API integration coverage now verifies generated runtime, policy-readiness, and dashboard response schemas, all authenticated runtime roles, scoped persisted counters, and matching index status across runtime and policy readiness. Contract changes are generated from an isolated FastAPI OpenAPI app and checked with `npm run api:types:check`; frontend component/E2E baselines remain unchanged.
+
+F4.0 final frontend run on 2026-12-13: `npm ci`, lint, typecheck, **84/84 unit/component tests**, coverage (**88.85% statements, 80.48% branches, 89.58% functions, 92.35% lines**), build (no warnings), **21/21 Playwright tests**, formatting, `npm ls --depth=0`, and OpenAPI drift all passed. Runtime audit found 0 vulnerabilities; full audit retains the documented moderate development-only OpenAPI generator advisory. No frontend dashboard UI was added.
 - Responsive shell: nav collapse, dialog focus, keyboard access, reduced motion, theme tokens.
 
 ## F3.1 shell and browser isolation

@@ -5,6 +5,47 @@ export type ClientOptions = {
 };
 
 /**
+ * AgentExecutionStatus
+ */
+export type AgentExecutionStatus = "available" | "configured_unverified" | "unavailable";
+
+/**
+ * ConfigurationStatus
+ */
+export type ConfigurationStatus = "configured" | "missing";
+
+/**
+ * ConnectivityStatus
+ */
+export type ConnectivityStatus = "not_applicable" | "unknown";
+
+/**
+ * DashboardSummaryResponse
+ */
+export type DashboardSummaryResponse = {
+  /**
+   * Executions
+   */
+  executions: number;
+  /**
+   * Pending Approvals
+   */
+  pending_approvals: number;
+  /**
+   * Orders
+   */
+  orders: number;
+  /**
+   * Payments
+   */
+  payments: number;
+  /**
+   * Refunds
+   */
+  refunds: number;
+};
+
+/**
  * DecisionRequest
  */
 export type DecisionRequest = {
@@ -23,6 +64,11 @@ export type ExecutionCreate = {
    */
   request: string;
 };
+
+/**
+ * ExecutionMode
+ */
+export type ExecutionMode = "DEMO" | "LIVE";
 
 /**
  * ExecutionPage
@@ -154,6 +200,42 @@ export type PolicyCategory =
   | "exceptions";
 
 /**
+ * PolicyIndexStatus
+ */
+export type PolicyIndexStatus =
+  "ready" | "unconfigured" | "empty" | "missing" | "corrupt" | "stale" | "incompatible";
+
+/**
+ * PolicyReadinessResponse
+ */
+export type PolicyReadinessResponse = {
+  /**
+   * Status
+   */
+  status: "ready" | "unavailable";
+  /**
+   * Retrieval Mode
+   */
+  retrieval_mode: "demo" | "live";
+  index_status: PolicyIndexStatus;
+  /**
+   * Index Ready
+   */
+  index_ready: boolean;
+  embedding_provider: ProviderIdentity;
+  /**
+   * Embedding Model
+   */
+  embedding_model: string;
+  /**
+   * Embedding Dimension
+   */
+  embedding_dimension: number | null;
+  embedding_configuration: ConfigurationStatus;
+  embedding_connectivity: ConnectivityStatus;
+};
+
+/**
  * PolicySearchInput
  */
 export type PolicySearchInput = {
@@ -169,6 +251,11 @@ export type PolicySearchInput = {
 };
 
 /**
+ * ProviderIdentity
+ */
+export type ProviderIdentity = "demo" | "fake" | "openai" | "gemini" | "unknown";
+
+/**
  * ReadinessResponse
  *
  * Response schema for database readiness check.
@@ -182,6 +269,47 @@ export type ReadinessResponse = {
    * Database
    */
   database: string;
+};
+
+/**
+ * RuntimeInfoResponse
+ */
+export type RuntimeInfoResponse = {
+  /**
+   * Application Version
+   */
+  application_version: string;
+  execution_mode: ExecutionMode;
+  agent_execution_status: AgentExecutionStatus;
+  reasoning_provider: ProviderIdentity;
+  /**
+   * Reasoning Model
+   */
+  reasoning_model: string;
+  reasoning_configuration: ConfigurationStatus;
+  reasoning_connectivity: ConnectivityStatus;
+  embedding_provider: ProviderIdentity;
+  /**
+   * Embedding Model
+   */
+  embedding_model: string;
+  /**
+   * Embedding Dimension
+   */
+  embedding_dimension: number | null;
+  embedding_configuration: ConfigurationStatus;
+  embedding_connectivity: ConnectivityStatus;
+  policy_index_status: PolicyIndexStatus;
+  /**
+   * Policy Index Ready
+   */
+  policy_index_ready: boolean;
+  /**
+   * Live Ai
+   *
+   * @deprecated
+   */
+  live_ai: boolean;
 };
 
 /**
@@ -914,13 +1042,9 @@ export type ReadinessApiV1PolicyReadinessGetData = {
 
 export type ReadinessApiV1PolicyReadinessGetResponses = {
   /**
-   * Response Readiness Api V1 Policy Readiness Get
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: unknown;
-  };
+  200: PolicyReadinessResponse;
 };
 
 export type ReadinessApiV1PolicyReadinessGetResponse =
@@ -1095,13 +1219,9 @@ export type SummaryApiV1DashboardSummaryGetData = {
 
 export type SummaryApiV1DashboardSummaryGetResponses = {
   /**
-   * Response Summary Api V1 Dashboard Summary Get
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: unknown;
-  };
+  200: DashboardSummaryResponse;
 };
 
 export type SummaryApiV1DashboardSummaryGetResponse =
@@ -1116,13 +1236,9 @@ export type RuntimeInfoApiV1RuntimeGetData = {
 
 export type RuntimeInfoApiV1RuntimeGetResponses = {
   /**
-   * Response Runtime Info Api V1 Runtime Get
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: unknown;
-  };
+  200: RuntimeInfoResponse;
 };
 
 export type RuntimeInfoApiV1RuntimeGetResponse =

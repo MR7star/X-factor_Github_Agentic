@@ -53,6 +53,26 @@ def create_session_factory(engine: Engine | Connection) -> sessionmaker[Session]
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
+def sqlite_database_file_exists(database_url: str | None) -> bool:
+    """Check SQLite file existence without opening a URL that could create it."""
+    if not database_url:
+        return False
+    url = make_url(database_url)
+    if url.get_backend_name() != "sqlite":
+        return True
+    database = url.database
+    if database in (None, "", ":memory:"):
+        return True
+    if database.startswith("file:"):
+        # URI memory databases are intentionally process-local. File URIs are
+        # left to SQLite's own URI handling; ordinary application URLs use paths.
+        return str(url.query.get("mode", "")).lower() == "memory" or Path(
+            database[5:].split("?", 1)[0]
+        ).is_file()
+    path = Path(database)
+    return path.is_file()
+
+
 class Database:
     """Own one lazily initialized engine and session factory per application."""
 
@@ -83,6 +103,12 @@ class Database:
         _, sessions = self._initialize()
         return sessions()
 
+    def check_connectivity(self) -> bool:
+        """Check the configured database without creating SQLite files or directories."""
+        if not sqlite_database_file_exists(self._url):
+            return False
+        return check_database_connectivity(self.engine)
+
     def dispose(self) -> None:
         with self._lock:
             if self._resources is not None:
@@ -101,6 +127,8 @@ def get_db(request: Request) -> Generator[Session, None, None]:
 def check_database_connectivity(engine: Engine) -> bool:
     """Execute a lightweight query to verify database connectivity."""
     try:
+        if engine.dialect.name == "sqlite" and not sqlite_database_file_exists(str(engine.url)):
+            return False
         with engine.connect() as connection:
             if connection.dialect.name == "sqlite":
                 # Read the database header so a corrupt file fails the probe.

@@ -29,6 +29,8 @@ The Stage 9 release run passed **178 tests with 89% total coverage across `backe
 - Authentication, roles/scopes, expiry, logout invalidation, rate limits, request size, execution replay, approval decisions, and readiness behavior.
 - Streamlit AppTest login shell and actual local-browser workflow smoke when those processes are available.
 
+Runtime/readiness regression coverage also verifies that liveness avoids database initialization, SQLite readiness does not create absent files/directories, and authenticated runtime/provider status routes do not call AI clients. Runtime and policy readiness are checked against valid, empty, missing, corrupt, stale, provider-incompatible, and dimension-incompatible synthetic FAISS indexes using temporary databases. Dashboard summary tests compare empty, customer-owned, approver-scoped, and administrator-global counts against persisted rows. All test data remains under pytest temporary paths.
+
 ## CI
 
 `.github/workflows/ci.yml` installs Python 3.12, checks dependency consistency and Python compilation, runs pytest with coverage reporting, verifies Alembic upgrades/check/downgrade/re-upgrade against `/tmp` SQLite, and builds both Docker images. The workflow requires no OpenAI API key. It has not been run on GitHub from this local task; a local YAML parse or image build is not a remote CI result.
@@ -36,3 +38,11 @@ The Stage 9 release run passed **178 tests with 89% total coverage across `backe
 ## Development database protection
 
 Before running tests, the test fixtures create fresh database and policy-index paths under pytest's temporary directory. Do not set a test fixture to `.env`'s `DATABASE_URL`; test-side engine creation is scoped to fixture URLs. Run standalone Alembic commands only when you intentionally mean to apply a migration to the configured development database. The final audit records the database used for each migration check.
+
+## F4.0 verification — 2026-12-13
+
+- Backend: `python -m pytest --cov=backend.app --cov-report=term-missing --cov-report=xml` passed **214 tests** with **88% statement coverage**. One existing AnyIO/pytest deprecation warning recommends `CallSpec` for a future pytest 10 release; no test failed. `python -m compileall -q backend frontend app.py main.py` and `python -m pip check` passed.
+- Alembic CLI: upgrade to `d33f5df817a2 (head)`, current, and `alembic check` passed against a disposable SQLite database under a temporary directory; no new upgrade operations were detected. No development database was migrated.
+- Frontend: `npm ci`, lint, typecheck, 84 unit/component tests, coverage (88.85% statements, 80.48% branches, 89.58% functions, 92.35% lines), production build, 21 Playwright tests, formatting, dependency-tree check, and OpenAPI generation/drift check passed. The production build emitted no warnings.
+- Dependency audits: `npm audit --omit=dev` found zero vulnerabilities. Full `npm audit` reports the known moderate GHSA-hhx9-57xq advisory in development-only `@hey-api/openapi-ts@0.90.10`; npm's offered fix is a breaking forced upgrade. A trial of the minimum patched generator release introduced additional high/critical transitive findings, so it was reverted and the original lockfile restored. No dependency changes remain.
+- Gemini smoke validation was exercised through mocked pytest tests. `python -m backend.gemini_smoke` also passed in configuration-only mode with DEMO set and provider keys blank; it reported that no external request was made. Live Gemini/OpenAI smoke commands were not run. Health/runtime requests were asserted not to call providers. All application and migration tests used isolated temporary databases and policy-index directories; no persistent database or FAISS index was accessed or changed.
