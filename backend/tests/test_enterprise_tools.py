@@ -219,7 +219,7 @@ def test_partial_refunds_reservations_and_refundable_limits(session: Session) ->
     assert get_refundable_amount(lookup, session=session) == after
 
 
-@pytest.mark.parametrize("amount", [0, "-0.01", 1.75, "0.001", "NaN", "92233720368547758.08"])
+@pytest.mark.parametrize("amount", [0, "-0.01", 1.75, "0.001", "NaN", "Infinity", "not-money", "92233720368547758.08"])
 def test_invalid_refund_amounts(session: Session, amount: object) -> None:
     result = process_refund({**refund_request("1.00"), "amount": amount}, session=session)
     assert not result.success and result.error.code is ErrorCode.INVALID_INPUT
@@ -251,6 +251,26 @@ def test_refunds_use_exact_cents_under_low_decimal_precision(session: Session) -
             "SELECT amount, typeof(amount) FROM refunds WHERE idempotency_key = 'refund-test'"
         ).one()
         assert amount_type == (9223372036854775806, "integer")
+
+
+def test_decimal_partial_refunds_replay_and_one_cent_boundary(session: Session) -> None:
+    with session.begin():
+        payment = session.scalar(select(Payment).where(Payment.payment_reference == "DEMO-PAY-REFUND"))
+        payment.amount = Decimal("0.30")
+    first_request = refund_request("0.10", key="precision-first")
+    first = process_refund(first_request, session=session)
+    replay = process_refund(first_request, session=session)
+    assert first.success and replay.success and replay.data.replayed
+    assert first.data.operation_id == replay.data.operation_id
+    lookup = {"payment_reference": "DEMO-PAY-REFUND"}
+    remaining = get_refundable_amount(lookup, session=session)
+    assert remaining.data.refundable_amount == Decimal("0.20")
+    assert remaining.data.model_dump(mode="json")["refundable_amount"] == "0.20"
+    excessive = process_refund(refund_request("0.21", key="precision-excess"), session=session)
+    assert not excessive.success and excessive.error.code is ErrorCode.REFUND_EXCEEDS_BALANCE
+    final = process_refund(refund_request("0.20", key="precision-final"), session=session)
+    assert final.success
+    assert get_refundable_amount(lookup, session=session).data.refundable_amount == Decimal("0.00")
 
 
 def test_refund_replay_survives_separate_sessions_and_conflicting_payloads(demo_engine: Engine) -> None:

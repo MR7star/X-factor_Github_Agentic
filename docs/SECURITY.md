@@ -65,3 +65,22 @@ Runtime and policy readiness details require any active authenticated account, w
 `GET /api/v1/dashboard/analytics` requires the normal active-account bearer authentication. The route resolves the database-backed role and customer links, applies customer ownership or approver assigned-customer scope in SQL before any aggregate, and treats an empty approver scope as a forced-empty filter. Only `ADMIN` receives an unfiltered aggregate. Verification records join their owning execution for scope enforcement rather than trusting a duplicate customer ID on the verification row.
 
 The response contains counts, persisted statuses, timestamps, and UUID references only. It omits original customer requests, checkpoint JSON, final responses, audit payloads, policy excerpts, payment details, provider messages, and secrets. Recent activity is limited to 10 rows and never links to an unimplemented detail route. The API is read-only and does not contact providers or mutate enterprise state. Counts can still reveal aggregate activity within an already-authorized tenant scope; callers must not receive broader scope than their account grants.
+
+## F5.0 enterprise resource authorization
+
+| Resource endpoint | CUSTOMER | APPROVER | ADMIN | Authorization boundary |
+|---|---|---|---|---|
+| `/resources/me` | Own linked profile | Denied | Denied | Requires CUSTOMER and uses the customer ID from the authenticated account. |
+| `/resources/orders`, `/payments`, `/refunds`, `/replacements` | Own customer records | Assigned customer scopes | Global read | Scope is applied in SQL through each resource's order/customer relationship before serialization. Out-of-scope order details return the existing concealed `404`. |
+| `/resources/products` | Denied | Denied | Active catalog | Product visibility had no documented public-catalog rule; F5.0 explicitly selected administrator-only visibility. Product details required by an authorized order remain in that order response. |
+| `/resources/inventory`, `/warehouses` | Denied | Denied | Global operational read | Inventory and warehouse records have no customer ownership relation, so customer/approver scopes cannot safely authorize global stock or location data. |
+| `/executions`, `/audit/executions/{id}`, `/verification/executions/{id}` | Own records | Assigned-scope reads where route permits | Authorized global reads | Detail access checks the execution's trusted persisted customer ownership before returning associated audit or verification records. |
+| `/approvals` and approval detail/decision routes | Denied | Assigned customer scope | Authorized global operator access | Existing role checks and persisted approval/customer relationships remain authoritative; this stage does not add mutation capabilities. |
+
+The list of active products, inventory balances and warehouse locations previously required only authentication, exposing global records to customers and approvers. F5.0 restricts these routes to `ADMIN`; it does not invent a customer-to-product, customer-to-warehouse, or approver-to-inventory relationship. User-provided identifiers and UI role checks are never authorization evidence. Lists remain read-only; admin access does not imply new write permissions.
+
+## F5.0 monetary contract
+
+The database stores supported monetary values as signed 64-bit integer minor units through `MinorUnits`; Python business calculations use `Decimal` at boundaries and integer cents for refund totals and comparisons. Inputs must be finite, exactly representable in cents, and within the signed 64-bit storage limit. No rounding is performed. Currency is not modeled or specified by configuration, so values are currency-neutral amounts with two decimal places; no currency code or conversion is inferred.
+
+Enterprise HTTP resource responses previously exposed Decimal values through FastAPI's generic JSON encoder as JSON numbers, which JavaScript cannot guarantee to preserve exactly. F5.0 retains those existing numeric keys for compatibility and adds exact fixed-two-decimal string companions (`total_amount_exact`, `unit_price_exact`, `subtotal_exact`, and `amount_exact`). The `_exact` string fields are the canonical exact representation for new consumers; legacy numeric fields remain compatibility-only and are not claimed to be precise. Agent tool contracts and durable approval/execution payload serialization remain Decimal/string based and are not changed. This additive contract avoids a schema migration or alteration of approved payload hashes.

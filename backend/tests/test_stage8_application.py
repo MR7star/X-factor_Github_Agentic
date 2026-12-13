@@ -143,6 +143,20 @@ def test_authentication_role_scope_and_expiration_behavior(tmp_path: Path) -> No
         assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {expired_token}"}).status_code == 401
 
 
+def test_operational_catalog_inventory_and_warehouses_are_admin_only(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        customer = {"Authorization": f"Bearer {login(client, 'river@example.test', 'demo-password-123')}"}
+        approver = {"Authorization": f"Bearer {login(client, 'approver@example.test', 'approve-password-123')}"}
+        admin = {"Authorization": f"Bearer {login(client, 'admin@example.test', 'admin-password-123')}"}
+        for endpoint in ("products", "inventory", "warehouses"):
+            assert client.get(f"/api/v1/resources/{endpoint}", headers=customer).status_code == 403
+            assert client.get(f"/api/v1/resources/{endpoint}", headers=approver).status_code == 403
+            response = client.get(f"/api/v1/resources/{endpoint}", headers=admin)
+            assert response.status_code == 200
+            assert isinstance(response.json(), list)
+
+
 def test_logout_revokes_all_existing_tokens(tmp_path: Path) -> None:
     app = configured_app(tmp_path)
     with TestClient(app) as client:

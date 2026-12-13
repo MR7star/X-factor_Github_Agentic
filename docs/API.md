@@ -35,7 +35,9 @@ Only scoped `APPROVER` accounts and `ADMIN` accounts may access the approval que
 
 ## Enterprise resource reads
 
-`/api/v1/resources` exposes authenticated views for `/me`, `/orders`, `/orders/{order_id}`, `/payments`, `/refunds`, `/products`, `/inventory`, `/warehouses`, and `/replacements`. Customer and approver views apply their data scopes; an out-of-scope identifier returns `404`. Admin views are database-wide.
+`/api/v1/resources` exposes authenticated views for `/me`, `/orders`, `/orders/{order_id}`, `/payments`, `/refunds`, `/products`, `/inventory`, `/warehouses`, and `/replacements`. Customer and approver views of orders, payments, refunds, and replacements apply their persisted data scopes; an out-of-scope order identifier returns `404`. `/me` is customer-only. Products, inventory, and warehouse lists are administrator-only: active product catalog visibility was not established as public, and stock/location data has no customer ownership relation. Admin reads are database-wide; no write capability is implied.
+
+Monetary resource fields retain their existing JSON-number names for compatibility and now include exact fixed-two-decimal string companions (`total_amount_exact`, `unit_price_exact`, `subtotal_exact`, `amount_exact`). New JavaScript consumers should use the string companions for exact values and must not use legacy number fields in financial arithmetic. Currency is unspecified and is not inferred.
 
 ## Policy, audit, readiness, dashboard
 
@@ -59,3 +61,5 @@ Compatibility note: no route or existing runtime/dashboard field was removed. Wh
 ## Input and error handling
 
 Request bodies are capped by `MAX_REQUEST_BODY_BYTES` (1 MiB by default; allowed setting 1 KiB–10 MiB). Pydantic request schemas reject malformed, extra, or oversized fields. Error messages omit SQL, provider exceptions, secrets, passwords, and token values. A `503` is used for unavailable backend capabilities; safe business-state conflicts return `409`.
+
+Full endpoint permissions, returned fields, pagination, typed monetary schemas, and compatibility details are recorded in [the F5.0 audit](RESOURCE_AUTHORIZATION_AND_MONEY.md). Existing numeric keys are JSON numbers; required `_exact` strings are canonical for exact consumers.

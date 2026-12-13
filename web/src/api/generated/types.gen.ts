@@ -260,6 +260,29 @@ export type LoginRequest = {
 };
 
 /**
+ * OrderStatus
+ *
+ * Controlled lifecycle statuses for orders.
+ */
+export type OrderStatus =
+  | "PENDING"
+  | "CONFIRMED"
+  | "PROCESSING"
+  | "SHIPPED"
+  | "DELIVERED"
+  | "CANCELLED"
+  | "REFUNDED"
+  | "REPLACED";
+
+/**
+ * PaymentStatus
+ *
+ * Controlled lifecycle statuses for payments.
+ */
+export type PaymentStatus =
+  "PENDING" | "AUTHORIZED" | "CAPTURED" | "FAILED" | "REFUNDED" | "PARTIALLY_REFUNDED";
+
+/**
  * PersistedExecutionStatus
  *
  * Statuses persisted by the agent execution lifecycle.
@@ -378,6 +401,226 @@ export type RecentExecutionActivity = {
    * Updated At
    */
   updated_at: string;
+};
+
+/**
+ * RefundStatus
+ *
+ * Controlled lifecycle statuses for refunds.
+ */
+export type RefundStatus = "PENDING" | "APPROVED" | "PROCESSED" | "FAILED" | "REJECTED";
+
+/**
+ * ResourceOrder
+ */
+export type ResourceOrder = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Order Number
+   */
+  order_number: string;
+  /**
+   * Customer Id
+   */
+  customer_id: string;
+  status: OrderStatus;
+  /**
+   * Total Amount
+   *
+   * Legacy JSON number for compatibility; use the corresponding _exact string for financial values.
+   */
+  total_amount: number;
+  /**
+   * Total Amount Exact
+   *
+   * Canonical exact nonnegative major-unit amount, fixed to two decimal places. Currency unspecified.
+   */
+  total_amount_exact: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Updated At
+   */
+  updated_at: string;
+  /**
+   * Items
+   */
+  items: Array<ResourceOrderItem>;
+};
+
+/**
+ * ResourceOrderItem
+ */
+export type ResourceOrderItem = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Product Id
+   */
+  product_id: string;
+  /**
+   * Sku
+   */
+  sku: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Quantity
+   */
+  quantity: number;
+  /**
+   * Unit Price
+   *
+   * Legacy JSON number for compatibility; use the corresponding _exact string for financial values.
+   */
+  unit_price: number;
+  /**
+   * Unit Price Exact
+   *
+   * Canonical exact nonnegative major-unit amount, fixed to two decimal places. Currency unspecified.
+   */
+  unit_price_exact: string;
+  /**
+   * Subtotal
+   *
+   * Legacy JSON number for compatibility; use the corresponding _exact string for financial values.
+   */
+  subtotal: number;
+  /**
+   * Subtotal Exact
+   *
+   * Canonical exact nonnegative major-unit amount, fixed to two decimal places. Currency unspecified.
+   */
+  subtotal_exact: string;
+};
+
+/**
+ * ResourcePayment
+ */
+export type ResourcePayment = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Order Id
+   */
+  order_id: string;
+  /**
+   * Order Number
+   */
+  order_number: string;
+  /**
+   * Amount
+   *
+   * Legacy JSON number for compatibility; use the corresponding _exact string for financial values.
+   */
+  amount: number;
+  /**
+   * Amount Exact
+   *
+   * Canonical exact nonnegative major-unit amount, fixed to two decimal places. Currency unspecified.
+   */
+  amount_exact: string;
+  status: PaymentStatus;
+  /**
+   * Payment Reference
+   */
+  payment_reference: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+};
+
+/**
+ * ResourceProduct
+ */
+export type ResourceProduct = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Sku
+   */
+  sku: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Description
+   */
+  description: string | null;
+  /**
+   * Unit Price
+   *
+   * Legacy JSON number for compatibility; use the corresponding _exact string for financial values.
+   */
+  unit_price: number;
+  /**
+   * Unit Price Exact
+   *
+   * Canonical exact nonnegative major-unit amount, fixed to two decimal places. Currency unspecified.
+   */
+  unit_price_exact: string;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+};
+
+/**
+ * ResourceRefund
+ */
+export type ResourceRefund = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Payment Id
+   */
+  payment_id: string;
+  /**
+   * Order Id
+   */
+  order_id: string;
+  /**
+   * Amount
+   *
+   * Legacy JSON number for compatibility; use the corresponding _exact string for financial values.
+   */
+  amount: number;
+  /**
+   * Amount Exact
+   *
+   * Canonical exact nonnegative major-unit amount, fixed to two decimal places. Currency unspecified.
+   */
+  amount_exact: string;
+  status: RefundStatus;
+  /**
+   * Refund Reference
+   */
+  refund_reference: string;
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Created At
+   */
+  created_at: string;
 };
 
 /**
@@ -988,9 +1231,7 @@ export type OrderListApiV1ResourcesOrdersGetResponses = {
    *
    * Successful Response
    */
-  200: Array<{
-    [key: string]: unknown;
-  }>;
+  200: Array<ResourceOrder>;
 };
 
 export type OrderListApiV1ResourcesOrdersGetResponse =
@@ -1020,13 +1261,9 @@ export type OrderDetailApiV1ResourcesOrdersOrderIdGetError =
 
 export type OrderDetailApiV1ResourcesOrdersOrderIdGetResponses = {
   /**
-   * Response Order Detail Api V1 Resources Orders  Order Id  Get
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: unknown;
-  };
+  200: ResourceOrder;
 };
 
 export type OrderDetailApiV1ResourcesOrdersOrderIdGetResponse =
@@ -1045,9 +1282,7 @@ export type PaymentListApiV1ResourcesPaymentsGetResponses = {
    *
    * Successful Response
    */
-  200: Array<{
-    [key: string]: unknown;
-  }>;
+  200: Array<ResourcePayment>;
 };
 
 export type PaymentListApiV1ResourcesPaymentsGetResponse =
@@ -1066,9 +1301,7 @@ export type RefundListApiV1ResourcesRefundsGetResponses = {
    *
    * Successful Response
    */
-  200: Array<{
-    [key: string]: unknown;
-  }>;
+  200: Array<ResourceRefund>;
 };
 
 export type RefundListApiV1ResourcesRefundsGetResponse =
@@ -1087,9 +1320,7 @@ export type ProductListApiV1ResourcesProductsGetResponses = {
    *
    * Successful Response
    */
-  200: Array<{
-    [key: string]: unknown;
-  }>;
+  200: Array<ResourceProduct>;
 };
 
 export type ProductListApiV1ResourcesProductsGetResponse =

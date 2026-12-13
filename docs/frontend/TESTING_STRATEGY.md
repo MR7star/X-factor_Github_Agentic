@@ -55,7 +55,7 @@ Use mocked HTTP for frontend isolation and a separate optional test job with an 
 - Policy unavailable and missing citations.
 - Customer-specific data cache keys and no cross-customer cache reuse.
 
-Backend scopes should be corrected separately before React uses currently global product/inventory/warehouse resources in customer flows.
+F5.0 enforces ADMIN-only global product/inventory/warehouse reads. Future explorers must retain those API permissions; authorized order product details remain customer/scoped-approver data.
 
 ## Playwright end-to-end paths
 
@@ -107,3 +107,7 @@ F4.1's 24 Chromium tests include three dashboard-specific cases: all role dashbo
 Dashboard analytics component tests verify the session/range query contract and abort signal, role-specific headings, actual status and verification-attempt labels, accessible daily data table, range selection, loading, successful zero data, sanitized independent request errors, manual retry, and replacement with a different session key. The FastAPI-backed Playwright test signs in as Customer A, Customer B, an assigned approver, and an administrator, then checks exact persisted aggregate values and confirms a 7-day selection changes Customer B's result from two to one record. It also verifies recent activity and two verification attempts on a single execution.
 
 Additional Playwright checks inspect chart and status regions at 375, 768, 1024, 1440, and 1920 CSS pixels, no horizontal page overflow, keyboard operation of date/table details, absence of unexpected browser errors or external requests, and successful isolated backend response values. The 15 F4.2 visual captures live under ignored `web/test-results/f4.2/`; normal dashboard screenshots use isolated FastAPI data, while empty and error captures use explicit per-test mocked responses. Review these captures manually; automated assertions do not establish WCAG 2.2 AA conformance.
+
+## F5.0 contract regression tests
+
+Exact-money utility tests preserve zero, cents and storage-limit digits, distinguish missing values, and reject malformed display values. The isolated FastAPI Playwright resource test checks both customer accounts, scoped approver and admin through real authenticated HTTP requests, including denied global routes and cross-customer details, numeric compatibility and exact monetary fixtures. Existing 100 unit/component tests and 29 browser tests remain in the suite. Final counts and audit exceptions are recorded in the roadmap.
