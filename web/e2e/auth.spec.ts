@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import type { DashboardAnalyticsResponse } from "../src/api/generated";
 import { expect, test } from "./fixtures";
 
 type Role = "CUSTOMER" | "APPROVER" | "ADMIN";
@@ -8,6 +9,42 @@ type MockOptions = {
   roleForEmail?: (email: string) => Role;
   logoutStatus?: number;
 };
+
+function emptyAnalytics(): DashboardAnalyticsResponse {
+  const now = new Date();
+  const firstDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  firstDay.setUTCDate(firstDay.getUTCDate() - 29);
+  const statuses = [
+    "RUNNING",
+    "PAUSED_FOR_APPROVAL",
+    "COMPLETED",
+    "FAILED",
+    "NEEDS_CLARIFICATION",
+    "REQUIRES_APPROVAL",
+    "UNRESOLVED",
+    "LIMIT_REACHED",
+    "ESCALATED",
+    "CANCELLED",
+  ] as const;
+  return {
+    range_days: 30,
+    start_at: firstDay.toISOString(),
+    end_at: now.toISOString(),
+    timezone: "UTC",
+    total_executions: 0,
+    status_distribution: statuses.map((status) => ({ status, count: 0 })),
+    activity: Array.from({ length: 30 }, (_, index) => {
+      const day = new Date(firstDay);
+      day.setUTCDate(day.getUTCDate() + index);
+      return { date: day.toISOString().slice(0, 10), created_count: 0 };
+    }),
+    recent_executions: [],
+    verification_attempts: 0,
+    verification_outcomes: ["VERIFIED", "FAILED", "INCONCLUSIVE", "NOT_APPLICABLE"].map(
+      (status) => ({ status, count: 0 }),
+    ),
+  };
+}
 
 async function mockAuthApi(page: Page, options: MockOptions = {}) {
   const observations = {
@@ -76,6 +113,13 @@ async function mockAuthApi(page: Page, options: MockOptions = {}) {
       }),
     }),
   );
+  await page.route("**/api/v1/dashboard/analytics**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(emptyAnalytics()),
+    }),
+  );
   await page.route("**/api/v1/runtime", (route) =>
     route.fulfill({
       status: 200,
@@ -141,6 +185,30 @@ async function signIn(page: Page, email: string, password = testPassword()) {
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("textbox", { name: "Password" }).fill(password);
   await page.getByRole("textbox", { name: "Password" }).press("Enter");
+}
+
+async function horizontalOverflowDiagnostic(page: Page): Promise<true | string> {
+  return page.evaluate(() => {
+    const client = document.documentElement.clientWidth;
+    const scroll = document.documentElement.scrollWidth;
+    if (scroll <= client + 1) return true;
+    const overflowing = Array.from(document.querySelectorAll("body *"))
+      .map((element) => {
+        const bounds = element.getBoundingClientRect();
+        return {
+          tag: element.tagName,
+          className: element.getAttribute("class") ?? "",
+          label:
+            element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 60) ?? "",
+          left: Math.round(bounds.left),
+          right: Math.round(bounds.right),
+          width: Math.round(bounds.width),
+        };
+      })
+      .filter((element) => element.left < -1 || element.right > window.innerWidth + 1)
+      .slice(0, 12);
+    return JSON.stringify({ client, scroll, overflowing });
+  });
 }
 
 test("authenticates with the API profile, supports keyboard login and signs out", async ({
@@ -641,14 +709,7 @@ test("authenticated landing is keyboard accessible and responsive in both themes
   for (const width of [375, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
-    const dimensions = await page.evaluate(() => ({
-      client: document.documentElement.clientWidth,
-      scroll: document.documentElement.scrollWidth,
-    }));
-    expect(
-      dimensions.scroll,
-      `authenticated horizontal overflow at ${width}px`,
-    ).toBeLessThanOrEqual(dimensions.client + 1);
+    await expect.poll(() => horizontalOverflowDiagnostic(page)).toBe(true);
   }
   await themeControl.click();
   await page.getByRole("option", { name: "Dark" }).click();
@@ -762,7 +823,11 @@ test("desktop shell retains layout across sessions and supports account navigati
   expect(consoleErrors).toEqual([]);
   expect(
     unexpectedRequests.every((path) =>
-      ["/api/v1/dashboard/summary", "/api/v1/policy/readiness"].includes(path),
+      [
+        "/api/v1/dashboard/summary",
+        "/api/v1/dashboard/analytics",
+        "/api/v1/policy/readiness",
+      ].includes(path),
     ),
   ).toBe(true);
 });

@@ -15,6 +15,10 @@ import { AccountMenu } from "@/components/layout/account-menu";
 import { HomePage } from "@/routes/home-page";
 import { NotFoundPage } from "@/routes/not-found-page";
 
+// Authentication tests exercise protected dashboard routing, not chart rendering or analytics I/O.
+// The analytics feature has focused component and browser integration coverage.
+vi.mock("@/features/dashboard/analytics-section", () => ({ AnalyticsSection: () => null }));
+
 const futureExpiry = () => new Date(Date.now() + 60_000).toISOString();
 const testPassword = () => `test-${crypto.getRandomValues(new Uint32Array(3)).join("-")}`;
 
@@ -179,6 +183,12 @@ function renderRoutes(entry = "/login") {
     </ThemeProvider>,
   );
   return { ...view, queryClient };
+}
+
+function setCredentials(email: string) {
+  // Keystroke behavior is covered separately; lifecycle tests only need valid form state.
+  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: email } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: testPassword() } });
 }
 
 describe("authentication lifecycle and protected routing", () => {
@@ -457,8 +467,7 @@ describe("authentication lifecycle and protected routing", () => {
   it("keeps account caches isolated across logout and a second account login", async () => {
     const user = userEvent.setup();
     const view = renderRoutes();
-    await user.type(screen.getByLabelText("Email address"), "river@example.com");
-    await user.type(screen.getByLabelText("Password"), testPassword());
+    setCredentials("river@example.com");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     await screen.findByRole("heading", { name: "My Overview" });
     await waitFor(() =>
@@ -488,8 +497,7 @@ describe("authentication lifecycle and protected routing", () => {
     expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeVisible();
     await waitFor(() => expect(view.queryClient.getQueryCache().getAll()).toHaveLength(0));
 
-    await user.type(screen.getByLabelText("Email address"), "avery@example.com");
-    await user.type(screen.getByLabelText("Password"), testPassword());
+    setCredentials("avery@example.com");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("avery@example.com")).toBeVisible();
     expect(screen.queryByText("river@example.com")).not.toBeInTheDocument();
@@ -520,8 +528,7 @@ describe("authentication lifecycle and protected routing", () => {
     vi.stubGlobal("fetch", vi.fn(responseForAuth({ logoutStatus: 503 })));
     const user = userEvent.setup();
     renderRoutes();
-    await user.type(screen.getByLabelText("Email address"), "river@example.com");
-    await user.type(screen.getByLabelText("Password"), testPassword());
+    setCredentials("river@example.com");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     await screen.findByRole("heading", { name: "My Overview" });
     await user.click(screen.getByRole("button", { name: "Account menu" }));

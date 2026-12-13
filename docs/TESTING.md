@@ -31,6 +31,12 @@ The Stage 9 release run passed **178 tests with 89% total coverage across `backe
 
 Runtime/readiness regression coverage also verifies that liveness avoids database initialization, SQLite readiness does not create absent files/directories, and authenticated runtime/provider status routes do not call AI clients. Runtime and policy readiness are checked against valid, empty, missing, corrupt, stale, provider-incompatible, and dimension-incompatible synthetic FAISS indexes using temporary databases. Dashboard summary tests compare empty, customer-owned, approver-scoped, and administrator-global counts against persisted rows. All test data remains under pytest temporary paths.
 
+## F4.2 analytics verification
+
+Analytics API tests use only Alembic-migrated temporary SQLite files. They assert exact customer A/customer B/assigned approver/admin totals, empty approver scope, current status distributions, zero-filled date buckets, verification-attempt counts (including multiple attempts on one execution), validation of the 7/30/90-day presets, half-open UTC boundaries under a fixed injected clock, recent-activity limits and deterministic tie ordering, authentication, and omission of raw request/checkpoint fields. The isolated Playwright FastAPI harness persists synthetic records with different customers, statuses, and UTC ages; it verifies actual API aggregate values and date-range changes from the browser. Mocked responses are used only for controlled analytics empty and independent-failure states.
+
+No migration or database index is introduced. The recorded isolated SQLite query plan scans execution rows for grouped aggregation and scans/sorts matching execution rows for recent activity; temporary B-trees are used for grouping/order. This is a documented scale limitation because the proposed `(created_at, id)` index was declined for this stage. Tests never open the development database or persistent policy index.
+
 ## CI
 
 `.github/workflows/ci.yml` installs Python 3.12, checks dependency consistency and Python compilation, runs pytest with coverage reporting, verifies Alembic upgrades/check/downgrade/re-upgrade against `/tmp` SQLite, and builds both Docker images. The workflow requires no OpenAI API key. It has not been run on GitHub from this local task; a local YAML parse or image build is not a remote CI result.

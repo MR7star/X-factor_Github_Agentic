@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { lazy, Suspense } from "react";
 import {
   Activity,
   Bot,
@@ -29,6 +30,12 @@ import type {
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState } from "@/components/shared/states";
+
+const AnalyticsSection = lazy(() =>
+  import("@/features/dashboard/analytics-section").then(({ AnalyticsSection }) => ({
+    default: AnalyticsSection,
+  })),
+);
 
 const metricSpec = [
   ["executions", "Executions", "Requests and operational executions", Workflow],
@@ -194,6 +201,16 @@ function Dashboard({
           );
         })}
       </div>
+      <Suspense
+        fallback={
+          <div className="mt-6">
+            <div className="h-5 w-48 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+            <div className="mt-3 h-64 animate-pulse rounded-xl border border-border bg-card motion-reduce:animate-none" />
+          </div>
+        }
+      >
+        <AnalyticsSection account={account} sessionId={sessionId} />
+      </Suspense>
       {summary.isSuccess && Object.values(summary.data).every((n) => n === 0) && (
         <div className="mt-4">
           <EmptyState

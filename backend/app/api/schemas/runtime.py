@@ -1,7 +1,9 @@
 """Typed non-secret runtime, policy-readiness and dashboard responses."""
 
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -75,3 +77,62 @@ class DashboardSummaryResponse(BaseModel):
     orders: int = Field(ge=0)
     payments: int = Field(ge=0)
     refunds: int = Field(ge=0)
+
+
+class PersistedExecutionStatus(StrEnum):
+    """Statuses persisted by the agent execution lifecycle."""
+
+    RUNNING = "RUNNING"
+    PAUSED_FOR_APPROVAL = "PAUSED_FOR_APPROVAL"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    NEEDS_CLARIFICATION = "NEEDS_CLARIFICATION"
+    REQUIRES_APPROVAL = "REQUIRES_APPROVAL"
+    UNRESOLVED = "UNRESOLVED"
+    LIMIT_REACHED = "LIMIT_REACHED"
+    ESCALATED = "ESCALATED"
+    CANCELLED = "CANCELLED"
+
+
+class VerificationOutcome(StrEnum):
+    VERIFIED = "VERIFIED"
+    FAILED = "FAILED"
+    INCONCLUSIVE = "INCONCLUSIVE"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+
+
+class ExecutionStatusCount(BaseModel):
+    status: PersistedExecutionStatus
+    count: int = Field(ge=0)
+
+
+class VerificationOutcomeCount(BaseModel):
+    status: VerificationOutcome
+    count: int = Field(ge=0)
+
+
+class ExecutionActivityBucket(BaseModel):
+    date: date
+    created_count: int = Field(ge=0)
+
+
+class RecentExecutionActivity(BaseModel):
+    execution_id: UUID
+    status: PersistedExecutionStatus
+    created_at: datetime
+    updated_at: datetime
+
+
+class DashboardAnalyticsResponse(BaseModel):
+    """Role-scoped record counts for a bounded UTC calendar-date window."""
+
+    range_days: Literal[7, 30, 90]
+    start_at: datetime
+    end_at: datetime
+    timezone: Literal["UTC"] = "UTC"
+    total_executions: int = Field(ge=0)
+    status_distribution: list[ExecutionStatusCount]
+    activity: list[ExecutionActivityBucket]
+    recent_executions: list[RecentExecutionActivity]
+    verification_attempts: int = Field(ge=0)
+    verification_outcomes: list[VerificationOutcomeCount]

@@ -20,6 +20,54 @@ export type ConfigurationStatus = "configured" | "missing";
 export type ConnectivityStatus = "not_applicable" | "unknown";
 
 /**
+ * DashboardAnalyticsResponse
+ *
+ * Role-scoped record counts for a bounded UTC calendar-date window.
+ */
+export type DashboardAnalyticsResponse = {
+  /**
+   * Range Days
+   */
+  range_days: 7 | 30 | 90;
+  /**
+   * Start At
+   */
+  start_at: string;
+  /**
+   * End At
+   */
+  end_at: string;
+  /**
+   * Timezone
+   */
+  timezone?: "UTC";
+  /**
+   * Total Executions
+   */
+  total_executions: number;
+  /**
+   * Status Distribution
+   */
+  status_distribution: Array<ExecutionStatusCount>;
+  /**
+   * Activity
+   */
+  activity: Array<ExecutionActivityBucket>;
+  /**
+   * Recent Executions
+   */
+  recent_executions: Array<RecentExecutionActivity>;
+  /**
+   * Verification Attempts
+   */
+  verification_attempts: number;
+  /**
+   * Verification Outcomes
+   */
+  verification_outcomes: Array<VerificationOutcomeCount>;
+};
+
+/**
  * DashboardSummaryResponse
  */
 export type DashboardSummaryResponse = {
@@ -53,6 +101,20 @@ export type DecisionRequest = {
    * Reason
    */
   reason?: string;
+};
+
+/**
+ * ExecutionActivityBucket
+ */
+export type ExecutionActivityBucket = {
+  /**
+   * Date
+   */
+  date: string;
+  /**
+   * Created Count
+   */
+  created_count: number;
 };
 
 /**
@@ -90,6 +152,17 @@ export type ExecutionPage = {
    * Total
    */
   total: number;
+};
+
+/**
+ * ExecutionStatusCount
+ */
+export type ExecutionStatusCount = {
+  status: PersistedExecutionStatus;
+  /**
+   * Count
+   */
+  count: number;
 };
 
 /**
@@ -187,6 +260,23 @@ export type LoginRequest = {
 };
 
 /**
+ * PersistedExecutionStatus
+ *
+ * Statuses persisted by the agent execution lifecycle.
+ */
+export type PersistedExecutionStatus =
+  | "RUNNING"
+  | "PAUSED_FOR_APPROVAL"
+  | "COMPLETED"
+  | "FAILED"
+  | "NEEDS_CLARIFICATION"
+  | "REQUIRES_APPROVAL"
+  | "UNRESOLVED"
+  | "LIMIT_REACHED"
+  | "ESCALATED"
+  | "CANCELLED";
+
+/**
  * PolicyCategory
  */
 export type PolicyCategory =
@@ -269,6 +359,25 @@ export type ReadinessResponse = {
    * Database
    */
   database: string;
+};
+
+/**
+ * RecentExecutionActivity
+ */
+export type RecentExecutionActivity = {
+  /**
+   * Execution Id
+   */
+  execution_id: string;
+  status: PersistedExecutionStatus;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Updated At
+   */
+  updated_at: string;
 };
 
 /**
@@ -378,6 +487,22 @@ export type ValidationError = {
   ctx?: {
     [key: string]: unknown;
   };
+};
+
+/**
+ * VerificationOutcome
+ */
+export type VerificationOutcome = "VERIFIED" | "FAILED" | "INCONCLUSIVE" | "NOT_APPLICABLE";
+
+/**
+ * VerificationOutcomeCount
+ */
+export type VerificationOutcomeCount = {
+  status: VerificationOutcome;
+  /**
+   * Count
+   */
+  count: number;
 };
 
 export type HealthCheckHealthGetData = {
@@ -1226,6 +1351,40 @@ export type SummaryApiV1DashboardSummaryGetResponses = {
 
 export type SummaryApiV1DashboardSummaryGetResponse =
   SummaryApiV1DashboardSummaryGetResponses[keyof SummaryApiV1DashboardSummaryGetResponses];
+
+export type AnalyticsApiV1DashboardAnalyticsGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Range Days
+     *
+     * UTC calendar window: 7, 30, or 90 days
+     */
+    range_days?: number;
+  };
+  url: "/api/v1/dashboard/analytics";
+};
+
+export type AnalyticsApiV1DashboardAnalyticsGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type AnalyticsApiV1DashboardAnalyticsGetError =
+  AnalyticsApiV1DashboardAnalyticsGetErrors[keyof AnalyticsApiV1DashboardAnalyticsGetErrors];
+
+export type AnalyticsApiV1DashboardAnalyticsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: DashboardAnalyticsResponse;
+};
+
+export type AnalyticsApiV1DashboardAnalyticsGetResponse =
+  AnalyticsApiV1DashboardAnalyticsGetResponses[keyof AnalyticsApiV1DashboardAnalyticsGetResponses];
 
 export type RuntimeInfoApiV1RuntimeGetData = {
   body?: never;

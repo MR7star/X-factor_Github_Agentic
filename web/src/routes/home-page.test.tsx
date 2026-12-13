@@ -6,6 +6,8 @@ import { useAuth } from "@/features/auth/auth-context";
 import { apiRequest, publicStatusRequest } from "@/api/client";
 
 vi.mock("@/features/auth/auth-context", () => ({ useAuth: vi.fn() }));
+// Analytics rendering and request behavior are verified in the focused feature tests.
+vi.mock("@/features/dashboard/analytics-section", () => ({ AnalyticsSection: () => null }));
 vi.mock("@/api/client", () => ({
   apiRequest: vi.fn(),
   publicStatusRequest: vi.fn(),
@@ -31,6 +33,35 @@ const runtime = {
   policy_index_status: "ready",
   policy_index_ready: true,
   live_ai: false,
+};
+const analytics = {
+  range_days: 30,
+  start_at: "2026-12-01T00:00:00Z",
+  end_at: "2026-12-13T12:00:00Z",
+  timezone: "UTC",
+  total_executions: 0,
+  status_distribution: [
+    "RUNNING",
+    "PAUSED_FOR_APPROVAL",
+    "COMPLETED",
+    "FAILED",
+    "NEEDS_CLARIFICATION",
+    "REQUIRES_APPROVAL",
+    "UNRESOLVED",
+    "LIMIT_REACHED",
+    "ESCALATED",
+    "CANCELLED",
+  ].map((status) => ({ status, count: 0 })),
+  activity: Array.from({ length: 30 }, (_, index) => ({
+    date: `2026-12-${String(index + 1).padStart(2, "0")}`,
+    created_count: 0,
+  })),
+  recent_executions: [],
+  verification_attempts: 0,
+  verification_outcomes: ["VERIFIED", "FAILED", "INCONCLUSIVE", "NOT_APPLICABLE"].map((status) => ({
+    status,
+    count: 0,
+  })),
 };
 
 function mount(role: "CUSTOMER" | "APPROVER" | "ADMIN") {
@@ -58,19 +89,21 @@ describe("role dashboards", () => {
     vi.mocked(apiRequest).mockImplementation(async (path) =>
       path === "/api/v1/dashboard/summary"
         ? summary
-        : path === "/api/v1/runtime"
-          ? runtime
-          : ({
-              status: "ready",
-              retrieval_mode: "demo",
-              index_status: "ready",
-              index_ready: true,
-              embedding_provider: "fake",
-              embedding_model: "hash",
-              embedding_dimension: 384,
-              embedding_configuration: "configured",
-              embedding_connectivity: "not_applicable",
-            } as never),
+        : path === "/api/v1/dashboard/analytics"
+          ? analytics
+          : path === "/api/v1/runtime"
+            ? runtime
+            : ({
+                status: "ready",
+                retrieval_mode: "demo",
+                index_status: "ready",
+                index_ready: true,
+                embedding_provider: "fake",
+                embedding_model: "hash",
+                embedding_dimension: 384,
+                embedding_configuration: "configured",
+                embedding_connectivity: "not_applicable",
+              } as never),
     );
     vi.mocked(publicStatusRequest).mockImplementation(async (path) =>
       path === "/health"

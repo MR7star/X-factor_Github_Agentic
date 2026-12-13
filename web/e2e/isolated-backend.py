@@ -2,6 +2,7 @@
 
 import os
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 import socket
 
@@ -24,7 +25,15 @@ def main() -> None:
 
     from backend.app.auth.security import hash_password
     from backend.app.main import app
-    from backend.app.models import AgentExecution, AppUser, Customer, Order, Payment, Refund
+    from backend.app.models import (
+        AgentExecution,
+        AppUser,
+        Customer,
+        Order,
+        Payment,
+        Refund,
+        VerificationRecord,
+    )
     from starlette.responses import PlainTextResponse
 
     accounts = json.loads(os.environ["XF_E2E_ACCOUNTS"])
@@ -60,8 +69,11 @@ def main() -> None:
         )
         session.add_all([customer_user_a, customer_user_b, approver, admin, smoke_admin])
         session.flush()
+        now = datetime.now(UTC).replace(microsecond=0)
         for owner, counts in ((customer_a, 1), (customer_b, 2)):
             for number in range(counts):
+                age_days = 2 if owner is customer_a else (15 if number == 0 else 3)
+                created_at = now - timedelta(days=age_days)
                 order = Order(
                     customer=owner,
                     order_number=f"E2E-{owner.name[-1]}-{number}",
@@ -69,16 +81,38 @@ def main() -> None:
                 )
                 session.add(order)
                 user = customer_user_a if owner is customer_a else customer_user_b
-                session.add(
-                    AgentExecution(
-                        customer=owner,
-                        initiated_by_user_id=user.id,
-                        status="PAUSED_FOR_APPROVAL" if number == 0 else "COMPLETED",
-                        original_request="isolated dashboard fixture",
-                        checkpoint_json="{}",
-                    )
+                execution = AgentExecution(
+                    customer=owner,
+                    initiated_by_user_id=user.id,
+                    status="PAUSED_FOR_APPROVAL" if number == 0 else "COMPLETED",
+                    original_request="isolated dashboard fixture",
+                    checkpoint_json="{}",
+                    created_at=created_at,
+                    updated_at=created_at,
                 )
+                session.add(execution)
                 session.flush()
+                if owner is customer_b and number == 1:
+                    session.add_all(
+                        [
+                            VerificationRecord(
+                                execution_id=execution.id,
+                                customer_id=owner.id,
+                                verification_type="READ_ONLY",
+                                status="VERIFIED",
+                                attempt_number=1,
+                                verified_at=created_at,
+                            ),
+                            VerificationRecord(
+                                execution_id=execution.id,
+                                customer_id=owner.id,
+                                verification_type="READ_ONLY",
+                                status="INCONCLUSIVE",
+                                attempt_number=2,
+                                verified_at=created_at,
+                            ),
+                        ]
+                    )
                 payment = Payment(
                     order=order,
                     amount=1000,

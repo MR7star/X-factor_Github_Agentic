@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,9 @@ import { App } from "@/app/app";
 import { AppProviders } from "@/app/providers";
 import { appRoutes } from "@/app/routes";
 import { navigationFor, plannedFeaturesFor, protectedFeatureRoutes } from "./navigation";
+
+// Keep shell/navigation tests independent from analytics chart rendering and requests.
+vi.mock("@/features/dashboard/analytics-section", () => ({ AnalyticsSection: () => null }));
 
 const email = "shell@example.invalid";
 
@@ -86,8 +89,10 @@ function renderWorkspace(route = "/", role: AuthenticatedRole = "CUSTOMER", acco
 
 async function signIn(user: ReturnType<typeof userEvent.setup>, accountEmail = email) {
   await screen.findByRole("heading", { name: "Welcome back" });
-  await user.type(screen.getByLabelText("Email address"), accountEmail);
-  await user.type(screen.getByLabelText("Password"), crypto.randomUUID());
+  // Auth form typing and validation are exercised in auth-provider.test.tsx. Keep shell tests
+  // focused on routing and layout instead of dispatching dozens of unrelated keystroke events.
+  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: accountEmail } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: crypto.randomUUID() } });
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByRole("navigation", { name: "Application" });
 }
