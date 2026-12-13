@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { AccountMenu } from "./account-menu";
 import { AppSidebar } from "./app-sidebar";
 import { Breadcrumbs } from "./breadcrumbs";
+import { OperationsIndicator } from "./operations-indicator";
 
 const sidebarKey = "xfactor-sidebar-collapsed";
 const desktopViewport = "(min-width: 64rem)";
@@ -34,10 +35,12 @@ function readSidebarPreference() {
 
 export function AppShell() {
   const { state } = useAuth();
-  return state.status === "authenticated" ? <ShellFrame account={state.account} /> : null;
+  return state.status === "authenticated" ? (
+    <ShellFrame account={state.account} sessionId={state.sessionId} />
+  ) : null;
 }
 
-function ShellFrame({ account }: { account: AuthenticatedAccount }) {
+function ShellFrame({ account, sessionId }: { account: AuthenticatedAccount; sessionId: string }) {
   const [collapsed, setCollapsed] = useState(readSidebarPreference);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -187,6 +190,7 @@ function ShellFrame({ account }: { account: AuthenticatedAccount }) {
               </kbd>
             </Button>
             <NotificationCenter />
+            <OperationsIndicator sessionId={sessionId} />
             <ThemeSwitcher compact />
             <span aria-hidden="true" className="hidden h-6 border-l border-border sm:block" />
             <AccountMenu account={account} />

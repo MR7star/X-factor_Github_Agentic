@@ -26,6 +26,7 @@ Cover API response parsing (JSON, empty `204`, malformed response), HTTP and net
 F4.0 does not add dashboard UI tests or visualizations. Backend/API integration coverage now verifies generated runtime, policy-readiness, and dashboard response schemas, all authenticated runtime roles, scoped persisted counters, and matching index status across runtime and policy readiness. Contract changes are generated from an isolated FastAPI OpenAPI app and checked with `npm run api:types:check`; frontend component/E2E baselines remain unchanged.
 
 F4.0 final frontend run on 2026-12-13: `npm ci`, lint, typecheck, **84/84 unit/component tests**, coverage (**88.85% statements, 80.48% branches, 89.58% functions, 92.35% lines**), build (no warnings), **21/21 Playwright tests**, formatting, `npm ls --depth=0`, and OpenAPI drift all passed. Runtime audit found 0 vulnerabilities; full audit retains the documented moderate development-only OpenAPI generator advisory. No frontend dashboard UI was added.
+
 - Responsive shell: nav collapse, dialog focus, keyboard access, reduced motion, theme tokens.
 
 ## F3.1 shell and browser isolation
@@ -92,3 +93,11 @@ Unit tests cover command registry roles, availability, safe internal destination
 The F3.3 E2E flow verifies header and shortcut palette opening, route/action search, role-specific commands, notification empty/history states and actual clipboard feedback, account-switch clearing, and responsive header/palette/notification layouts. It captures the 12 required states under ignored `web/test-results/f3.3/` output. Responsive widths are 375, 768, 1024, 1440, and 1920 CSS pixels. These automated checks do not replace manual screen-reader and contrast assessment.
 
 F3.3 final run: **84 tests across 16 files passed** with **88.85% statement, 80.48% branch, 89.58% function, and 92.35% line coverage**. Playwright passed **21 tests**, including the temporary FastAPI integration. One initial parallel run had a single 5-second test timeout; the full coverage and subsequent full runs passed, and three isolated targeted repeats passed without changing timeouts or assertions. See the roadmap record for audit and bundle results.
+
+## F4.1 dashboard integration
+
+Dashboard unit tests cover scoped metric labels, zero versus unavailable values, administrator runtime fields, fixed public health paths without bearer credentials, and service-status interpretation. Only a readiness `503` maps to database degradation; both network failures map to unreachable, and other request errors remain status-check failures.
+
+The isolated FastAPI browser harness provisions two customers with different counts, an approver scoped to only one customer, and an administrator with the authorized aggregate. Real browser tests verify rendered counts across roles and account switches, runtime DEMO state, health/readiness, login/profile/logout/revocation, and role restrictions. Mocked Playwright responses separately cover loading, runtime failure, and database-readiness `503`. Public health requests are asserted to omit Authorization. Dashboard query keys include session IDs so account replacement cannot reuse old metrics.
+
+F4.1's 24 Chromium tests include three dashboard-specific cases: all role dashboards in both themes with genuine isolated backend data, mobile plus loading/independent error/degraded states, and horizontal-overflow checks at 375, 768, 1024, 1440, and 1920 CSS pixels. The 12 reviewed captures are under ignored `web/test-results/f4.1/`. These are browser checks, not a formal WCAG or assistive-technology audit. Final frontend coverage and remaining audit findings are recorded in `IMPLEMENTATION_ROADMAP.md`.

@@ -20,6 +20,7 @@ export default defineConfig({
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
     setupFiles: ["./src/test/setup.ts"],
     css: true,
+    maxWorkers: 2,
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "lcov"],

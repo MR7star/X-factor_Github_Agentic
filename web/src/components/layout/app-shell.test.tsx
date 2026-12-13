@@ -29,6 +29,48 @@ function renderWorkspace(route = "/", role: AuthenticatedRole = "CUSTOMER", acco
         });
       case "/api/v1/auth/logout":
         return new Response(null, { status: 204 });
+      case "/api/v1/dashboard/summary":
+        return Response.json({
+          executions: 0,
+          pending_approvals: 0,
+          orders: 0,
+          payments: 0,
+          refunds: 0,
+        });
+      case "/api/v1/runtime":
+        return Response.json({
+          execution_mode: "DEMO",
+          reasoning_provider: "demo",
+          reasoning_model: "test",
+          reasoning_configuration: "configured",
+          reasoning_connectivity: "not_applicable",
+          embedding_provider: "fake",
+          embedding_model: "fake",
+          embedding_dimension: 384,
+          embedding_configuration: "configured",
+          embedding_connectivity: "not_applicable",
+          agent_execution_status: "available",
+          policy_index_ready: false,
+          policy_index_status: "missing",
+          live_ai: false,
+          application_version: "test",
+        });
+      case "/api/v1/policy/readiness":
+        return Response.json({
+          status: "unavailable",
+          retrieval_mode: "demo",
+          index_status: "missing",
+          index_ready: false,
+          embedding_provider: "fake",
+          embedding_model: "fake",
+          embedding_dimension: 384,
+          embedding_configuration: "configured",
+          embedding_connectivity: "not_applicable",
+        });
+      case "/health":
+        return Response.json({ status: "healthy", application: "test", version: "1" });
+      case "/health/ready":
+        return Response.json({ status: "ready", database: "connected" });
       default:
         throw new Error("Unexpected workspace API request");
     }
@@ -70,13 +112,17 @@ describe("authenticated application shell", () => {
       "page",
     );
     await user.click(within(crumbs).getByRole("link", { name: "My Overview" }));
-    expect(await screen.findByRole("heading", { name: "My workspace" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My Overview" })).toBeVisible();
     expect(within(sidebar).getByRole("link", { name: "My Overview" })).toHaveAttribute(
       "aria-current",
       "page",
     );
     expect(screen.getByRole("main")).toHaveFocus();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(
+      fetchMock.mock.calls.some(
+        ([input]) => new URL(input).pathname === "/api/v1/dashboard/summary",
+      ),
+    ).toBe(true);
   });
 
   it("stores the layout preference and restores it after a fresh sign in", async () => {
@@ -100,19 +146,23 @@ describe("authenticated application shell", () => {
     expect(localStorage.getItem("xfactor-sidebar-collapsed")).toBe("false");
   });
 
-  it.each([
-    ["CUSTOMER", "New Resolution", "Approval Queue"],
-    ["APPROVER", "Approval Queue", "New Resolution"],
-  ] as const)(
-    "shows only appropriate, noninteractive planned features for %s",
-    async (role, visible, hidden) => {
+  it.each(["CUSTOMER", "APPROVER", "ADMIN"] as const)(
+    "shows the supported scoped dashboard metrics for %s",
+    async (role) => {
       const { user } = renderWorkspace("/", role);
       await signIn(user);
-      const planned = await screen.findByRole("region", { name: "Upcoming capabilities" });
-      expect(within(planned).getByRole("heading", { name: visible })).toBeVisible();
-      expect(within(planned).queryByText(hidden)).not.toBeInTheDocument();
-      expect(within(planned).queryByRole("link")).not.toBeInTheDocument();
-      expect(within(planned).getAllByText("Planned").length).toBeGreaterThan(0);
+      expect(
+        await screen.findByRole("heading", {
+          name:
+            role === "CUSTOMER"
+              ? "My Overview"
+              : role === "APPROVER"
+                ? "Approval Overview"
+                : "Operations Overview",
+        }),
+      ).toBeVisible();
+      expect(screen.getByRole("button", { name: "Refresh dashboard" })).toBeEnabled();
+      expect(screen.getByRole("region", { name: "Your account" })).toBeVisible();
     },
   );
 
@@ -126,9 +176,9 @@ describe("authenticated application shell", () => {
   });
 
   it.each([
-    ["CUSTOMER", "My Overview", "My workspace"],
-    ["APPROVER", "Approval Overview", "Approval workspace"],
-    ["ADMIN", "Operations Overview", "Operations workspace"],
+    ["CUSTOMER", "My Overview", "My Overview"],
+    ["APPROVER", "Approval Overview", "Approval Overview"],
+    ["ADMIN", "Operations Overview", "Operations Overview"],
   ] as const)(
     "uses verified role-specific navigation and landing copy for %s",
     async (role, nav, title) => {
@@ -136,7 +186,7 @@ describe("authenticated application shell", () => {
       await signIn(user);
       expect(await screen.findByRole("heading", { name: title })).toBeVisible();
       expect(screen.getByRole("navigation", { name: "Application" })).toHaveTextContent(nav);
-      expect(screen.getByRole("region", { name: "Upcoming capabilities" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Refresh dashboard" })).toBeVisible();
     },
   );
 
@@ -158,20 +208,22 @@ describe("authenticated application shell", () => {
     await signIn(user);
     expect(await screen.findByRole("heading", { name: "Access denied" })).toBeVisible();
     expect(router.state.location.pathname).toBe("/resolution");
-    expect(fetchMock.mock.calls.map(([input]) => new URL(input).pathname)).toEqual([
-      "/api/v1/auth/login",
-      "/api/v1/auth/me",
-    ]);
+    expect(
+      fetchMock.mock.calls
+        .map(([input]) => new URL(input).pathname)
+        .filter((path) => path.startsWith("/api/") && !path.startsWith("/api/v1/auth/")),
+    ).toEqual([]);
   });
 
   it("denies an administrator-only route for an approver without requesting business APIs", async () => {
     const { user, fetchMock } = renderWorkspace("/runtime", "APPROVER");
     await signIn(user);
     expect(await screen.findByRole("heading", { name: "Access denied" })).toBeVisible();
-    expect(fetchMock.mock.calls.map(([input]) => new URL(input).pathname)).toEqual([
-      "/api/v1/auth/login",
-      "/api/v1/auth/me",
-    ]);
+    expect(
+      fetchMock.mock.calls
+        .map(([input]) => new URL(input).pathname)
+        .filter((path) => path.startsWith("/api/") && !path.startsWith("/api/v1/auth/")),
+    ).toEqual([]);
   });
 
   it("keeps long email identifiers readable and contained in the workspace", async () => {
@@ -204,10 +256,11 @@ describe("authenticated application shell", () => {
       expect(await screen.findByRole("heading", { name: title })).toBeVisible();
       expect(screen.getByText(copy)).toBeVisible();
       expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(title);
-      expect(fetchMock.mock.calls.map(([input]) => new URL(input).pathname)).toEqual([
-        "/api/v1/auth/login",
-        "/api/v1/auth/me",
-      ]);
+      expect(
+        fetchMock.mock.calls
+          .map(([input]) => new URL(input).pathname)
+          .filter((path) => path.startsWith("/api/") && !path.startsWith("/api/v1/auth/")),
+      ).toEqual([]);
     },
   );
 

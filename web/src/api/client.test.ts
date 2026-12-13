@@ -3,6 +3,7 @@ import {
   ApiError,
   StaleSessionError,
   apiRequest,
+  publicStatusRequest,
   getMemoryAccessToken,
   setMemoryAccessToken,
   setUnauthorizedHandler,
@@ -17,6 +18,28 @@ describe("central API client", () => {
     setMemoryAccessToken(null);
     setUnauthorizedHandler(undefined);
     vi.stubGlobal("fetch", vi.fn());
+  });
+
+  it("limits public status requests to same-origin paths and sends no bearer token", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ status: "healthy" }));
+    setMemoryAccessToken("private-token");
+    await publicStatusRequest("/health");
+    const [input, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(input)).toBe(`${window.location.origin}/health`);
+    expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+    await expect(publicStatusRequest("/api/v1/runtime" as "/health")).rejects.toMatchObject({
+      kind: "invalid_request",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports database readiness 503 without treating it as unreachable", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ status: "unhealthy" }, 503));
+    await expect(publicStatusRequest("/health/ready")).rejects.toMatchObject({
+      kind: "unavailable",
+      status: 503,
+    });
   });
 
   afterEach(() => {

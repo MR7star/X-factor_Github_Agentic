@@ -15,10 +15,13 @@ test("uses the same-origin Vite proxy for isolated FastAPI login, profile and to
   }
 
   const profileRequests: string[] = [];
+  const publicHeaders: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/api/v1/auth/me")) {
       profileRequests.push(request.headers().authorization ?? "");
     }
+    if (request.url().endsWith("/health") || request.url().endsWith("/health/ready"))
+      publicHeaders.push(request.headers().authorization ?? "");
   });
 
   await page.goto("/");
@@ -42,10 +45,11 @@ test("uses the same-origin Vite proxy for isolated FastAPI login, profile and to
     await page.reload();
     expect(response.status()).toBe(200);
   }
-  await expect(page.getByRole("heading", { name: "Operations workspace" })).toBeVisible();
-  const account = page.getByRole("region", { name: "Your account" });
-  await expect(account.getByText(email)).toBeVisible();
-  await expect(account.getByText("Administrator", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operations Overview" })).toBeVisible();
+  await expect(page.getByRole("article", { name: "Executions metric" })).toContainText("3");
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
+  await expect.poll(() => publicHeaders.length).toBeGreaterThan(0);
+  expect(publicHeaders.every((value) => value === "")).toBe(true);
   expect(profileRequests).toHaveLength(1);
   expect(profileRequests[0]).toMatch(/^Bearer\s+.+/);
   const authenticatedToken = profileRequests[0]?.replace(/^Bearer\s+/, "") ?? "";
@@ -68,9 +72,47 @@ test("isolated FastAPI confirms customer, approver and administrator identities"
 }) => {
   const { accounts } = isolatedSession();
   const cases = [
-    { role: "CUSTOMER" as const, heading: "My workspace", deniedPath: "/approvals" },
-    { role: "APPROVER" as const, heading: "Approval workspace", allowedPath: "/approvals" },
-    { role: "ADMIN" as const, heading: "Operations workspace", deniedPath: "/resolution" },
+    {
+      role: "CUSTOMER" as const,
+      heading: "My Overview",
+      displayRole: "Customer",
+      executions: "1",
+      orders: "1",
+      payments: "1",
+      refunds: "1",
+      deniedPath: "/approvals",
+    },
+    {
+      role: "CUSTOMER_B" as const,
+      heading: "My Overview",
+      displayRole: "Customer",
+      executions: "2",
+      orders: "2",
+      payments: "2",
+      refunds: "2",
+    },
+    {
+      role: "APPROVER" as const,
+      heading: "Approval Overview",
+      displayRole: "Approver",
+      executions: "1",
+      orders: "1",
+      payments: "1",
+      refunds: "1",
+      pending: "1",
+      allowedPath: "/approvals",
+    },
+    {
+      role: "ADMIN" as const,
+      heading: "Operations Overview",
+      displayRole: "Administrator",
+      executions: "3",
+      orders: "3",
+      payments: "3",
+      refunds: "3",
+      pending: "2",
+      deniedPath: "/resolution",
+    },
   ];
   const businessRequests: string[] = [];
   page.on("request", (request) => {
@@ -86,9 +128,27 @@ test("isolated FastAPI confirms customer, approver and administrator identities"
     await page.getByRole("textbox", { name: "Password" }).fill(accounts[testCase.role].password);
     await page.getByRole("textbox", { name: "Password" }).press("Enter");
     await expect(page.getByRole("heading", { name: testCase.heading })).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Your account" }).getByText(accounts[testCase.role].email),
-    ).toBeVisible();
+    const accountPanel = page.getByRole("region", { name: "Your account" });
+    await expect(accountPanel.getByText(accounts[testCase.role].email)).toBeVisible();
+    await expect(accountPanel.getByText(testCase.displayRole, { exact: true })).toBeVisible();
+    await expect(page.getByRole("article", { name: "Executions metric" })).toContainText(
+      testCase.executions,
+    );
+    await expect(page.getByRole("article", { name: "Orders metric" })).toContainText(
+      testCase.orders,
+    );
+    await expect(page.getByRole("article", { name: "Payments metric" })).toContainText(
+      testCase.payments,
+    );
+    await expect(page.getByRole("article", { name: "Refunds metric" })).toContainText(
+      testCase.refunds,
+    );
+    if (testCase.pending)
+      await expect(page.getByRole("article", { name: "Pending approvals metric" })).toContainText(
+        testCase.pending,
+      );
+    if (testCase.role === "ADMIN")
+      await expect(page.getByText(/Simulation \(DEMO\)/)).toBeVisible();
 
     if (testCase.deniedPath) {
       await page.goto(testCase.deniedPath);
@@ -110,5 +170,6 @@ test("isolated FastAPI confirms customer, approver and administrator identities"
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login$/);
   }
-  expect(businessRequests).toEqual([]);
+  expect(businessRequests).toContain("/api/v1/dashboard/summary");
+  expect(businessRequests).toContain("/api/v1/runtime");
 });

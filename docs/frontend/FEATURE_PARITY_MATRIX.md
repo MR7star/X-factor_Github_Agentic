@@ -63,3 +63,7 @@ Only then propose Streamlit retirement as a separately reviewed change.
 ## F3.3 shared interactions
 
 F3.3 adds application-only command search, role-filtered navigation/actions, session-local notification history and real clipboard feedback, reusable confirmation/async primitives, and responsive authenticated-header controls. It adds no enterprise workflow, persistent notification service, fake business record, or global enterprise search. The current clipboard feedback is the only production event source; future modules can publish real outcomes through the session-bound interaction provider.
+
+## F4.1 dashboard implementation note
+
+The React Overview now consumes the existing scoped dashboard summary, runtime, policy readiness, and public health/readiness endpoints. Metric meanings are documented in [API contracts](API_CONTRACTS.md#f41-dashboard-field-mapping). Dashboard counters are available to all authenticated roles under backend scope; only admin sees provider runtime detail. Customer and approver workspaces do not expose enterprise-wide counts. Request submission, approval decisions, record exploration, and analytics remain deferred. The dashboard does not expose monetary totals or inferred trends.

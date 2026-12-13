@@ -222,3 +222,35 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     if (timeout !== undefined) window.clearTimeout(timeout);
   }
 }
+
+/** Public health routes are restricted to the same-origin, fixed allowlist. */
+export async function publicStatusRequest<T>(
+  path: "/health" | "/health/ready",
+  signal?: AbortSignal,
+): Promise<T> {
+  if (path !== "/health" && path !== "/health/ready") {
+    throw new ApiError("invalid_request", "Only public health status paths are permitted.");
+  }
+  const response = await fetch(new URL(path, window.location.origin), {
+    headers: { Accept: "application/json" },
+    credentials: "same-origin",
+    redirect: "error",
+    signal,
+  });
+  const text = await response.text();
+  let payload: unknown;
+  try {
+    payload = text ? JSON.parse(text) : undefined;
+  } catch {
+    throw new ApiError("invalid_response", "The service returned an invalid status response.");
+  }
+  if (!response.ok)
+    throw new ApiError(
+      response.status === 503 ? "unavailable" : "server_error",
+      response.status === 503
+        ? "The application is reachable, but its database is not ready."
+        : "Status is unavailable.",
+      { status: response.status },
+    );
+  return payload as T;
+}

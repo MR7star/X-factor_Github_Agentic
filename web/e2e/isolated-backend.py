@@ -24,31 +24,76 @@ def main() -> None:
 
     from backend.app.auth.security import hash_password
     from backend.app.main import app
-    from backend.app.models import AppUser
+    from backend.app.models import AgentExecution, AppUser, Customer, Order, Payment, Refund
     from starlette.responses import PlainTextResponse
 
     accounts = json.loads(os.environ["XF_E2E_ACCOUNTS"])
-    if set(accounts) != {"CUSTOMER", "APPROVER", "ADMIN"}:
+    if set(accounts) != {"CUSTOMER", "CUSTOMER_B", "APPROVER", "ADMIN"}:
         raise RuntimeError("Playwright role accounts are incomplete.")
 
     with app.state.database.session() as session:
-        session.add_all(
-            [
-                AppUser(
-                    email=accounts[role]["email"],
-                    password_hash=hash_password(accounts[role]["password"]),
-                    role=role,
-                )
-                for role in ("CUSTOMER", "APPROVER", "ADMIN")
-            ]
-            + [
-                AppUser(
-                    email=os.environ["XF_E2E_EMAIL"],
-                    password_hash=hash_password(os.environ["XF_E2E_PASSWORD"]),
-                    role="ADMIN",
-                )
-            ]
+        customer_a = Customer(name="Fixture Customer A", email="fixture-a@example.test")
+        customer_b = Customer(name="Fixture Customer B", email="fixture-b@example.test")
+        customer_user_a = AppUser(
+            email=accounts["CUSTOMER"]["email"],
+            password_hash=hash_password(accounts["CUSTOMER"]["password"]),
+            role="CUSTOMER",
+            customer=customer_a,
         )
+        customer_user_b = AppUser(
+            email=accounts["CUSTOMER_B"]["email"],
+            password_hash=hash_password(accounts["CUSTOMER_B"]["password"]),
+            role="CUSTOMER",
+            customer=customer_b,
+        )
+        approver = AppUser(
+            email=accounts["APPROVER"]["email"],
+            password_hash=hash_password(accounts["APPROVER"]["password"]),
+            role="APPROVER",
+            scopes=[customer_a],
+        )
+        admin = AppUser(email=accounts["ADMIN"]["email"], password_hash=hash_password(accounts["ADMIN"]["password"]), role="ADMIN")
+        smoke_admin = AppUser(
+            email=os.environ["XF_E2E_EMAIL"],
+            password_hash=hash_password(os.environ["XF_E2E_PASSWORD"]),
+            role="ADMIN",
+        )
+        session.add_all([customer_user_a, customer_user_b, approver, admin, smoke_admin])
+        session.flush()
+        for owner, counts in ((customer_a, 1), (customer_b, 2)):
+            for number in range(counts):
+                order = Order(
+                    customer=owner,
+                    order_number=f"E2E-{owner.name[-1]}-{number}",
+                    total_amount=1000,
+                )
+                session.add(order)
+                user = customer_user_a if owner is customer_a else customer_user_b
+                session.add(
+                    AgentExecution(
+                        customer=owner,
+                        initiated_by_user_id=user.id,
+                        status="PAUSED_FOR_APPROVAL" if number == 0 else "COMPLETED",
+                        original_request="isolated dashboard fixture",
+                        checkpoint_json="{}",
+                    )
+                )
+                session.flush()
+                payment = Payment(
+                    order=order,
+                    amount=1000,
+                    payment_reference=f"e2e-payment-{owner.name[-1]}-{number}",
+                )
+                session.add(payment)
+                session.flush()
+                session.add(
+                    Refund(
+                        payment=payment,
+                        amount=100,
+                        refund_reference=f"e2e-refund-{owner.name[-1]}-{number}",
+                        reason="isolated fixture",
+                    )
+                )
         session.commit()
 
     @app.get("/__playwright_identity", include_in_schema=False)

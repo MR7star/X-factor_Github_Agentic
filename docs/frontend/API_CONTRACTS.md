@@ -38,6 +38,20 @@ The generated TypeScript contracts in `web/src/api/generated/` come from the iso
 
 `GET /health` is public process liveness and returns configured name/version without database/provider access. `GET /health/ready` is public database-only readiness, is read-only, and returns `503` when unconfigured/unavailable. Missing file-backed SQLite paths are not created during the probe. AI or policy degradation does not take the whole service out of readiness.
 
+### F4.1 dashboard field mapping
+
+| UI metric | Endpoint / field | Meaning and scope | Empty/error behavior |
+|---|---|---|---|
+| Executions / My executions | `GET /api/v1/dashboard/summary` → `executions` | Persisted execution count; customer-owned, approver-assigned scope, or admin aggregate | Zero is shown as `0`; failed summary shows unavailable |
+| Pending approvals | Same endpoint → `pending_approvals` | Executions persisted as `PAUSED_FOR_APPROVAL`; not all approval decisions | Zero is shown as `0`; failed summary shows unavailable |
+| Orders | Same endpoint → `orders` | Persisted orders under identical role scope | Zero is shown as `0`; failed summary shows unavailable |
+| Payments | Same endpoint → `payments` | Persisted payments under identical role scope | Zero is shown as `0`; failed summary shows unavailable |
+| Refunds | Same endpoint → `refunds` | Persisted refunds under identical role scope | Zero is shown as `0`; failed summary shows unavailable |
+
+The React overview uses these five existing counters only. It does not calculate amounts, trends, success rates, or customer totals. Runtime comes from authenticated `/api/v1/runtime`; policy status comes from authenticated `/api/v1/policy/readiness`; service status comes from public `/health` and `/health/ready`. Only administrators see provider/model runtime detail. The admin panel displays `execution_mode`, reasoning provider/model/configuration/connectivity, embedding provider/model/dimension/configuration/connectivity, and `agent_execution_status`. `LIVE` means selected mode only; unknown connectivity remains explicitly unverified. Health fetches use a fixed same-origin allowlist and omit bearer headers.
+
+The header and dashboard interpret a readiness HTTP `503` as database degradation because the backend responded with an explicit database-unavailable result. They report backend unreachable only when both health checks fail at the network layer. A non-`503` HTTP error or a single failed status request is shown as a status-check failure; successful `/health/ready` is sufficient evidence that the application and database readiness check responded. Raw exception details are not rendered.
+
 F4.0 preserves every route and legacy response key. Runtime provider/model fields now report the selected LIVE identity even when its required key is missing; the added configuration fields disambiguate that case from DEMO. The legacy `live_ai` field remains but is deprecated and means only `execution_mode == LIVE`. Streamlit's overview and policy page were updated to use the explicit mode, connectivity, configuration, and index-status fields. Dashboard counts retain their prior wire keys and meaning.
 
 ## Enterprise resources (9)

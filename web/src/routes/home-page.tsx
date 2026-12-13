@@ -1,115 +1,273 @@
-import { ArrowDown, ArrowUpRight, Compass, ShieldCheck } from "lucide-react";
-import { Link } from "react-router";
-import { AccountIcon } from "@/components/layout/account-menu";
+import { useQuery } from "@tanstack/react-query";
 import {
-  accountDetails,
-  plannedFeaturesFor,
-  roleLabels,
-  roleWorkspaces,
-} from "@/components/layout/navigation";
-import { navigationIcon } from "@/components/layout/navigation-icons";
+  Activity,
+  Bot,
+  CreditCard,
+  Database,
+  RefreshCw,
+  ShoppingBag,
+  Undo2,
+  Workflow,
+} from "lucide-react";
+import { MetricCard } from "@/features/dashboard/metric-card";
+import { RuntimeInfoPanel } from "@/features/dashboard/runtime-info-panel";
+import {
+  backendHealthLabel,
+  databaseReadinessLabel,
+  overallServiceStatus,
+} from "@/features/dashboard/service-status";
+import { useAuth } from "@/features/auth/auth-context";
+import { apiRequest, publicStatusRequest } from "@/api/client";
+import { queryKeys } from "@/api/query-keys";
+import type {
+  DashboardSummaryResponse,
+  HealthResponse,
+  PolicyReadinessResponse,
+  ReadinessResponse,
+  RuntimeInfoResponse,
+} from "@/api/generated";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/features/auth/auth-context";
+import { EmptyState, ErrorState } from "@/components/shared/states";
+
+const metricSpec = [
+  ["executions", "Executions", "Requests and operational executions", Workflow],
+  ["pending_approvals", "Pending approvals", "Awaiting an authorized decision", Activity],
+  ["orders", "Orders", "Orders within your authorized scope", ShoppingBag],
+  ["payments", "Payments", "Payments within your authorized scope", CreditCard],
+  ["refunds", "Refunds", "Refunds within your authorized scope", Undo2],
+] as const;
+type MetricKey = keyof DashboardSummaryResponse;
+
+function Info({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className="min-w-0 rounded-xl border border-border bg-card p-5">
+      <h2 className="text-base font-semibold">{title}</h2>
+      <div className="mt-3 space-y-2 text-sm text-muted-foreground">{children}</div>
+    </section>
+  );
+}
 
 export function HomePage() {
   const { state } = useAuth();
   if (state.status !== "authenticated") return null;
-  const { account } = state;
-  const workspace = roleWorkspaces[account.role];
-  const planned = plannedFeaturesFor(account.role);
+  return <Dashboard account={state.account} sessionId={state.sessionId} />;
+}
 
+function Dashboard({
+  account,
+  sessionId,
+}: {
+  account: import("@/api/auth").AuthenticatedAccount;
+  sessionId: string;
+}) {
+  const summaryKey = queryKeys.authenticated(sessionId, "dashboard", "summary");
+  const runtimeKey = queryKeys.authenticated(sessionId, "runtime");
+  const readinessKey = queryKeys.authenticated(sessionId, "health", "ready");
+  const summary = useQuery({
+    queryKey: summaryKey,
+    queryFn: ({ signal }) =>
+      apiRequest<DashboardSummaryResponse>("/api/v1/dashboard/summary", { signal }),
+    staleTime: 15_000,
+  });
+  const runtime = useQuery({
+    queryKey: runtimeKey,
+    queryFn: ({ signal }) => apiRequest<RuntimeInfoResponse>("/api/v1/runtime", { signal }),
+    staleTime: 30_000,
+    enabled: account.role === "ADMIN",
+  });
+  const health = useQuery({
+    queryKey: queryKeys.authenticated(sessionId, "health"),
+    queryFn: ({ signal }) => publicStatusRequest<HealthResponse>("/health", signal),
+    staleTime: 15_000,
+  });
+  const ready = useQuery({
+    queryKey: readinessKey,
+    queryFn: ({ signal }) => publicStatusRequest<ReadinessResponse>("/health/ready", signal),
+    retry: false,
+    staleTime: 15_000,
+  });
+  const policy = useQuery({
+    queryKey: queryKeys.authenticated(sessionId, "policy", "readiness"),
+    queryFn: ({ signal }) =>
+      apiRequest<PolicyReadinessResponse>("/api/v1/policy/readiness", { signal }),
+    staleTime: 30_000,
+  });
+  const title =
+    account.role === "CUSTOMER"
+      ? "My Overview"
+      : account.role === "APPROVER"
+        ? "Approval Overview"
+        : "Operations Overview";
+  const description =
+    account.role === "CUSTOMER"
+      ? "A view of requests and records linked to your account."
+      : account.role === "APPROVER"
+        ? "Review operational counts within your assigned customer scope."
+        : "Monitor persisted enterprise activity and service capability.";
+  const refresh = async () => {
+    await Promise.all([
+      summary.refetch(),
+      ...(account.role === "ADMIN" ? [runtime.refetch()] : []),
+      health.refetch(),
+      ready.refetch(),
+      policy.refetch(),
+    ]);
+  };
+  const metrics: MetricKey[] =
+    account.role === "CUSTOMER"
+      ? ["executions", "orders", "payments", "refunds"]
+      : ["executions", "pending_approvals", "orders", "payments", "refunds"];
+  const status = overallServiceStatus(health, ready);
+  const statusLabel = status === "Degraded" ? "Degraded · database unavailable" : status;
+  const updated = summary.dataUpdatedAt
+    ? new Date(summary.dataUpdatedAt).toLocaleTimeString()
+    : null;
   return (
     <PageContainer>
       <PageHeader
-        section={workspace.section}
-        title={workspace.title}
-        description={workspace.description}
-      />
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        <section
-          aria-labelledby="workspace-title"
-          className="workspace-intro relative isolate flex min-h-60 flex-col items-start overflow-hidden rounded-xl border border-primary/25 p-6 sm:p-7"
-        >
-          <span className="mb-5 grid size-10 place-items-center rounded-lg border border-primary/25 bg-card text-primary">
-            <Compass aria-hidden="true" className="size-5" />
-          </span>
-          <h2 id="workspace-title" className="text-xl font-semibold tracking-tight">
-            Get oriented
-          </h2>
-          <p className="mt-2 mb-5 max-w-sm text-sm leading-6 text-muted-foreground">
-            {workspace.guidance}
-          </p>
-          <Button asChild variant="outline" className="mt-auto bg-card">
-            <a href="#planned-heading">
-              See planned tools <ArrowDown aria-hidden="true" />
-            </a>
-          </Button>
-        </section>
-
-        <section
-          aria-labelledby="session-title"
-          className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-6"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 id="session-title" className="text-base font-semibold">
-                Your account
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Identity verified for this session.
-              </p>
-            </div>
-            <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
-          </div>
-          <div className="my-5 flex min-w-0 items-center gap-3 rounded-lg border border-border bg-background p-3">
-            <AccountIcon />
-            <div className="min-w-0">
-              <p className="text-sm font-medium break-all">{account.email}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{roleLabels[account.role]}</p>
-            </div>
-          </div>
+        section={
+          account.role === "ADMIN"
+            ? "Operations"
+            : account.role === "APPROVER"
+              ? "Approvals"
+              : "Customer workspace"
+        }
+        title={title}
+        description={description}
+        actions={
           <Button
-            asChild
-            variant="ghost"
-            className="mt-auto self-start px-0 text-primary hover:bg-transparent hover:underline"
+            variant="outline"
+            onClick={() => void refresh()}
+            disabled={
+              summary.isFetching ||
+              runtime.isFetching ||
+              health.isFetching ||
+              ready.isFetching ||
+              policy.isFetching
+            }
+            aria-label="Refresh dashboard"
           >
-            <Link to={accountDetails.route}>
-              View account details <ArrowUpRight aria-hidden="true" />
-            </Link>
+            <RefreshCw aria-hidden="true" className="size-4" /> Refresh
           </Button>
-        </section>
-      </div>
-
-      <PageSection
-        title="Upcoming capabilities"
-        description="These areas are still in development."
-        className="mt-8 border-t border-border pt-7"
+        }
+      />
+      <div
+        className="mb-5 flex flex-wrap items-center justify-between gap-2 text-sm"
+        role="status"
+        aria-live="polite"
       >
-        <ul className="mt-4 grid gap-3 sm:grid-cols-3">
-          {planned.map(({ id, icon, label, description }) => {
-            const Icon = navigationIcon(icon);
-            return (
-              <li
-                key={id}
-                className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-4 sm:p-5"
-              >
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-md border border-border bg-secondary text-secondary-foreground">
-                    <Icon aria-hidden="true" className="size-[1.125rem]" />
-                  </span>
-                  <span className="rounded border border-border px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
-                    Planned
-                  </span>
-                </div>
-                <h3 className="text-sm font-semibold">{label}</h3>
-                <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{description}</p>
-              </li>
-            );
-          })}
-        </ul>
+        <span className="inline-flex items-center gap-2">
+          <Database aria-hidden="true" className="size-4" />
+          Service status: {statusLabel}
+        </span>
+        <span className="text-muted-foreground">
+          {updated ? `Summary updated ${updated}` : "Not yet updated"}
+        </span>
+      </div>
+      {summary.isError && !summary.data && (
+        <div className="mb-5">
+          <ErrorState
+            title="Summary unavailable"
+            description="We could not load scoped dashboard counts. Other service panels remain available."
+          />
+          <Button className="mt-2" variant="outline" onClick={() => void summary.refetch()}>
+            Retry summary
+          </Button>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {metrics.map((key) => {
+          const spec = metricSpec.find((item) => item[0] === key)!;
+          return (
+            <MetricCard
+              key={key}
+              label={
+                key === "executions" && account.role === "CUSTOMER" ? "My executions" : spec[1]
+              }
+              hint={spec[2]}
+              icon={spec[3]}
+              loading={summary.isLoading}
+              error={summary.isError && !summary.data}
+              value={summary.data?.[key]}
+            />
+          );
+        })}
+      </div>
+      {summary.isSuccess && Object.values(summary.data).every((n) => n === 0) && (
+        <div className="mt-4">
+          <EmptyState
+            title="No records yet"
+            description="Counts will appear here when records exist in your authorized workspace."
+          />
+        </div>
+      )}
+      <PageSection
+        title={
+          account.role === "CUSTOMER"
+            ? "Resolution workspace"
+            : account.role === "APPROVER"
+              ? "Approval workspace"
+              : "Operational status"
+        }
+        description={
+          account.role === "CUSTOMER"
+            ? "Request submission is planned; no action is available yet. Enterprise changes are simulated."
+            : account.role === "APPROVER"
+              ? "The scoped approval queue and decisions are planned and are not available on this page."
+              : "Counts reflect persisted records. Enterprise payment and refund effects remain simulated."
+        }
+        className="mt-8"
+      >
+        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+          {account.role === "CUSTOMER"
+            ? "Your personal record counts are shown above. Record exploration is planned."
+            : account.role === "APPROVER"
+              ? "Counts are limited to assigned customer scope. Approval decisions remain unavailable."
+              : "Operational counters reflect authorized persisted records; no unsupported actions are available."}
+        </p>
       </PageSection>
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <Info title="Your account">
+          <p className="break-all font-medium text-foreground">{account.email}</p>
+          <p>
+            {account.role === "ADMIN"
+              ? "Administrator"
+              : account.role === "APPROVER"
+                ? "Approver"
+                : "Customer"}
+          </p>
+        </Info>
+      </div>
+      <div className="mt-5 grid gap-4 lg:grid-cols-3">
+        {account.role === "ADMIN" && (
+          <Info title="AI runtime">
+            <Bot aria-hidden="true" className="inline size-4 mr-2" />
+            <RuntimeInfoPanel
+              loading={runtime.isLoading}
+              error={runtime.isError}
+              data={runtime.data}
+            />
+          </Info>
+        )}
+        <Info title="Policy availability">
+          <p>
+            {policy.isLoading
+              ? "Checking availability"
+              : policy.isError
+                ? "Status unavailable"
+                : policy.data?.index_ready
+                  ? "Available for retrieval"
+                  : `Unavailable · ${policy.data?.index_status}`}
+          </p>
+          <p>An available index does not guarantee a result for every query.</p>
+        </Info>
+        <Info title="Service health">
+          <p>Backend: {backendHealthLabel(health)}</p>
+          <p>Database readiness: {databaseReadinessLabel(ready)}</p>
+          <p>Health and database readiness do not test AI providers.</p>
+        </Info>
+      </div>
     </PageContainer>
   );
 }

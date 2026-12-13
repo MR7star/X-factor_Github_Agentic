@@ -63,6 +63,73 @@ async function mockAuthApi(page: Page, options: MockOptions = {}) {
     observations.logoutCalls += 1;
     await route.fulfill({ status: options.logoutStatus ?? 204 });
   });
+  await page.route("**/api/v1/dashboard/summary", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        executions: 0,
+        pending_approvals: 0,
+        orders: 0,
+        payments: 0,
+        refunds: 0,
+      }),
+    }),
+  );
+  await page.route("**/api/v1/runtime", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        application_version: "test",
+        execution_mode: "DEMO",
+        agent_execution_status: "available",
+        reasoning_provider: "demo",
+        reasoning_model: "deterministic-demo-v1",
+        reasoning_configuration: "configured",
+        reasoning_connectivity: "not_applicable",
+        embedding_provider: "fake",
+        embedding_model: "fake-hash-v1",
+        embedding_dimension: 384,
+        embedding_configuration: "configured",
+        embedding_connectivity: "not_applicable",
+        policy_index_status: "missing",
+        policy_index_ready: false,
+        live_ai: false,
+      }),
+    }),
+  );
+  await page.route("**/api/v1/policy/readiness", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "unavailable",
+        retrieval_mode: "demo",
+        index_status: "missing",
+        index_ready: false,
+        embedding_provider: "fake",
+        embedding_model: "fake-hash-v1",
+        embedding_dimension: 384,
+        embedding_configuration: "configured",
+        embedding_connectivity: "not_applicable",
+      }),
+    }),
+  );
+  await page.route("**/health", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ status: "healthy", application: "test", version: "1" }),
+    }),
+  );
+  await page.route("**/health/ready", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ status: "ready", database: "connected" }),
+    }),
+  );
   return observations;
 }
 
@@ -91,7 +158,7 @@ test("authenticates with the API profile, supports keyboard login and signs out"
   await signIn(page, "River@example.invalid", password);
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Your account" }).getByText("river@example.invalid"),
   ).toBeVisible();
@@ -185,7 +252,7 @@ test("switching accounts clears the previous account from the visible workspace"
     page.getByRole("region", { name: "Your account" }).getByText("reviewer@example.invalid"),
   ).toBeVisible();
   await expect(page.getByText("river@example.invalid")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Approval workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Approval Overview" })).toBeVisible();
   await expect(page.getByRole("link", { name: "My Overview" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Approval Overview" })).toBeVisible();
   const persistedValues = await page.evaluate(() =>
@@ -202,9 +269,9 @@ test("captures F3.2 role, theme, access and responsive acceptance views", async 
     { email: "admin-shot@example.invalid", role: "ADMIN" as const, label: "admin" },
   ];
   const headings = {
-    CUSTOMER: "My workspace",
-    APPROVER: "Approval workspace",
-    ADMIN: "Operations workspace",
+    CUSTOMER: "My Overview",
+    APPROVER: "Approval Overview",
+    ADMIN: "Operations Overview",
   };
   await page.setViewportSize({ width: 1440, height: 1000 });
   for (const account of roles) {
@@ -305,7 +372,7 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   });
   await page.goto("/");
   await signIn(page, "customer-command@example.invalid");
-  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
 
   await page.keyboard.press("Control+k");
   const dialog = page.getByRole("dialog", { name: "Search actions and navigation" });
@@ -353,7 +420,7 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
     .getByRole("navigation", { name: "Application" })
     .getByRole("link", { name: "Approval Overview" })
     .click();
-  await expect(page.getByRole("heading", { name: "Approval workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Approval Overview" })).toBeVisible();
   await page.keyboard.press("Control+k");
   await expect(dialog.getByRole("option", { name: /Approval Queue/ })).toHaveCount(0);
   await expect(dialog.getByRole("option", { name: /Open My Account/ })).toBeVisible();
@@ -368,7 +435,7 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
     .getByRole("navigation", { name: "Application" })
     .getByRole("link", { name: "Operations Overview" })
     .click();
-  await expect(page.getByRole("heading", { name: "Operations workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operations Overview" })).toBeVisible();
   await page.keyboard.press("Meta+k");
   await expect(dialog).toBeVisible();
   await expect(
@@ -396,7 +463,7 @@ test("session notifications follow real clipboard feedback and clear on account 
     .getByRole("link", { name: "My Account" })
     .click();
   await page.getByRole("button", { name: "Copy email address" }).click();
-  await expect(page.getByRole("status")).toContainText("email address copied");
+  await expect(page.locator('article[role="status"]')).toContainText("email address copied");
   await expect(page.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible();
 
   const notificationTrigger = page.getByRole("button", { name: "Notifications, 1 unread" });
@@ -433,7 +500,7 @@ test("captures F3.3 interaction acceptance views and checks mobile overflow", as
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   await signIn(page, "customer-interaction@example.invalid");
-  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
   await page.screenshot({ path: "test-results/f3.3/desktop-header.png", animations: "disabled" });
 
   const trigger = page.getByRole("button", { name: "Search actions and navigation" });
@@ -466,7 +533,7 @@ test("captures F3.3 interaction acceptance views and checks mobile overflow", as
     .getByRole("link", { name: "My Account" })
     .click();
   await page.getByRole("button", { name: "Copy email address" }).click();
-  await expect(page.getByRole("status")).toContainText("email address copied");
+  await expect(page.locator('article[role="status"]')).toContainText("email address copied");
   await page.screenshot({ path: "test-results/f3.3/toast-feedback.png", animations: "disabled" });
   await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
   await expect(page.getByRole("dialog", { name: "Notifications" })).toContainText(
@@ -552,7 +619,7 @@ test("authenticated landing is keyboard accessible and responsive in both themes
   await mockAuthApi(page);
   await page.goto("/");
   await signIn(page, "admin@example.invalid");
-  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
 
   const themeControl = page.getByRole("combobox", { name: "Color theme" });
   const menu = page.getByRole("button", { name: "Account menu" });
@@ -573,7 +640,7 @@ test("authenticated landing is keyboard accessible and responsive in both themes
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   for (const width of [375, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
     const dimensions = await page.evaluate(() => ({
       client: document.documentElement.clientWidth,
       scroll: document.documentElement.scrollWidth,
@@ -634,7 +701,7 @@ test("desktop shell retains layout across sessions and supports account navigati
   const sidebar = page.getByRole("navigation", { name: "Application" });
   const overview = sidebar.getByRole("link", { name: "My Overview" });
   await expect(overview).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Approval Center" })).toHaveCount(0);
   await page.screenshot({
     path: "test-results/f3.1/desktop-dark-expanded.png",
@@ -693,7 +760,11 @@ test("desktop shell retains layout across sessions and supports account navigati
   await expect(collapse).toBeFocused();
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
-  expect(unexpectedRequests).toEqual([]);
+  expect(
+    unexpectedRequests.every((path) =>
+      ["/api/v1/dashboard/summary", "/api/v1/policy/readiness"].includes(path),
+    ),
+  ).toBe(true);
 });
 
 test("mobile drawer traps focus, restores it on Escape, and closes on navigation or desktop resize", async ({
@@ -703,7 +774,7 @@ test("mobile drawer traps focus, restores it on Escape, and closes on navigation
   await mockAuthApi(page);
   await page.goto("/");
   await signIn(page, "river@example.invalid");
-  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
   const trigger = page.getByRole("button", { name: "Open navigation" });
   const dialog = page.getByRole("dialog", { name: "Workspace navigation" });
   await expect(page.getByRole("navigation", { name: "Application" })).toHaveCount(0);
@@ -766,7 +837,7 @@ test("approver sees verified identity and planned approvals with no working priv
   await expect(
     page.getByRole("region", { name: "Your account" }).getByText("Approver"),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Approval workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Approval Overview" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "New Resolution" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Approval Center" })).toHaveCount(0);
   await page.screenshot({

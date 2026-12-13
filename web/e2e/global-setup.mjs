@@ -13,7 +13,7 @@ const temporaryRoot = path.resolve(os.tmpdir());
 const prefix = "xfactor-browser-";
 const python = process.env.PYTHON ?? (process.platform === "win32" ? "python" : "python3");
 
-async function waitForBackend(child, portFile, identity) {
+async function waitForBackend(child, portFile, identity, diagnostics = () => "") {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     if (child.exitCode !== null || child.signalCode !== null) break;
     try {
@@ -30,7 +30,7 @@ async function waitForBackend(child, portFile, identity) {
     }
     await delay(250);
   }
-  throw new Error("The isolated FastAPI backend did not prove its identity.");
+  throw new Error(`The isolated FastAPI backend did not prove its identity. ${diagnostics()}`);
 }
 
 function waitForVite(child) {
@@ -79,6 +79,10 @@ export default async function globalSetup() {
       },
     ]),
   );
+  accounts.CUSTOMER_B = {
+    email: `browser-customer-b-${randomUUID()}@example.test`,
+    password: randomBytes(24).toString("base64url"),
+  };
   const email = `browser-admin-smoke-${randomUUID()}@example.test`;
   const password = randomBytes(24).toString("base64url");
   const databasePath = path.join(directory, "auth.sqlite").replaceAll("\\", "/");
@@ -127,10 +131,16 @@ export default async function globalSetup() {
     backend = spawn(python, [path.join(e2eDirectory, "isolated-backend.py")], {
       cwd: directory,
       env,
-      stdio: "ignore",
+      stdio: ["ignore", "pipe", "pipe"],
     });
     backend.on("error", () => {});
-    const backendOrigin = await waitForBackend(backend, portFile, identity);
+    let backendOutput = "";
+    const captureBackendOutput = (chunk) => {
+      backendOutput = `${backendOutput}${chunk}`.slice(-4000);
+    };
+    backend.stdout.on("data", captureBackendOutput);
+    backend.stderr.on("data", captureBackendOutput);
+    const backendOrigin = await waitForBackend(backend, portFile, identity, () => backendOutput);
 
     const viteEnv = { ...process.env, XF_E2E_BACKEND: backendOrigin, XF_E2E_IDENTITY: identity };
     delete viteEnv.XF_E2E_SESSION;

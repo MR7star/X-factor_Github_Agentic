@@ -58,6 +58,48 @@ function responseForAuth(
         ? jsonResponse({ detail: "Logout unavailable." }, options.logoutStatus)
         : new Response(null, { status: 204 });
     }
+    if (url.pathname === "/health")
+      return jsonResponse({ status: "healthy", application: "test", version: "1" });
+    if (url.pathname === "/health/ready")
+      return jsonResponse({ status: "ready", database: "connected" });
+    if (url.pathname === "/api/v1/dashboard/summary")
+      return jsonResponse({
+        executions: 0,
+        pending_approvals: 0,
+        orders: 0,
+        payments: 0,
+        refunds: 0,
+      });
+    if (url.pathname === "/api/v1/runtime")
+      return jsonResponse({
+        application_version: "test",
+        execution_mode: "DEMO",
+        agent_execution_status: "available",
+        reasoning_provider: "demo",
+        reasoning_model: "test",
+        reasoning_configuration: "configured",
+        reasoning_connectivity: "not_applicable",
+        embedding_provider: "fake",
+        embedding_model: "fake",
+        embedding_dimension: 384,
+        embedding_configuration: "configured",
+        embedding_connectivity: "not_applicable",
+        policy_index_status: "missing",
+        policy_index_ready: false,
+        live_ai: false,
+      });
+    if (url.pathname === "/api/v1/policy/readiness")
+      return jsonResponse({
+        status: "unavailable",
+        retrieval_mode: "demo",
+        index_status: "missing",
+        index_ready: false,
+        embedding_provider: "fake",
+        embedding_model: "fake",
+        embedding_dimension: 384,
+        embedding_configuration: "configured",
+        embedding_connectivity: "not_applicable",
+      });
     return jsonResponse({ detail: "Not found." }, 404);
   };
 }
@@ -157,7 +199,7 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Password"), password);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("heading", { name: "My workspace" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My Overview" })).toBeVisible();
     expect(screen.getByText("river.example@acme.com")).toBeVisible();
     expect(screen.getByText("Customer", { exact: true })).toBeVisible();
     const fetchMock = vi.mocked(fetch);
@@ -268,7 +310,7 @@ describe("authentication lifecycle and protected routing", () => {
         expires_at: futureExpiry(),
       }),
     );
-    expect(await screen.findByRole("heading", { name: "My workspace" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My Overview" })).toBeVisible();
   });
 
   it("clears a token when retrieving the trusted account profile fails", async () => {
@@ -324,7 +366,7 @@ describe("authentication lifecycle and protected routing", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Authentication status")).toHaveTextContent("unauthenticated"),
     );
-    expect(screen.queryByRole("heading", { name: "My workspace" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "My Overview" })).not.toBeInTheDocument();
     expect(getMemoryAccessToken()).toBeNull();
   });
 
@@ -342,7 +384,7 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Email address"), "river@example.com");
     await user.type(screen.getByLabelText("Password"), testPassword());
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "My workspace" });
+    await screen.findByRole("heading", { name: "My Overview" });
 
     await user.click(screen.getByRole("button", { name: "Run concurrent unauthorized requests" }));
     expect(
@@ -391,7 +433,7 @@ describe("authentication lifecycle and protected routing", () => {
       );
       for (let index = 0; index < 12; index += 1) await Promise.resolve();
     });
-    expect(screen.getByRole("heading", { name: "My workspace" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "My Overview" })).toBeVisible();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_000);
@@ -418,9 +460,26 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Email address"), "river@example.com");
     await user.type(screen.getByLabelText("Password"), testPassword());
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "My workspace" });
-    await waitFor(() => expect(view.queryClient.getQueryCache().getAll()).toHaveLength(1));
-    expect(view.queryClient.getQueryCache().getAll()[0]?.state.data).toEqual({
+    await screen.findByRole("heading", { name: "My Overview" });
+    await waitFor(() =>
+      expect(
+        view.queryClient
+          .getQueryCache()
+          .getAll()
+          .some((query) => query.queryKey.includes("orders")),
+      ).toBe(true),
+    );
+    expect(
+      view.queryClient.getQueryCache().find({
+        queryKey: queryKeys.authenticated(
+          view.queryClient
+            .getQueryCache()
+            .getAll()
+            .find((query) => query.queryKey.includes("orders"))?.queryKey[1] as string,
+          "orders",
+        ),
+      })?.state.data,
+    ).toEqual({
       account: "river@example.com",
     });
 
@@ -434,8 +493,25 @@ describe("authentication lifecycle and protected routing", () => {
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("avery@example.com")).toBeVisible();
     expect(screen.queryByText("river@example.com")).not.toBeInTheDocument();
-    await waitFor(() => expect(view.queryClient.getQueryCache().getAll()).toHaveLength(1));
-    expect(view.queryClient.getQueryCache().getAll()[0]?.state.data).toEqual({
+    await waitFor(() =>
+      expect(
+        view.queryClient
+          .getQueryCache()
+          .getAll()
+          .some((query) => query.queryKey.includes("orders")),
+      ).toBe(true),
+    );
+    expect(
+      view.queryClient.getQueryCache().find({
+        queryKey: queryKeys.authenticated(
+          view.queryClient
+            .getQueryCache()
+            .getAll()
+            .find((query) => query.queryKey.includes("orders"))?.queryKey[1] as string,
+          "orders",
+        ),
+      })?.state.data,
+    ).toEqual({
       account: "avery@example.com",
     });
   });
@@ -447,7 +523,7 @@ describe("authentication lifecycle and protected routing", () => {
     await user.type(screen.getByLabelText("Email address"), "river@example.com");
     await user.type(screen.getByLabelText("Password"), testPassword());
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "My workspace" });
+    await screen.findByRole("heading", { name: "My Overview" });
     await user.click(screen.getByRole("button", { name: "Account menu" }));
     await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 
