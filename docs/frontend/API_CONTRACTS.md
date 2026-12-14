@@ -152,3 +152,18 @@ These categories from the migration brief are not first-class HTTP route groups 
 ## F5.0 exact monetary response schemas
 
 ResourceOrder (list and detail), ResourceOrderItem, ResourceProduct, ResourcePayment and ResourceRefund are attached response schemas. Existing `total_amount`, `unit_price`, `subtotal`, and `amount` remain JSON numbers for compatibility; new required `total_amount_exact`, `unit_price_exact`, `subtotal_exact`, and `amount_exact` are nonnegative fixed-two-decimal strings. They carry no currency code. `description` on ResourceProduct remains nullable. Contracts are generated, not hand-edited. Payments/refunds have no direct detail-by-ID endpoint. The inventory/warehouse/product lists return `403` for customer and approver roles and `401` without valid authentication. Other existing error conventions remain.
+
+## F5.1 explorer feasibility
+
+| Capability | Classification | Existing authenticated GET contract |
+| --- | --- | --- |
+| Personal enterprise customer profile | Direct | `/api/v1/resources/me` has no parameters. A linked CUSTOMER can read their own ID, name, email, nullable phone, and timestamps. The explorer displays contact and ID fields and validates the currently generic generated response. Operators use `/api/v1/auth/me` for their sign-in identity. |
+| Role-scoped recent orders | Direct | `/api/v1/resources/orders?limit=50` returns typed ResourceOrder records. The SQL limit accepts 1–100 and defaults to 50. Customer ownership or persisted approver scope applies before limiting. Admin has global read access. |
+| Order and embedded line items | Direct | `/api/v1/resources/orders/{order_id}` accepts a UUID and returns ResourceOrder, including line item ID, product ID, SKU, name, quantity, unit price and subtotal. A missing or concealed order returns the same 404. |
+| Search and status filter | Client presentation | Filter already loaded authorized records by order reference/ID, operator-visible customer ID, and persisted OrderStatus. There is no server search or status filter. |
+| List ordering and amount presentation | Direct and client presentation | Preserve backend creation time descending and ID descending. Display authoritative `total_amount_exact`, `unit_price_exact`, and `subtotal_exact` strings without currency assumptions. |
+| Full pagination | Separate contract required | The order response has no offset, total, page, cursor, or next link. Counts describe the loaded list only. |
+| Customer directory and search | Unsupported | There is no customer list, customer detail by ID, search, or approver scope directory contract. Orders expose only a customer ID. |
+| Product, stock, payment, and refund explorers | Deferred | These are separate stages. Embedded product IDs, names, SKUs, and line prices come from the authorized order response. |
+
+The 33-operation API inventory remains current. The approval, payment and refund endpoints are outside the explorer request set.

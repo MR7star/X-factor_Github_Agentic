@@ -10,8 +10,9 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
+import type { OrderStatus } from "@/api/generated";
 
-export type StatusKind = "execution" | "approval" | "verification";
+export type StatusKind = "execution" | "approval" | "verification" | "order";
 export type StatusTone = "neutral" | "info" | "warning" | "success" | "danger";
 export type StatusPresentation = {
   label: string;
@@ -20,7 +21,61 @@ export type StatusPresentation = {
   icon: LucideIcon;
 };
 
+const orderDefinitions = {
+  PENDING: {
+    label: "Pending",
+    description: "The order is pending.",
+    tone: "warning",
+    icon: Clock3,
+  },
+  CONFIRMED: {
+    label: "Confirmed",
+    description: "The order is confirmed.",
+    tone: "info",
+    icon: CircleCheck,
+  },
+  PROCESSING: {
+    label: "Processing",
+    description: "The order is being processed.",
+    tone: "info",
+    icon: LoaderCircle,
+  },
+  SHIPPED: {
+    label: "Shipped",
+    description: "The order is marked shipped.",
+    tone: "info",
+    icon: CircleCheck,
+  },
+  DELIVERED: {
+    label: "Delivered",
+    description: "The order is marked delivered.",
+    tone: "success",
+    icon: CircleCheck,
+  },
+  CANCELLED: {
+    label: "Cancelled",
+    description: "The order is cancelled.",
+    tone: "neutral",
+    icon: Ban,
+  },
+  REFUNDED: {
+    label: "Refunded",
+    description: "The order is marked refunded.",
+    tone: "neutral",
+    icon: CircleCheck,
+  },
+  REPLACED: {
+    label: "Replaced",
+    description: "The order is marked replaced.",
+    tone: "neutral",
+    icon: CircleCheck,
+  },
+} satisfies Record<OrderStatus, StatusPresentation>;
+
+export const orderStatuses = Object.keys(orderDefinitions) as OrderStatus[];
+
 const definitions: Record<StatusKind, Record<string, StatusPresentation>> = {
+  order: orderDefinitions,
   execution: {
     RUNNING: {
       label: "Running",
@@ -154,7 +209,7 @@ const definitions: Record<StatusKind, Record<string, StatusPresentation>> = {
 export function getStatusPresentation(kind: StatusKind, status: string): StatusPresentation {
   const normalized = status.trim().toUpperCase();
   return (
-    definitions[kind][normalized] ?? {
+    (Object.hasOwn(definitions[kind], normalized) ? definitions[kind][normalized] : undefined) ?? {
       label: normalized ? `Unknown status (${normalized})` : "Unknown status",
       description: "This status is not recognized by the current interface.",
       tone: "neutral",

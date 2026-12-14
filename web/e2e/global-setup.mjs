@@ -88,8 +88,10 @@ export default async function globalSetup() {
   const databasePath = path.join(directory, "auth.sqlite").replaceAll("\\", "/");
   let backend;
   let vite;
+  let cleaningUp = false;
 
   async function cleanup() {
+    cleaningUp = true;
     await stopChild(vite);
     await stopChild(backend);
     const target = path.resolve(directory);
@@ -147,7 +149,20 @@ export default async function globalSetup() {
     vite = fork(path.join(e2eDirectory, "isolated-vite.mjs"), [], {
       cwd: webDirectory,
       env: viteEnv,
-      stdio: ["ignore", "ignore", "ignore", "ipc"],
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+    });
+    let viteOutput = "";
+    const captureViteOutput = (chunk) => {
+      viteOutput = `${viteOutput}${chunk}`.slice(-4000);
+    };
+    vite.stdout.on("data", captureViteOutput);
+    vite.stderr.on("data", captureViteOutput);
+    vite.once("exit", (code, signal) => {
+      if (!cleaningUp) {
+        console.error(
+          `Isolated Vite exited unexpectedly (code ${code}, signal ${signal}).\n${viteOutput}`,
+        );
+      }
     });
     const baseURL = await waitForVite(vite);
     const response = await fetch(`${baseURL}/__playwright_identity`, {

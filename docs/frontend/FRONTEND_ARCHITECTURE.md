@@ -164,3 +164,9 @@ The public health client accepts only `/health` and `/health/ready`, resolves th
 ## F5.0 monetary contract preparation
 
 Generated resource schemas expose exact money as required strings and legacy values as numbers. New financial consumers must use the exact strings. `src/lib/money.ts` validates canonical strings and preserves every digit without Number conversion or currency assumptions; missing values display Unavailable rather than zero. This stage activates no explorer screen. [The monetary audit](../RESOURCE_AUTHORIZATION_AND_MONEY.md) documents internal/durable compatibility and historical numeric evidence limits.
+
+## F5.1 customer and order explorer
+
+The navigation registry activates Customer Profile for CUSTOMER and a role-specific order list under `/enterprise/orders` for each signed-in role. The protected detail child at `/enterprise/orders/:orderId` inherits the Orders breadcrumb and active sidebar item. All three pages load lazily. Dashboard order cards and the command palette use the registry destinations. No record values enter command search.
+
+The order queries reuse the generated F5.0 contracts and the same-origin API client. Query keys include the session, list limit, or order ID. AbortSignals cancel discontinued reads and the central auth provider clears old session queries. A detail query is independent from the list cache. The profile route validates its actual fields against the generic generated contract and is restricted to CUSTOMER by the route and component. The shared RecordTable renders the same field definitions as a semantic desktop table and smaller-screen record cards. F4.2 chart code remains in the dashboard chunk.

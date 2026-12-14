@@ -68,3 +68,7 @@ F3.3 adds application-only command search, role-filtered navigation/actions, ses
 ## F4.1 dashboard implementation note
 
 The React Overview consumes the scoped dashboard summary and the F4.2 bounded analytics endpoint, plus runtime, policy readiness, and public health/readiness endpoints. Metric meanings are documented in [API contracts](API_CONTRACTS.md#f41-dashboard-field-mapping) and [F4.2 semantics](API_CONTRACTS.md#f42-analytics-field-semantics). Dashboard counters and analytics are backend-scoped for each role; only admin sees provider runtime detail. Customer and approver workspaces do not expose enterprise-wide counts. Request submission, approval decisions, resource explorers, and monetary totals remain deferred. The dashboard uses no inferred trends or unsupported durations.
+
+## F5.1 explorer parity
+
+Customer Profile and role-scoped order list/detail are functional. Customer Profile uses the linked enterprise contact fields. Orders include embedded product references and exact price strings. Search and filters cover the loaded order window. A customer directory and real pagination require additional API contracts. Catalog, stock, payment and refund destinations remain scheduled for their own stages.

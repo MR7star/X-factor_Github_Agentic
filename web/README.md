@@ -105,3 +105,9 @@ The isolated browser harness stores different UTC timestamps, persisted statuses
 ## Exact monetary contracts
 
 The F5.0 generated resource types include required `_exact` strings beside legacy numeric fields. Use the canonical strings and `src/lib/money.ts` for currency-neutral exact display; do not convert arbitrary amounts to Number for financial arithmetic. Global products/inventory/warehouses are ADMIN-only. No enterprise explorer screen is activated. See [the full resource and money audit](../docs/RESOURCE_AUTHORIZATION_AND_MONEY.md).
+
+## Customer and order exploration
+
+Customers can open Customer Profile and My Orders. Approvers can open Scoped Orders. Administrators can open Orders. The order list uses the authorized recent records returned by FastAPI. Its 25, 50, and 100 limits change the API request. Search and status controls apply to the loaded records. Each View details link opens a protected record URL and loads the order and its line items. Amounts retain the exact digits supplied by FastAPI. Customer Profile shows the linked enterprise contact record. My Account shows the signed-in identity.
+
+Run the isolated explorer browser tests with `npm run test:e2e -- explorer.spec.ts --workers=1`. Local screenshots are under `test-results/f5.1/`. The customer directory requires a separate API contract.

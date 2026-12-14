@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "@/routes/home-page";
 import { useAuth } from "@/features/auth/auth-context";
+import { MemoryRouter } from "react-router";
 import { apiRequest, publicStatusRequest } from "@/api/client";
 
 vi.mock("@/features/auth/auth-context", () => ({ useAuth: vi.fn() }));
@@ -78,7 +79,9 @@ function mount(role: "CUSTOMER" | "APPROVER" | "ADMIN") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <HomePage />
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -114,6 +117,10 @@ describe("role dashboards", () => {
   it("renders customer-scoped fields and valid zero without admin runtime details", async () => {
     mount("CUSTOMER");
     expect(await screen.findByRole("heading", { name: "My Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "My Orders" })).toHaveAttribute(
+      "href",
+      "/enterprise/orders",
+    );
     expect(await screen.findByText("3", { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText("0", { selector: "p" })).toBeInTheDocument();
     expect(screen.queryByText(/LIVE selected/)).not.toBeInTheDocument();

@@ -93,7 +93,7 @@ export function AppSidebar({
                   const Icon = navigationIcon(icon);
                   const link = (
                     <NavLink
-                      end
+                      end={route === "/"}
                       to={route}
                       aria-label={collapsed ? label : undefined}
                       onClick={onNavigate}

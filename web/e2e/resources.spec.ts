@@ -12,6 +12,11 @@ test("isolated FastAPI resource scope and exact monetary contracts agree across 
     sessions[role] = { Authorization: `Bearer ${(await login.json()).access_token}` };
   }
   const orderSets: Record<string, ResourceOrder[]> = {};
+  const totals = new Map([
+    ["E2E-A-0", "59.97"],
+    ["E2E-B-0", "0.30"],
+    ["E2E-B-1", "92233720368547758.07"],
+  ]);
   for (const role of ["CUSTOMER", "CUSTOMER_B", "APPROVER", "ADMIN"]) {
     const headers = sessions[role];
     const orders = await request.get("/api/v1/resources/orders", { headers });
@@ -20,7 +25,7 @@ test("isolated FastAPI resource scope and exact monetary contracts agree across 
     orderSets[role] = rows;
     expect(rows).toHaveLength(role === "ADMIN" ? 3 : role === "CUSTOMER_B" ? 2 : 1);
     for (const row of rows) {
-      expect(row.total_amount_exact).toBe("1000.00");
+      expect(row.total_amount_exact).toBe(totals.get(row.order_number));
       expect(typeof row.total_amount).toBe("number");
     }
     for (const endpoint of ["products", "inventory", "warehouses"]) {
@@ -39,11 +44,11 @@ test("isolated FastAPI resource scope and exact monetary contracts agree across 
     ).json()) as ResourceRefund[];
     for (const payment of payments) {
       expect(rows.some((row) => row.id === payment.order_id)).toBe(true);
-      expect(payment.amount_exact).toBe("1000.00");
+      expect(payment.amount_exact).toBe(totals.get(payment.order_number));
     }
     for (const refund of refunds) {
       expect(rows.some((row) => row.id === refund.order_id)).toBe(true);
-      expect(refund.amount_exact).toBe("100.00");
+      expect(refund.amount_exact).toBe("0.01");
     }
   }
   expect(orderSets.APPROVER.map((row) => row.id)).toEqual(orderSets.CUSTOMER.map((row) => row.id));

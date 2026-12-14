@@ -448,7 +448,9 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   const search = page.getByRole("combobox", { name: "Search actions and navigation" });
   await expect(search).toBeFocused();
   const options = dialog.getByRole("listbox", { name: "Available commands" }).getByRole("option");
-  await expect(options).toHaveCount(6);
+  await expect(options).toHaveCount(8);
+  await expect(options.filter({ hasText: "Open My Orders" })).toBeVisible();
+  await expect(options.filter({ hasText: "Open Customer Profile" })).toBeVisible();
   await expect(options.filter({ hasText: "Open My Overview" })).toBeVisible();
   await expect(options.filter({ hasText: "Open My Account" })).toBeVisible();
   await expect(options.filter({ hasText: /Approval|Runtime|Refunds/ })).toHaveCount(0);
@@ -491,6 +493,7 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   await expect(page.getByRole("heading", { name: "Approval Overview" })).toBeVisible();
   await page.keyboard.press("Control+k");
   await expect(dialog.getByRole("option", { name: /Approval Queue/ })).toHaveCount(0);
+  await expect(dialog.getByRole("option", { name: /Open Scoped Orders/ })).toBeVisible();
   await expect(dialog.getByRole("option", { name: /Open My Account/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -507,8 +510,9 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   await page.keyboard.press("Meta+k");
   await expect(dialog).toBeVisible();
   await expect(
-    dialog.getByRole("option", { name: /Customer listing|Products|Inventory|Orders/ }),
+    dialog.getByRole("option", { name: /Customer listing|Products|Inventory|Customer Profile/ }),
   ).toHaveCount(0);
+  await expect(dialog.getByRole("option", { name: /Open Orders/ })).toBeVisible();
   await page.keyboard.press("Escape");
   expect(externalRequests).toEqual([]);
 });

@@ -78,6 +78,19 @@ export type NavigationEntry = {
 
 const everyone = ["CUSTOMER", "APPROVER", "ADMIN"] as const;
 const admins = ["ADMIN"] as const;
+export const ordersPath = "/enterprise/orders";
+
+export const customerProfile: NavigationEntry = {
+  id: "customer-profile",
+  label: "Customer Profile",
+  breadcrumb: "Customer Profile",
+  route: "/enterprise/profile",
+  icon: "UserRound",
+  group: "My Records",
+  roles: ["CUSTOMER"],
+  availability: "available",
+  description: "View your enterprise contact details.",
+};
 
 export const overview: NavigationEntry = {
   id: "overview",
@@ -168,13 +181,12 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     id: "orders",
     label: "My Orders",
     breadcrumb: "My Orders",
-    route: "/enterprise/orders",
+    route: ordersPath,
     icon: "ShoppingBag",
     group: "My Records",
     roles: ["CUSTOMER"],
-    availability: "planned",
-    featuredFor: ["CUSTOMER"],
-    description: "Review orders and items linked to your account.",
+    availability: "available",
+    description: "Review your orders and their line items.",
   },
   {
     id: "payments",
@@ -204,12 +216,11 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     id: "scoped-orders",
     label: "Scoped Orders",
     breadcrumb: "Scoped Orders",
-    route: "/enterprise/orders",
+    route: ordersPath,
     icon: "ShoppingBag",
     group: "Enterprise",
     roles: ["APPROVER"],
-    availability: "planned",
-    featuredFor: ["APPROVER"],
+    availability: "available",
     description: "Review orders in your assigned customer scopes.",
   },
   {
@@ -239,12 +250,11 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     id: "enterprise-orders",
     label: "Orders",
     breadcrumb: "Orders",
-    route: "/enterprise/orders",
+    route: ordersPath,
     icon: "ShoppingBag",
     group: "Enterprise",
     roles: admins,
-    availability: "planned",
-    featuredFor: ["ADMIN"],
+    availability: "available",
     description: "Review orders visible to your administrative account.",
   },
   {
@@ -344,6 +354,7 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     description:
       "Review approvals available to your administrative account. Decision screens are not available yet.",
   },
+  customerProfile,
   accountDetails,
   {
     id: "settings",
@@ -398,6 +409,12 @@ export function navigationFor(role: AuthenticatedRole): NavigationEntry[] {
 
 export function activeNavigationFor(role: AuthenticatedRole): NavigationEntry[] {
   return navigationFor(role).filter((entry) => entry.availability === "available");
+}
+
+export const orderEntries = navigationRegistry.filter((entry) => entry.route === ordersPath);
+
+export function orderDestination(role: AuthenticatedRole) {
+  return orderEntries.find((entry) => entry.roles.includes(role));
 }
 
 export function plannedFeaturesFor(role: AuthenticatedRole): NavigationEntry[] {

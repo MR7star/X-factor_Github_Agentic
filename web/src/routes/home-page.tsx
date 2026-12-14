@@ -28,6 +28,7 @@ import type {
   RuntimeInfoResponse,
 } from "@/api/generated";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
+import { orderDestination } from "@/components/layout/navigation";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState } from "@/components/shared/states";
 
@@ -197,6 +198,7 @@ function Dashboard({
               loading={summary.isLoading}
               error={summary.isError && !summary.data}
               value={summary.data?.[key]}
+              destination={key === "orders" ? orderDestination(account.role) : undefined}
             />
           );
         })}
@@ -238,7 +240,7 @@ function Dashboard({
       >
         <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
           {account.role === "CUSTOMER"
-            ? "Your personal record counts are shown above. Record exploration is planned."
+            ? "Open My Orders to review the orders and line items linked to your account."
             : account.role === "APPROVER"
               ? "Counts are limited to assigned customer scope. Approval decisions remain unavailable."
               : "Operational counters reflect authorized persisted records; no unsupported actions are available."}

@@ -197,15 +197,21 @@ describe("authenticated application shell", () => {
 
   it("defines distinct planned capability lists and protects unsupported direct routes", () => {
     expect(plannedFeaturesFor("CUSTOMER").map(({ id }) => id)).toEqual(
-      expect.arrayContaining(["resolution", "orders", "policy"]),
+      expect.arrayContaining(["resolution", "payments", "policy"]),
     );
     expect(plannedFeaturesFor("APPROVER").map(({ id }) => id)).toEqual(
-      expect.arrayContaining(["approval-queue", "scoped-orders", "audit"]),
+      expect.arrayContaining(["approval-queue", "scoped-executions", "audit"]),
     );
     expect(plannedFeaturesFor("ADMIN").map(({ id }) => id)).toEqual(
       expect.arrayContaining(["execution-monitor", "products", "inventory", "runtime"]),
     );
     expect(protectedFeatureRoutes().map(({ route }) => route)).toContain("/enterprise/customers");
+    for (const role of ["CUSTOMER", "APPROVER", "ADMIN"] as const) {
+      expect(
+        navigationFor(role).find((entry) => entry.route === "/enterprise/orders")?.availability,
+      ).toBe("available");
+    }
+    expect(protectedFeatureRoutes().map(({ route }) => route)).not.toContain("/enterprise/orders");
   });
 
   it("denies a direct customer-mutation route for an administrator without requesting business APIs", async () => {

@@ -1,7 +1,14 @@
 /* eslint-disable react-refresh/only-export-components -- This module exports the route tree, not a rendered component. */
 import { lazy } from "react";
 import type { RouteObject } from "react-router";
-import { accountDetails, overview, protectedFeatureRoutes } from "@/components/layout/navigation";
+import {
+  accountDetails,
+  customerProfile,
+  orderEntries,
+  ordersPath,
+  overview,
+  protectedFeatureRoutes,
+} from "@/components/layout/navigation";
 import { PublicOnlyRoute, RequireAuth, RequireRole } from "@/features/auth/route-guards";
 
 const LoginPage = lazy(() =>
@@ -24,6 +31,19 @@ const HomePage = lazy(() =>
 );
 const AccountPage = lazy(() =>
   import("@/routes/account-page").then(({ AccountPage }) => ({ default: AccountPage })),
+);
+const CustomerProfilePage = lazy(() =>
+  import("@/features/customers/profile-page").then(({ CustomerProfilePage }) => ({
+    default: CustomerProfilePage,
+  })),
+);
+const OrdersPage = lazy(() =>
+  import("@/features/orders/orders-page").then(({ OrdersPage }) => ({ default: OrdersPage })),
+);
+const OrderDetailPage = lazy(() =>
+  import("@/features/orders/order-detail-page").then(({ OrderDetailPage }) => ({
+    default: OrderDetailPage,
+  })),
 );
 const FeatureUnavailablePage = lazy(() =>
   import("@/routes/feature-unavailable-page").then(({ FeatureUnavailablePage }) => ({
@@ -75,6 +95,38 @@ export const appRoutes: RouteObject[] = [
             path: accountDetails.route,
             element: <AccountPage />,
             handle: { breadcrumb: accountDetails.breadcrumb },
+          },
+          {
+            path: customerProfile.route,
+            element: <RequireRole roles={customerProfile.roles} />,
+            children: [
+              {
+                index: true,
+                element: <CustomerProfilePage />,
+                handle: { breadcrumb: customerProfile.breadcrumb },
+              },
+            ],
+          },
+          {
+            path: ordersPath,
+            element: <RequireRole roles={orderEntries.flatMap((entry) => entry.roles)} />,
+            handle: {
+              breadcrumb: "Orders",
+              destination: ordersPath,
+              roleBreadcrumbs: Object.fromEntries(
+                orderEntries.flatMap((entry) =>
+                  entry.roles.map((role) => [role, entry.breadcrumb]),
+                ),
+              ),
+            },
+            children: [
+              { index: true, element: <OrdersPage /> },
+              {
+                path: ":orderId",
+                element: <OrderDetailPage />,
+                handle: { breadcrumb: "Order details" },
+              },
+            ],
           },
           {
             path: "access-denied",

@@ -3,6 +3,7 @@
 import os
 import json
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 import socket
 
@@ -30,7 +31,9 @@ def main() -> None:
         AppUser,
         Customer,
         Order,
+        OrderItem,
         Payment,
+        Product,
         Refund,
         VerificationRecord,
     )
@@ -41,7 +44,7 @@ def main() -> None:
         raise RuntimeError("Playwright role accounts are incomplete.")
 
     with app.state.database.session() as session:
-        customer_a = Customer(name="Fixture Customer A", email="fixture-a@example.test")
+        customer_a = Customer(name="Fixture Customer A", email="fixture-a@example.test", phone="+1 202 555 0104")
         customer_b = Customer(name="Fixture Customer B", email="fixture-b@example.test")
         customer_user_a = AppUser(
             email=accounts["CUSTOMER"]["email"],
@@ -70,16 +73,28 @@ def main() -> None:
         session.add_all([customer_user_a, customer_user_b, approver, admin, smoke_admin])
         session.flush()
         now = datetime.now(UTC).replace(microsecond=0)
+        order_fixtures = {
+            ("A", 0): ("DELIVERED", "Desk cable organizer", "19.99", 3, "59.97"),
+            ("B", 0): ("PENDING", "Cable label", "0.10", 3, "0.30"),
+            ("B", 1): ("CONFIRMED", "Precision limit fixture", "92233720368547758.07", 1, "92233720368547758.07"),
+        }
         for owner, counts in ((customer_a, 1), (customer_b, 2)):
             for number in range(counts):
                 age_days = 2 if owner is customer_a else (15 if number == 0 else 3)
                 created_at = now - timedelta(days=age_days)
+                owner_ref = owner.name[-1]
+                status, name, price, quantity, total = order_fixtures[(owner_ref, number)]
                 order = Order(
                     customer=owner,
-                    order_number=f"E2E-{owner.name[-1]}-{number}",
-                    total_amount=1000,
+                    order_number=f"E2E-{owner_ref}-{number}",
+                    status=status,
+                    total_amount=Decimal(total),
+                    created_at=created_at,
+                    updated_at=created_at,
                 )
-                session.add(order)
+                product = Product(sku=f"E2E-SKU-{owner_ref}-{number}", name=name, unit_price=Decimal(price))
+                session.add(OrderItem(order=order, product=product, quantity=quantity,
+                                      unit_price=Decimal(price), subtotal=Decimal(total)))
                 user = customer_user_a if owner is customer_a else customer_user_b
                 execution = AgentExecution(
                     customer=owner,
@@ -115,7 +130,7 @@ def main() -> None:
                     )
                 payment = Payment(
                     order=order,
-                    amount=1000,
+                    amount=Decimal(total),
                     payment_reference=f"e2e-payment-{owner.name[-1]}-{number}",
                 )
                 session.add(payment)
@@ -123,7 +138,7 @@ def main() -> None:
                 session.add(
                     Refund(
                         payment=payment,
-                        amount=100,
+                        amount=Decimal("0.01"),
                         refund_reference=f"e2e-refund-{owner.name[-1]}-{number}",
                         reason="isolated fixture",
                     )

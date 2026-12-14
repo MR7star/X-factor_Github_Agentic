@@ -111,3 +111,7 @@ Additional Playwright checks inspect chart and status regions at 375, 768, 1024,
 ## F5.0 contract regression tests
 
 Exact-money utility tests preserve zero, cents and storage-limit digits, distinguish missing values, and reject malformed display values. The isolated FastAPI Playwright resource test checks both customer accounts, scoped approver and admin through real authenticated HTTP requests, including denied global routes and cross-customer details, numeric compatibility and exact monetary fixtures. Existing 100 unit/component tests and 29 browser tests remain in the suite. Final counts and audit exceptions are recorded in the roadmap.
+
+## F5.1 explorer verification
+
+Component tests check generated-path requests, list limits, loaded filters, exact prices, loading/empty/error states, concealed details, and cancellation when the session changes. The browser fixture persists three orders across two fictional customers with distinct timestamps, statuses, quantities, and amounts. Playwright covers the customer profile, operator scopes, direct links, account changes, dashboard and command navigation, and responsive layouts. Normal captures use temporary FastAPI data. The empty list and detail error are controlled responses in the browser test. Captures are under ignored `web/test-results/f5.1/`.

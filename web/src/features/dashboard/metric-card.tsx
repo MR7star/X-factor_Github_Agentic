@@ -1,4 +1,6 @@
 import type { LucideIcon } from "lucide-react";
+import { Link } from "react-router";
+import { Button } from "@/components/ui/button";
 
 export function MetricCard({
   label,
@@ -7,6 +9,7 @@ export function MetricCard({
   icon: Icon,
   loading,
   error,
+  destination,
 }: {
   label: string;
   value?: number;
@@ -14,6 +17,7 @@ export function MetricCard({
   icon: LucideIcon;
   loading: boolean;
   error?: boolean;
+  destination?: { route: string; label: string };
 }) {
   return (
     <article
@@ -38,6 +42,11 @@ export function MetricCard({
       <p className="mt-2 text-xs leading-5 text-muted-foreground">
         {error ? "Count unavailable" : hint}
       </p>
+      {destination && (
+        <Button asChild variant="link" className="mt-2 whitespace-normal text-left text-xs">
+          <Link to={destination.route}>{destination.label}</Link>
+        </Button>
+      )}
     </article>
   );
 }
