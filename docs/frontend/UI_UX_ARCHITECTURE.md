@@ -124,3 +124,9 @@ Each row has an explicit View details link. The detail page shows the order stat
 ## F5.2 administrator resource presentation
 
 Operators browse desktop tables or labeled cards. Each record has an explicit Inspect button. The shared inspection sheet constrains content to the viewport, supports Escape and restores focus to the initiating control when it is still visible. Product and warehouse panels show their authorized identifiers and expose shared copy feedback. The inventory panel shows product and warehouse IDs, available and reserved quantities, and links to matching loaded records. Stock badges carry text independent of color. The inventory view reports the number of loaded and displayed records. Resource failures receive a read-only retry, with a distinct state for an empty list or a filter with no matches.
+
+## F5.3 financial explorer presentation
+
+Financial explorers use the shared desktop table and responsive cards. Role-specific labels explain the account scope. Exact amounts use tabular digits and can wrap when necessary. Status badges contain text, with a neutral presentation for unknown states. The views identify operations as simulated and show UTC creation times.
+
+Inspect buttons open keyboard-operable sheets with copy feedback, Escape and focus restoration. Relationship links and filters identify the selected related record and the loaded scope. Counts distinguish empty lists from filter misses. Read-only retry and a refresh warning distinguish failures from empty responses. Authorization loss hides cached information. The workspace retains the existing reduced-motion behavior and WCAG 2.2 AA design target.

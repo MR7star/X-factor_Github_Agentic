@@ -42,7 +42,7 @@ def main() -> None:
     from starlette.responses import PlainTextResponse
 
     accounts = json.loads(os.environ["XF_E2E_ACCOUNTS"])
-    if set(accounts) != {"CUSTOMER", "CUSTOMER_B", "APPROVER", "ADMIN"}:
+    if set(accounts) != {"CUSTOMER", "CUSTOMER_B", "APPROVER", "APPROVER_EMPTY", "ADMIN"}:
         raise RuntimeError("Playwright role accounts are incomplete.")
 
     with app.state.database.session() as session:
@@ -66,19 +66,35 @@ def main() -> None:
             role="APPROVER",
             scopes=[customer_a],
         )
+        unassigned_approver = AppUser(
+            email=accounts["APPROVER_EMPTY"]["email"],
+            password_hash=hash_password(accounts["APPROVER_EMPTY"]["password"]),
+            role="APPROVER",
+        )
         admin = AppUser(email=accounts["ADMIN"]["email"], password_hash=hash_password(accounts["ADMIN"]["password"]), role="ADMIN")
         smoke_admin = AppUser(
             email=os.environ["XF_E2E_EMAIL"],
             password_hash=hash_password(os.environ["XF_E2E_PASSWORD"]),
             role="ADMIN",
         )
-        session.add_all([customer_user_a, customer_user_b, approver, admin, smoke_admin])
+        session.add_all([customer_user_a, customer_user_b, approver, unassigned_approver, admin, smoke_admin])
         session.flush()
         now = datetime.now(UTC).replace(microsecond=0)
         order_fixtures = {
             ("A", 0): ("DELIVERED", "Desk cable organizer", "19.99", 3, "59.97"),
             ("B", 0): ("PENDING", "Cable label", "0.10", 3, "0.30"),
             ("B", 1): ("CONFIRMED", "Precision limit fixture", "92233720368547758.07", 1, "92233720368547758.07"),
+        }
+        financial_fixtures = {
+            ("A", 0): ("19.99", "PARTIALLY_REFUNDED", (
+                ("0.01", "PROCESSED", "Returned accessory"),
+                ("0.10", "APPROVED", "Duplicate item"),
+            )),
+            ("B", 0): ("0.20", "AUTHORIZED", ()),
+            ("B", 1): ("92233720368547758.07", "REFUNDED", (
+                ("0.20", "FAILED", "Prior simulated refund attempt"),
+                ("92233720368547758.07", "PROCESSED", "Returned order"),
+            )),
         }
         catalog = {}
         for owner, counts in ((customer_a, 1), (customer_b, 2)):
@@ -132,21 +148,24 @@ def main() -> None:
                             ),
                         ]
                     )
+                amount, payment_status, refunds = financial_fixtures[(owner_ref, number)]
                 payment = Payment(
                     order=order,
-                    amount=Decimal(total),
-                    payment_reference=f"e2e-payment-{owner.name[-1]}-{number}",
+                    amount=Decimal(amount),
+                    status=payment_status,
+                    payment_reference=f"e2e-payment-{owner_ref}-{number}",
+                    created_at=created_at + timedelta(minutes=1),
                 )
                 session.add(payment)
-                session.flush()
-                session.add(
-                    Refund(
+                for refund_number, (refund_amount, refund_status, reason) in enumerate(refunds, 2):
+                    session.add(Refund(
                         payment=payment,
-                        amount=Decimal("0.01"),
-                        refund_reference=f"e2e-refund-{owner.name[-1]}-{number}",
-                        reason="isolated fixture",
-                    )
-                )
+                        amount=Decimal(refund_amount),
+                        status=refund_status,
+                        refund_reference=f"e2e-refund-{owner_ref}-{number}-{refund_number}",
+                        reason=reason,
+                        created_at=created_at + timedelta(minutes=refund_number),
+                    ))
         north = Warehouse(name="North Receiving", location="North Distribution Campus", created_at=now - timedelta(days=180))
         south = Warehouse(name="South Fulfillment", location="South Distribution Campus", created_at=now - timedelta(days=120))
         retired = Product(sku="ARCHIVE-LABEL", name="Archived cable marker", unit_price=Decimal("0.00"), is_active=False)

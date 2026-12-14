@@ -117,3 +117,9 @@ Run the isolated explorer browser tests with `npm run test:e2e -- explorer.spec.
 Products, Inventory and Warehouses are available in the administrator sidebar and command palette. Search applies to the loaded records. Inventory also supports product, warehouse, and stock status filters. Inspect shows the selected list record and related links. Stock quantities show the persisted available and reserved buckets. Product prices use `unit_price_exact`. Each API returns an unpaginated list, so very large datasets incur proportional transfer, rendering and filtering costs.
 
 Run the isolated resource browser tests with `npm run test:e2e -- admin-resources.spec.ts --workers=1`. Screenshots are written to `test-results/f5.2/`.
+
+## Role-scoped payment and refund explorers
+
+Open Payments or Refunds from the sidebar, command palette or dashboard. Customers see their own records, approvers see assigned customer scopes, and administrators have global read access. Order Detail links to both explorers using the order ID. Financial inspection shows a selected loaded record with applicable relationship links. Search and filters apply to loaded records, and the endpoints are unpaginated.
+
+Amounts retain the exact two-decimal strings returned by FastAPI. Currency is unspecified. The lists describe simulated records. Refundable balances and settlement data are outside these HTTP contracts. Run `npm run test:e2e -- financial-explorers.spec.ts resources.spec.ts --workers=1` for isolated verification. Screenshots are written to ignored `test-results/f5.3/`.

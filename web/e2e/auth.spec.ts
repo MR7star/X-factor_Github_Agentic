@@ -330,39 +330,34 @@ test("switching accounts clears the previous account from the visible workspace"
   expect(persistedValues).not.toContain("river@example.invalid");
 });
 
-test("captures F3.2 role, theme, access and responsive acceptance views", async ({ page }) => {
-  const roles = [
-    { email: "customer-shot@example.invalid", role: "CUSTOMER" as const, label: "customer" },
-    { email: "approver-shot@example.invalid", role: "APPROVER" as const, label: "approver" },
-    { email: "admin-shot@example.invalid", role: "ADMIN" as const, label: "admin" },
-  ];
-  const headings = {
-    CUSTOMER: "My Overview",
-    APPROVER: "Approval Overview",
-    ADMIN: "Operations Overview",
-  };
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  for (const account of roles) {
-    await mockAuthApi(page, { roleForEmail: () => account.role });
+const acceptanceRoles = [
+  { role: "CUSTOMER", label: "customer", heading: "My Overview" },
+  { role: "APPROVER", label: "approver", heading: "Approval Overview" },
+  { role: "ADMIN", label: "admin", heading: "Operations Overview" },
+] as const;
+
+for (const { role, label, heading } of acceptanceRoles) {
+  test(`captures F3.2 ${label} themes and responsive navigation`, async ({ page }) => {
+    const email = `${label}-shot@example.invalid`;
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await mockAuthApi(page, { roleForEmail: () => role });
     await page.goto("/");
-    await signIn(page, account.email);
-    await expect(page.getByRole("heading", { name: headings[account.role] })).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Your account" }).getByText(account.email),
-    ).toBeVisible();
+    await signIn(page, email);
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Your account" }).getByText(email)).toBeVisible();
     for (const width of [375, 768, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 1000 });
       const dimensions = await page.evaluate(() => ({
         client: document.documentElement.clientWidth,
         scroll: document.documentElement.scrollWidth,
       }));
-      expect(dimensions.scroll, `${account.role} overflows at ${width}px`).toBeLessThanOrEqual(
+      expect(dimensions.scroll, `${role} overflows at ${width}px`).toBeLessThanOrEqual(
         dimensions.client + 1,
       );
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.screenshot({
-      path: `test-results/f3.2/${account.label}-dark.png`,
+      path: `test-results/f3.2/${label}-dark.png`,
       animations: "disabled",
       fullPage: true,
     });
@@ -371,18 +366,31 @@ test("captures F3.2 role, theme, access and responsive acceptance views", async 
     await page.getByRole("option", { name: "Light" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await page.screenshot({
-      path: `test-results/f3.2/${account.label}-light.png`,
+      path: `test-results/f3.2/${label}-light.png`,
       animations: "disabled",
       fullPage: true,
     });
     await theme.click();
     await page.getByRole("option", { name: "Dark" }).click();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await expect(page.getByRole("dialog", { name: "Workspace navigation" })).toBeVisible();
+    await page.screenshot({
+      path: `test-results/f3.2/mobile-${label}.png`,
+      animations: "disabled",
+    });
+    await page.getByRole("button", { name: "Close panel" }).click();
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-  }
+  });
+}
 
+test("captures F3.2 collapsed navigation, tablet navigation, and access denial", async ({
+  page,
+}) => {
   await mockAuthApi(page, { roleForEmail: () => "CUSTOMER" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   await signIn(page, "customer-collapse@example.invalid");
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
@@ -400,27 +408,11 @@ test("captures F3.2 role, theme, access and responsive acceptance views", async 
     animations: "disabled",
   });
   await page.getByRole("button", { name: "Close panel" }).click();
-  for (const account of roles) {
-    await page.getByRole("button", { name: "Account menu" }).click();
-    await page.getByRole("menuitem", { name: "Sign out" }).click();
-    await mockAuthApi(page, { roleForEmail: () => account.role });
-    await page.goto("/");
-    await signIn(page, account.email);
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await expect(page.getByRole("dialog", { name: "Workspace navigation" })).toBeVisible();
-    await page.screenshot({
-      path: `test-results/f3.2/mobile-${account.label}.png`,
-      animations: "disabled",
-    });
-    await page.getByRole("button", { name: "Close panel" }).click();
-  }
-
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await mockAuthApi(page, { roleForEmail: () => "CUSTOMER" });
-  await page.goto("/");
-  await signIn(page, "customer-denied@example.invalid");
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/runtime");
   await signIn(page, "customer-denied@example.invalid");
   await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
@@ -448,12 +440,16 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   const search = page.getByRole("combobox", { name: "Search actions and navigation" });
   await expect(search).toBeFocused();
   const options = dialog.getByRole("listbox", { name: "Available commands" }).getByRole("option");
-  await expect(options).toHaveCount(8);
+  await expect(options).toHaveCount(10);
   await expect(options.filter({ hasText: "Open My Orders" })).toBeVisible();
   await expect(options.filter({ hasText: "Open Customer Profile" })).toBeVisible();
   await expect(options.filter({ hasText: "Open My Overview" })).toBeVisible();
   await expect(options.filter({ hasText: "Open My Account" })).toBeVisible();
-  await expect(options.filter({ hasText: /Approval|Runtime|Refunds/ })).toHaveCount(0);
+  await expect(options.filter({ hasText: "Open My Payments" })).toBeVisible();
+  await expect(options.filter({ hasText: "Open My Refunds" })).toBeVisible();
+  await expect(
+    options.filter({ hasText: /Approval|Runtime|Scoped Payments|Scoped Refunds/ }),
+  ).toHaveCount(0);
 
   await search.fill("RUNTIME INFORMATION");
   await expect(dialog.getByText("No matching commands")).toBeVisible();
@@ -494,6 +490,8 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   await page.keyboard.press("Control+k");
   await expect(dialog.getByRole("option", { name: /Approval Queue/ })).toHaveCount(0);
   await expect(dialog.getByRole("option", { name: /Open Scoped Orders/ })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: /Open Scoped Payments/ })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: /Open Scoped Refunds/ })).toBeVisible();
   await expect(dialog.getByRole("option", { name: /Open My Account/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -513,6 +511,8 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
     dialog.getByRole("option", { name: /Customer listing|Customer Profile/ }),
   ).toHaveCount(0);
   await expect(dialog.getByRole("option", { name: /Open Orders/ })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: /Open Payments/ })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: /Open Refunds/ })).toBeVisible();
   for (const resource of ["Products", "Inventory", "Warehouses"]) {
     await expect(
       dialog.getByRole("option", { name: new RegExp("Open " + resource) }),

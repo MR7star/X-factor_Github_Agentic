@@ -79,6 +79,11 @@ export type NavigationEntry = {
 const everyone = ["CUSTOMER", "APPROVER", "ADMIN"] as const;
 const admins = ["ADMIN"] as const;
 export const ordersPath = "/enterprise/orders";
+export const financialPaths = {
+  payments: "/enterprise/payments",
+  refunds: "/enterprise/refunds",
+} as const;
+export type FinancialKind = keyof typeof financialPaths;
 export const resourcePaths = {
   products: "/enterprise/products",
   inventory: "/enterprise/inventory",
@@ -198,25 +203,23 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     id: "payments",
     label: "My Payments",
     breadcrumb: "My Payments",
-    route: "/enterprise/payments",
+    route: financialPaths.payments,
     icon: "CreditCard",
     group: "My Records",
     roles: ["CUSTOMER"],
-    availability: "planned",
-    featuredFor: ["CUSTOMER"],
-    description: "Review payments linked to your account.",
+    availability: "available",
+    description: "Review payment records for your orders.",
   },
   {
     id: "refunds",
     label: "My Refunds",
     breadcrumb: "My Refunds",
-    route: "/enterprise/refunds",
+    route: financialPaths.refunds,
     icon: "Undo2",
     group: "My Records",
     roles: ["CUSTOMER"],
-    availability: "planned",
-    featuredFor: ["CUSTOMER"],
-    description: "Review refunds linked to your account.",
+    availability: "available",
+    description: "Review refund records for your orders.",
   },
   {
     id: "scoped-orders",
@@ -228,6 +231,28 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     roles: ["APPROVER"],
     availability: "available",
     description: "Review orders in your assigned customer scopes.",
+  },
+  {
+    id: "scoped-payments",
+    label: "Scoped Payments",
+    breadcrumb: "Scoped Payments",
+    route: financialPaths.payments,
+    icon: "CreditCard",
+    group: "Enterprise",
+    roles: ["APPROVER"],
+    availability: "available",
+    description: "Review payment records in your assigned customer scopes.",
+  },
+  {
+    id: "scoped-refunds",
+    label: "Scoped Refunds",
+    breadcrumb: "Scoped Refunds",
+    route: financialPaths.refunds,
+    icon: "Undo2",
+    group: "Enterprise",
+    roles: ["APPROVER"],
+    availability: "available",
+    description: "Review refund records in your assigned customer scopes.",
   },
   {
     id: "scoped-executions",
@@ -300,25 +325,23 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     id: "enterprise-payments",
     label: "Payments",
     breadcrumb: "Payments",
-    route: "/enterprise/payments",
+    route: financialPaths.payments,
     icon: "CreditCard",
     group: "Enterprise",
     roles: admins,
-    availability: "planned",
-    featuredFor: ["ADMIN"],
-    description: "Review payment records permitted to your administrative account.",
+    availability: "available",
+    description: "Review payment records across the enterprise.",
   },
   {
     id: "enterprise-refunds",
     label: "Refunds",
     breadcrumb: "Refunds",
-    route: "/enterprise/refunds",
+    route: financialPaths.refunds,
     icon: "Undo2",
     group: "Enterprise",
     roles: admins,
-    availability: "planned",
-    featuredFor: ["ADMIN"],
-    description: "Review refund records permitted to your administrative account.",
+    availability: "available",
+    description: "Review refund records across the enterprise.",
   },
   {
     id: "policy",
@@ -434,6 +457,14 @@ export function resourceDestination(kind: ResourceKind) {
 
 export function orderDestination(role: AuthenticatedRole) {
   return orderEntries.find((entry) => entry.roles.includes(role));
+}
+
+export function financialEntries(kind: FinancialKind) {
+  return navigationRegistry.filter((entry) => entry.route === financialPaths[kind]);
+}
+
+export function financialDestination(kind: FinancialKind, role: AuthenticatedRole) {
+  return financialEntries(kind).find((entry) => entry.roles.includes(role));
 }
 
 export function plannedFeaturesFor(role: AuthenticatedRole): NavigationEntry[] {

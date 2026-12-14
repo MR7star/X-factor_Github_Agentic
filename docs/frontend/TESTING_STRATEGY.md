@@ -119,3 +119,9 @@ Component tests check generated-path requests, list limits, loaded filters, exac
 ## F5.2 administrator resource verification
 
 The resource component suite exercises endpoint selection, exact amounts, stock bucket display, missing quantity behavior, filtered relationships, inspection, retry, and cancellation. The isolated Playwright harness adds active and inactive products, two warehouses and five inventory rows. Scenarios cover actual ADMIN list reads, identifier navigation, stock status, direct route denials and HTTP permissions, account switching and expiry, authorized order compatibility, accessible sheets, and responsive layouts. Error and empty state images use controlled browser responses. The 18 requested captures are under Git-ignored `web/test-results/f5.2/`. The full suite preserves the F5.1 tests and Vite diagnostics.
+
+## F5.3 financial explorer verification
+
+Component tests cover the generated endpoints, exact and unavailable values, ordering, statuses, loaded filters, multiple refunds, relationship links, retry, authorization loss and late request cancellation. Dashboard tests verify role-specific navigation without financial fetches. Zero display uses a controlled frontend value because persisted payments and refunds must be positive.
+
+The isolated FastAPI fixture includes two customers, a scoped approver, an unassigned approver and administrator reads. It has three payments, four refunds, one payment without refunds, multiple refunds per payment and storage-limit amounts. Browser tests use real records for role scoping, concealed orders, switching, expiry, relationship links and ordinary captures. Controlled responses exercise service failure and denied refresh. From `web`, run `npm run test:e2e -- financial-explorers.spec.ts resources.spec.ts --workers=1`. Captures are in ignored `web/test-results/f5.3/`.

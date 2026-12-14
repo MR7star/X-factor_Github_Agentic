@@ -163,7 +163,7 @@ export function AnalyticsSection({
                 </p>
               )}
               <div
-                className="mt-4 h-64 min-w-0"
+                className="mt-4 h-64 min-w-0 overflow-x-clip"
                 role="img"
                 aria-label={`Execution creation activity, ${data.total_executions} total over ${data.range_days} UTC days`}
               >

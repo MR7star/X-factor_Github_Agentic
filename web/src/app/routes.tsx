@@ -4,6 +4,8 @@ import type { RouteObject } from "react-router";
 import {
   accountDetails,
   customerProfile,
+  financialEntries,
+  financialPaths,
   orderEntries,
   ordersPath,
   overview,
@@ -51,6 +53,10 @@ const resourcePages = {
   products: lazy(() => import("@/features/resources/products-page")),
   inventory: lazy(() => import("@/features/resources/inventory-page")),
   warehouses: lazy(() => import("@/features/resources/warehouses-page")),
+};
+const financialPages = {
+  payments: lazy(() => import("@/features/financial-records/payments-page")),
+  refunds: lazy(() => import("@/features/financial-records/refunds-page")),
 };
 const FeatureUnavailablePage = lazy(() =>
   import("@/routes/feature-unavailable-page").then(({ FeatureUnavailablePage }) => ({
@@ -140,6 +146,21 @@ export const appRoutes: RouteObject[] = [
             element: <AccessDeniedPage />,
             handle: { breadcrumb: "Access denied" },
           },
+          ...(["payments", "refunds"] as const).map((kind) => {
+            const entries = financialEntries(kind);
+            const Page = financialPages[kind];
+            return {
+              path: financialPaths[kind],
+              element: <RequireRole roles={entries.flatMap((entry) => entry.roles)} />,
+              handle: {
+                breadcrumb: entries[0].breadcrumb,
+                roleBreadcrumbs: Object.fromEntries(
+                  entries.flatMap((entry) => entry.roles.map((role) => [role, entry.breadcrumb])),
+                ),
+              },
+              children: [{ index: true, element: <Page /> }],
+            };
+          }),
           ...Object.entries(resourcePages).map(([kind, Page]) => {
             const entry = resourceDestination(kind as ResourceKind);
             return {

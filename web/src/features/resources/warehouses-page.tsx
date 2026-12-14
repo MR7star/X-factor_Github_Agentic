@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { resourcePaths } from "@/components/layout/navigation";
+import { resourceDestination, resourcePaths } from "@/components/layout/navigation";
 import { CopyButton } from "@/components/shared/copy-button";
 import { Button } from "@/components/ui/button";
 import { AdminResource, RecordField, ResourceExplorer } from "./resource-explorer";
@@ -16,9 +16,12 @@ export default function WarehousesPage() {
 function Warehouses({ sessionId }: { sessionId: string }) {
   const query = useQuery(warehousesQuery(sessionId));
   const { reference, clearReference } = useResourceReference();
+  const destination = resourceDestination("warehouses");
   return (
     <ResourceExplorer
-      kind="warehouses"
+      title={destination.label}
+      description={destination.description ?? ""}
+      label="warehouses"
       noun="Warehouse record"
       query={query}
       rowId={(row) => row.id}

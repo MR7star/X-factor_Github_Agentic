@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "@/routes/home-page";
 import { useAuth } from "@/features/auth/auth-context";
@@ -143,6 +143,29 @@ describe("role dashboards", () => {
     expect(apiRequest).toHaveBeenCalledWith(
       "/api/v1/runtime",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
+  it.each([
+    ["CUSTOMER", "My Payments", "My Refunds"],
+    ["APPROVER", "Scoped Payments", "Scoped Refunds"],
+    ["ADMIN", "Payments", "Refunds"],
+  ] as const)("links %s dashboard counts without loading financial lists", async (role, a, b) => {
+    mount(role);
+    expect(
+      within(await screen.findByRole("article", { name: "Payments metric" })).getByRole("link", {
+        name: a,
+      }),
+    ).toHaveAttribute("href", "/enterprise/payments");
+    expect(
+      within(screen.getByRole("article", { name: "Refunds metric" })).getByRole("link", {
+        name: b,
+      }),
+    ).toHaveAttribute("href", "/enterprise/refunds");
+    expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).not.toContain(
+      "/api/v1/resources/payments",
+    );
+    expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).not.toContain(
+      "/api/v1/resources/refunds",
     );
   });
 });

@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-context";
+import { financialListLocation } from "@/features/financial-records/financial-location";
 import { formatExactMoney } from "@/lib/money";
 import { isOrderId, orderDetailQuery } from "./order-queries";
 
@@ -156,6 +157,18 @@ function OrderDetail({
                   </div>
                 )}
               </dl>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button asChild variant="outline">
+                  <Link to={financialListLocation("payments", { order: order.id })}>
+                    View related payments
+                  </Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link to={financialListLocation("refunds", { order: order.id })}>
+                    View related refunds
+                  </Link>
+                </Button>
+              </div>
             </PageSection>
             <PageSection title="Order items">
               {order.items.length ? (

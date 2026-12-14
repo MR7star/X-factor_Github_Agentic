@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { createMemoryRouter, MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +27,12 @@ describe("foundation application", () => {
   });
 
   it("requires a verified account before opening the workspace", async () => {
-    renderApp();
+    await act(async () => {
+      renderApp();
+    });
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Email address" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Application" })).not.toBeInTheDocument();

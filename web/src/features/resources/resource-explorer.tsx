@@ -3,7 +3,6 @@ import { type UseQueryResult } from "@tanstack/react-query";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { PageContainer, PageHeader } from "@/components/layout/page-layout";
-import { resourceDestination, type ResourceKind } from "@/components/layout/navigation";
 import { RecordTable, type RecordColumn } from "@/components/shared/record-table";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
@@ -25,7 +24,10 @@ export function AdminResource({ children }: { children: (sessionId: string) => R
 }
 
 export function ResourceExplorer<Row>({
-  kind,
+  title,
+  description,
+  label,
+  recordLabel = label,
   noun,
   query,
   rowId,
@@ -34,28 +36,31 @@ export function ResourceExplorer<Row>({
   searchFields,
   filter,
   controls,
+  notes,
   inspect,
 }: {
-  kind: ResourceKind;
+  title: string;
+  description: string;
+  label: string;
+  recordLabel?: string;
   noun: string;
-  query: UseQueryResult<Row[]>;
+  query: UseQueryResult<Row[] | null>;
   rowId: (row: Row) => string;
   rowName: (row: Row) => string;
   columns: RecordColumn<Row>[];
   searchFields: (row: Row) => string[];
   filter?: (row: Row) => boolean;
   controls?: ReactNode;
+  notes?: ReactNode;
   inspect: (row: Row) => ReactNode;
 }) {
-  const destination = resourceDestination(kind);
-  const title = destination.label;
-  const label = title.toLowerCase();
-  const recordLabel = kind === "inventory" ? "inventory records" : label;
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  const denied = query.error instanceof ApiError && [401, 403].includes(query.error.status ?? 0);
+  const denied =
+    query.data === null ||
+    (query.error instanceof ApiError && [401, 403].includes(query.error.status ?? 0));
   const rows = denied ? undefined : query.data;
   const selected = rows?.find((row) => rowId(row) === selectedId);
   const needle = search.trim().toLocaleLowerCase();
@@ -90,7 +95,7 @@ export function ResourceExplorer<Row>({
       <PageHeader
         section="Enterprise"
         title={title}
-        description={destination.description ?? ""}
+        description={description}
         actions={
           <Button
             variant="outline"
@@ -112,15 +117,18 @@ export function ResourceExplorer<Row>({
         </label>
         {!denied && controls}
       </div>
+      {notes}
       {query.isPending && <LoadingState label={"Loading " + label} />}
-      {query.isError && (
+      {(query.isError || denied) && (
         <div className="mb-4 space-y-3">
           <ErrorState
             title={title + " unavailable"}
             description={
-              rows
-                ? "Refresh failed. The last loaded records are shown."
-                : "We could not load these records."
+              denied
+                ? "Your current access could not be verified. Records are hidden."
+                : rows
+                  ? "Refresh failed. The last loaded records are shown."
+                  : "We could not load these records."
             }
           />
           <Button

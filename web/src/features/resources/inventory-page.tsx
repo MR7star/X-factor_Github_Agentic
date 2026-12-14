@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
-import { resourcePaths } from "@/components/layout/navigation";
+import { resourceDestination, resourcePaths } from "@/components/layout/navigation";
 import { CopyButton } from "@/components/shared/copy-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -90,9 +90,13 @@ function Inventory({ sessionId }: { sessionId: string }) {
     setParams(next, { replace: true });
   }
 
+  const destination = resourceDestination("inventory");
   return (
     <ResourceExplorer
-      kind="inventory"
+      title={destination.label}
+      description={destination.description ?? ""}
+      label="inventory"
+      recordLabel="inventory records"
       noun="Product and warehouse stock record"
       query={query}
       rowId={(row) => row.productId + ":" + row.warehouseId}

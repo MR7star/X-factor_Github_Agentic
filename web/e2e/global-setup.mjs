@@ -71,7 +71,7 @@ export default async function globalSetup() {
   const portFile = path.join(directory, "backend-port");
   const identity = randomUUID();
   const accounts = Object.fromEntries(
-    ["CUSTOMER", "APPROVER", "ADMIN"].map((role) => [
+    ["CUSTOMER", "CUSTOMER_B", "APPROVER", "APPROVER_EMPTY", "ADMIN"].map((role) => [
       role,
       {
         email: `browser-${role.toLowerCase()}-${randomUUID()}@example.test`,
@@ -79,10 +79,6 @@ export default async function globalSetup() {
       },
     ]),
   );
-  accounts.CUSTOMER_B = {
-    email: `browser-customer-b-${randomUUID()}@example.test`,
-    password: randomBytes(24).toString("base64url"),
-  };
   const email = `browser-admin-smoke-${randomUUID()}@example.test`;
   const password = randomBytes(24).toString("base64url");
   const databasePath = path.join(directory, "auth.sqlite").replaceAll("\\", "/");

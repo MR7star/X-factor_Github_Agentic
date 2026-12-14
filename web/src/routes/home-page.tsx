@@ -28,7 +28,7 @@ import type {
   RuntimeInfoResponse,
 } from "@/api/generated";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
-import { orderDestination } from "@/components/layout/navigation";
+import { financialDestination, orderDestination } from "@/components/layout/navigation";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState } from "@/components/shared/states";
 
@@ -198,7 +198,13 @@ function Dashboard({
               loading={summary.isLoading}
               error={summary.isError && !summary.data}
               value={summary.data?.[key]}
-              destination={key === "orders" ? orderDestination(account.role) : undefined}
+              destination={
+                key === "orders"
+                  ? orderDestination(account.role)
+                  : key === "payments" || key === "refunds"
+                    ? financialDestination(key, account.role)
+                    : undefined
+              }
             />
           );
         })}

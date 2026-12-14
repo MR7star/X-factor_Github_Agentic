@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { resourcePaths } from "@/components/layout/navigation";
+import { resourceDestination, resourcePaths } from "@/components/layout/navigation";
 import { CopyButton } from "@/components/shared/copy-button";
 import { Button } from "@/components/ui/button";
 import { formatExactMoney } from "@/lib/money";
@@ -15,9 +15,12 @@ export default function ProductsPage() {
 function Products({ sessionId }: { sessionId: string }) {
   const query = useQuery(productsQuery(sessionId));
   const { reference, clearReference } = useResourceReference();
+  const destination = resourceDestination("products");
   return (
     <ResourceExplorer
-      kind="products"
+      title={destination.label}
+      description={destination.description ?? ""}
+      label="products"
       noun="Product record"
       query={query}
       rowId={(row) => row.id}

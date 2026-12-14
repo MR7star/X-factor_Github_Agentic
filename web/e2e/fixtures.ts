@@ -7,7 +7,7 @@ type Fixture = {
   email: string;
   password: string;
   accounts: Record<
-    "CUSTOMER" | "CUSTOMER_B" | "APPROVER" | "ADMIN",
+    "CUSTOMER" | "CUSTOMER_B" | "APPROVER" | "APPROVER_EMPTY" | "ADMIN",
     { email: string; password: string }
   >;
 };
@@ -25,6 +25,7 @@ export function isolatedSession(): Fixture {
     ![
       value.accounts?.CUSTOMER?.email,
       value.accounts?.APPROVER?.email,
+      value.accounts?.APPROVER_EMPTY?.email,
       value.accounts?.ADMIN?.email,
       value.accounts?.CUSTOMER_B?.email,
     ].every((email) => typeof email === "string" && email.endsWith("@example.test"))
