@@ -510,9 +510,14 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   await page.keyboard.press("Meta+k");
   await expect(dialog).toBeVisible();
   await expect(
-    dialog.getByRole("option", { name: /Customer listing|Products|Inventory|Customer Profile/ }),
+    dialog.getByRole("option", { name: /Customer listing|Customer Profile/ }),
   ).toHaveCount(0);
   await expect(dialog.getByRole("option", { name: /Open Orders/ })).toBeVisible();
+  for (const resource of ["Products", "Inventory", "Warehouses"]) {
+    await expect(
+      dialog.getByRole("option", { name: new RegExp("Open " + resource) }),
+    ).toBeVisible();
+  }
   await page.keyboard.press("Escape");
   expect(externalRequests).toEqual([]);
 });

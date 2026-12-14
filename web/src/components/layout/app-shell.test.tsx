@@ -203,7 +203,7 @@ describe("authenticated application shell", () => {
       expect.arrayContaining(["approval-queue", "scoped-executions", "audit"]),
     );
     expect(plannedFeaturesFor("ADMIN").map(({ id }) => id)).toEqual(
-      expect.arrayContaining(["execution-monitor", "products", "inventory", "runtime"]),
+      expect.arrayContaining(["execution-monitor", "enterprise-payments", "runtime"]),
     );
     expect(protectedFeatureRoutes().map(({ route }) => route)).toContain("/enterprise/customers");
     for (const role of ["CUSTOMER", "APPROVER", "ADMIN"] as const) {
@@ -212,6 +212,13 @@ describe("authenticated application shell", () => {
       ).toBe("available");
     }
     expect(protectedFeatureRoutes().map(({ route }) => route)).not.toContain("/enterprise/orders");
+    for (const id of ["products", "inventory", "warehouses"]) {
+      expect(navigationFor("ADMIN").find((entry) => entry.id === id)?.availability).toBe(
+        "available",
+      );
+      expect(navigationFor("APPROVER").some((entry) => entry.id === id)).toBe(false);
+      expect(navigationFor("CUSTOMER").some((entry) => entry.id === id)).toBe(false);
+    }
   });
 
   it("denies a direct customer-mutation route for an administrator without requesting business APIs", async () => {

@@ -30,12 +30,14 @@ def main() -> None:
         AgentExecution,
         AppUser,
         Customer,
+        Inventory,
         Order,
         OrderItem,
         Payment,
         Product,
         Refund,
         VerificationRecord,
+        Warehouse,
     )
     from starlette.responses import PlainTextResponse
 
@@ -78,6 +80,7 @@ def main() -> None:
             ("B", 0): ("PENDING", "Cable label", "0.10", 3, "0.30"),
             ("B", 1): ("CONFIRMED", "Precision limit fixture", "92233720368547758.07", 1, "92233720368547758.07"),
         }
+        catalog = {}
         for owner, counts in ((customer_a, 1), (customer_b, 2)):
             for number in range(counts):
                 age_days = 2 if owner is customer_a else (15 if number == 0 else 3)
@@ -93,6 +96,7 @@ def main() -> None:
                     updated_at=created_at,
                 )
                 product = Product(sku=f"E2E-SKU-{owner_ref}-{number}", name=name, unit_price=Decimal(price))
+                catalog[(owner_ref, number)] = product
                 session.add(OrderItem(order=order, product=product, quantity=quantity,
                                       unit_price=Decimal(price), subtotal=Decimal(total)))
                 user = customer_user_a if owner is customer_a else customer_user_b
@@ -143,6 +147,19 @@ def main() -> None:
                         reason="isolated fixture",
                     )
                 )
+        north = Warehouse(name="North Receiving", location="North Distribution Campus", created_at=now - timedelta(days=180))
+        south = Warehouse(name="South Fulfillment", location="South Distribution Campus", created_at=now - timedelta(days=120))
+        retired = Product(sku="ARCHIVE-LABEL", name="Archived cable marker", unit_price=Decimal("0.00"), is_active=False)
+        sample = Product(sku="SAMPLE-ORGANIZER-ZERO-UNIT-PRICE", name="Desk organizer sample with extended product reference",
+                         description="Single sample of the desk cable organizer.", unit_price=Decimal("0.00"))
+        session.add_all([
+            Inventory(product=catalog[("A", 0)], warehouse=north, quantity_available=12, quantity_reserved=3),
+            Inventory(product=catalog[("A", 0)], warehouse=south, quantity_available=0, quantity_reserved=4),
+            Inventory(product=catalog[("B", 0)], warehouse=north, quantity_available=0, quantity_reserved=0),
+            Inventory(product=catalog[("B", 1)], warehouse=south, quantity_available=7, quantity_reserved=0),
+            Inventory(product=retired, warehouse=north, quantity_available=1, quantity_reserved=0),
+            sample,
+        ])
         session.commit()
 
     @app.get("/__playwright_identity", include_in_schema=False)

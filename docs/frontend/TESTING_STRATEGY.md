@@ -115,3 +115,7 @@ Exact-money utility tests preserve zero, cents and storage-limit digits, disting
 ## F5.1 explorer verification
 
 Component tests check generated-path requests, list limits, loaded filters, exact prices, loading/empty/error states, concealed details, and cancellation when the session changes. The browser fixture persists three orders across two fictional customers with distinct timestamps, statuses, quantities, and amounts. Playwright covers the customer profile, operator scopes, direct links, account changes, dashboard and command navigation, and responsive layouts. Normal captures use temporary FastAPI data. The empty list and detail error are controlled responses in the browser test. Captures are under ignored `web/test-results/f5.1/`.
+
+## F5.2 administrator resource verification
+
+The resource component suite exercises endpoint selection, exact amounts, stock bucket display, missing quantity behavior, filtered relationships, inspection, retry, and cancellation. The isolated Playwright harness adds active and inactive products, two warehouses and five inventory rows. Scenarios cover actual ADMIN list reads, identifier navigation, stock status, direct route denials and HTTP permissions, account switching and expiry, authorized order compatibility, accessible sheets, and responsive layouts. Error and empty state images use controlled browser responses. The 18 requested captures are under Git-ignored `web/test-results/f5.2/`. The full suite preserves the F5.1 tests and Vite diagnostics.

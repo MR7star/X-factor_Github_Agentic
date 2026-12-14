@@ -167,3 +167,17 @@ ResourceOrder (list and detail), ResourceOrderItem, ResourceProduct, ResourcePay
 | Product, stock, payment, and refund explorers | Deferred | These are separate stages. Embedded product IDs, names, SKUs, and line prices come from the authorized order response. |
 
 The 33-operation API inventory remains current. The approval, payment and refund endpoints are outside the explorer request set.
+
+## F5.2 administrator resource feasibility
+
+| Existing authenticated GET | Schema and identifiers | Ordering and coverage |
+| --- | --- | --- |
+| `/api/v1/resources/products` | `ResourceProduct[]` with product ID, SKU, name, nullable description, active flag, compatibility price and `unit_price_exact` | Name order. Active catalog only. |
+| `/api/v1/resources/inventory` | Product ID, SKU and name, warehouse ID and name, available and reserved integer quantities. One row per unique product and warehouse pair. | Product ID then warehouse ID. Returns persisted inventory rows, including rows for products absent from the active catalog. |
+| `/api/v1/resources/warehouses` | Warehouse ID, name, location and UTC creation timestamp | Name order. |
+
+All three reads require ADMIN. Requests have no parameters. The list contracts have no limit, offset, cursor, page, total metadata, server search, or server filters. Directly supported features are the three list reads and their persisted fields. Client presentation adds local search, selection panels, loaded counts, and inventory filters for product, warehouse, and stock status. The UI preserves backend ordering. Dedicated details, server search and pagination need additional authorized backend contracts. Mutations and unsupported business metrics are deferred.
+
+FastAPI returns `quantity_available` as `available` and `quantity_reserved` as `reserved`. These are disjoint persisted buckets. The reservation service moves units from available to reserved and release moves eligible reservations back. Reserved stock includes replacement holds. The explorer displays both quantities directly and computes no stock totals. Available means positive available quantity. Fully reserved means zero available and positive reserved. Out of stock means both are zero. When the inputs cannot establish a status, the label is Stock status unavailable. Missing, invalid, or JSON integers outside JavaScript's safe range display as unavailable. Product prices use the canonical exact two-decimal string with unspecified currency.
+
+Product and warehouse inspection uses the loaded records. Inventory relationship links use returned UUIDs as local filters in the destination list. A related product may be absent because the catalog endpoint lists active products only. The UI shows the loaded result and lets the operator clear its filter. Warehouse inventory shows matching persisted rows from the last loaded inventory response. It makes no assertion about live physical stock. Order line items remain independent of the global catalog and inventory requests.

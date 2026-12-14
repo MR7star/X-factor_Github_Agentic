@@ -111,3 +111,9 @@ The F5.0 generated resource types include required `_exact` strings beside legac
 Customers can open Customer Profile and My Orders. Approvers can open Scoped Orders. Administrators can open Orders. The order list uses the authorized recent records returned by FastAPI. Its 25, 50, and 100 limits change the API request. Search and status controls apply to the loaded records. Each View details link opens a protected record URL and loads the order and its line items. Amounts retain the exact digits supplied by FastAPI. Customer Profile shows the linked enterprise contact record. My Account shows the signed-in identity.
 
 Run the isolated explorer browser tests with `npm run test:e2e -- explorer.spec.ts --workers=1`. Local screenshots are under `test-results/f5.1/`. The customer directory requires a separate API contract.
+
+## Administrator product, inventory, and warehouse explorers
+
+Products, Inventory and Warehouses are available in the administrator sidebar and command palette. Search applies to the loaded records. Inventory also supports product, warehouse, and stock status filters. Inspect shows the selected list record and related links. Stock quantities show the persisted available and reserved buckets. Product prices use `unit_price_exact`. Each API returns an unpaginated list, so very large datasets incur proportional transfer, rendering and filtering costs.
+
+Run the isolated resource browser tests with `npm run test:e2e -- admin-resources.spec.ts --workers=1`. Screenshots are written to `test-results/f5.2/`.

@@ -79,6 +79,12 @@ export type NavigationEntry = {
 const everyone = ["CUSTOMER", "APPROVER", "ADMIN"] as const;
 const admins = ["ADMIN"] as const;
 export const ordersPath = "/enterprise/orders";
+export const resourcePaths = {
+  products: "/enterprise/products",
+  inventory: "/enterprise/inventory",
+  warehouses: "/enterprise/warehouses",
+} as const;
+export type ResourceKind = keyof typeof resourcePaths;
 
 export const customerProfile: NavigationEntry = {
   id: "customer-profile",
@@ -261,25 +267,34 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     id: "products",
     label: "Products",
     breadcrumb: "Products",
-    route: "/enterprise/products",
+    route: resourcePaths.products,
     icon: "Package",
     group: "Enterprise",
     roles: admins,
-    availability: "planned",
-    featuredFor: ["ADMIN"],
-    description: "Read-only catalog endpoint. Customer visibility awaits authorization review.",
+    availability: "available",
+    description: "Inspect active products, SKU references and exact unit prices.",
   },
   {
     id: "inventory",
     label: "Inventory",
     breadcrumb: "Inventory",
-    route: "/enterprise/inventory",
+    route: resourcePaths.inventory,
     icon: "ScanLine",
     group: "Enterprise",
     roles: admins,
-    availability: "planned",
-    featuredFor: ["ADMIN"],
-    description: "Read-only inventory endpoint. Customer visibility awaits authorization review.",
+    availability: "available",
+    description: "Review available and reserved quantities by product and warehouse.",
+  },
+  {
+    id: "warehouses",
+    label: "Warehouses",
+    breadcrumb: "Warehouses",
+    route: resourcePaths.warehouses,
+    icon: "Boxes",
+    group: "Enterprise",
+    roles: admins,
+    availability: "available",
+    description: "Inspect warehouse locations and find related inventory records.",
   },
   {
     id: "enterprise-payments",
@@ -412,6 +427,10 @@ export function activeNavigationFor(role: AuthenticatedRole): NavigationEntry[] 
 }
 
 export const orderEntries = navigationRegistry.filter((entry) => entry.route === ordersPath);
+
+export function resourceDestination(kind: ResourceKind) {
+  return navigationRegistry.find((entry) => entry.route === resourcePaths[kind])!;
+}
 
 export function orderDestination(role: AuthenticatedRole) {
   return orderEntries.find((entry) => entry.roles.includes(role));

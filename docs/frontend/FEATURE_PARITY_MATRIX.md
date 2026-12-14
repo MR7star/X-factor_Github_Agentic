@@ -72,3 +72,13 @@ The React Overview consumes the scoped dashboard summary and the F4.2 bounded an
 ## F5.1 explorer parity
 
 Customer Profile and role-scoped order list/detail are functional. Customer Profile uses the linked enterprise contact fields. Orders include embedded product references and exact price strings. Search and filters cover the loaded order window. A customer directory and real pagination require additional API contracts. Catalog, stock, payment and refund destinations remain scheduled for their own stages.
+
+## F5.2 administrator resource parity
+
+| Resource | React destination | Read-only workflow |
+| --- | --- | --- |
+| Active products | `/enterprise/products` | Search the catalog, inspect loaded records and exact pricing, copy IDs, and open related inventory. |
+| Inventory | `/enterprise/inventory` | Search and filter loaded stock rows, inspect quantity buckets, and find a product or warehouse by ID. |
+| Warehouses | `/enterprise/warehouses` | Search names, locations and IDs. Inspect loaded records and find their inventory rows. |
+
+Only ADMIN sees these destinations and commands. Customers and approvers continue to see authorized product fields in Order Detail. Payment and refund exploration remains deferred.

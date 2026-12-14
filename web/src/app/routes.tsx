@@ -8,6 +8,8 @@ import {
   ordersPath,
   overview,
   protectedFeatureRoutes,
+  resourceDestination,
+  type ResourceKind,
 } from "@/components/layout/navigation";
 import { PublicOnlyRoute, RequireAuth, RequireRole } from "@/features/auth/route-guards";
 
@@ -45,6 +47,11 @@ const OrderDetailPage = lazy(() =>
     default: OrderDetailPage,
   })),
 );
+const resourcePages = {
+  products: lazy(() => import("@/features/resources/products-page")),
+  inventory: lazy(() => import("@/features/resources/inventory-page")),
+  warehouses: lazy(() => import("@/features/resources/warehouses-page")),
+};
 const FeatureUnavailablePage = lazy(() =>
   import("@/routes/feature-unavailable-page").then(({ FeatureUnavailablePage }) => ({
     default: FeatureUnavailablePage,
@@ -133,6 +140,16 @@ export const appRoutes: RouteObject[] = [
             element: <AccessDeniedPage />,
             handle: { breadcrumb: "Access denied" },
           },
+          ...Object.entries(resourcePages).map(([kind, Page]) => {
+            const entry = resourceDestination(kind as ResourceKind);
+            return {
+              path: entry.route,
+              element: <RequireRole roles={entry.roles} />,
+              children: [
+                { index: true, element: <Page />, handle: { breadcrumb: entry.breadcrumb } },
+              ],
+            };
+          }),
           ...protectedFeatureRoutes().map((route) => ({
             path: route.route.replace(/^\//, ""),
             element: <RequireRole roles={route.roles} />,
