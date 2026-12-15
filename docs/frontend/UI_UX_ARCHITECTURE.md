@@ -130,3 +130,7 @@ Operators browse desktop tables or labeled cards. Each record has an explicit In
 Financial explorers use the shared desktop table and responsive cards. Role-specific labels explain the account scope. Exact amounts use tabular digits and can wrap when necessary. Status badges contain text, with a neutral presentation for unknown states. The views identify operations as simulated and show UTC creation times.
 
 Inspect buttons open keyboard-operable sheets with copy feedback, Escape and focus restoration. Relationship links and filters identify the selected related record and the loaded scope. Counts distinguish empty lists from filter misses. Read-only retry and a refresh warning distinguish failures from empty responses. Authorization loss hides cached information. The workspace retains the existing reduced-motion behavior and WCAG 2.2 AA design target.
+
+## F6 policy presentation
+
+The policy workspace puts availability above a deliberate search form and a metadata library. Evidence is the main result, with full returned passages, actual section/chunk references and raw normalized inner-product similarity. A responsive two-column layout stacks search before library on narrow screens. The inspection sheet shows full returned sections as safe text and retains Radix keyboard behavior. Untouched, loading, cancelled, empty, unavailable and denied states are distinct. Twenty isolated captures and viewport checks are documented in [the F6 audit](POLICY_INTELLIGENCE.md); these checks are not formal WCAG certification.

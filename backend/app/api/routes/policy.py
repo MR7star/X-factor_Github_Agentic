@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from backend.app.api.schemas.runtime import (
@@ -13,7 +14,7 @@ from backend.app.api.schemas.runtime import (
 )
 from backend.app.auth.dependencies import current_user
 from backend.app.db.session import get_db
-from backend.app.models import AppUser
+from backend.app.models import AppUser, PolicyDocument
 from backend.app.policy.index import PolicyIndexStatus
 from backend.app.policy.search import PolicySearchInput, policy_search
 

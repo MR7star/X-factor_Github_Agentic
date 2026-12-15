@@ -58,6 +58,7 @@ const financialPages = {
   payments: lazy(() => import("@/features/financial-records/payments-page")),
   refunds: lazy(() => import("@/features/financial-records/refunds-page")),
 };
+const PolicyPage = lazy(() => import("@/features/policy/policy-page"));
 const FeatureUnavailablePage = lazy(() =>
   import("@/routes/feature-unavailable-page").then(({ FeatureUnavailablePage }) => ({
     default: FeatureUnavailablePage,
@@ -171,6 +172,17 @@ export const appRoutes: RouteObject[] = [
               ],
             };
           }),
+          {
+            path: "policies",
+            element: <RequireRole roles={["CUSTOMER", "APPROVER", "ADMIN"]} />,
+            children: [
+              {
+                index: true,
+                element: <PolicyPage />,
+                handle: { breadcrumb: "Policy Intelligence" },
+              },
+            ],
+          },
           ...protectedFeatureRoutes().map((route) => ({
             path: route.route.replace(/^\//, ""),
             element: <RequireRole roles={route.roles} />,

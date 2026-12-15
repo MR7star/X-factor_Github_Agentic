@@ -351,7 +351,7 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     icon: "BookOpen",
     group: "Intelligence",
     roles: everyone,
-    availability: "planned",
+    availability: "available",
     featuredFor: everyone,
     description: "Search the shared policy corpus and review source evidence.",
   },

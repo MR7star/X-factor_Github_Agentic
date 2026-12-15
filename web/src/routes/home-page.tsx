@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
+import { Link } from "react-router";
 import {
   Activity,
   Bot,
@@ -286,6 +287,12 @@ function Dashboard({
                   : `Unavailable · ${policy.data?.index_status}`}
           </p>
           <p>An available index does not guarantee a result for every query.</p>
+          <Link
+            className="inline-flex min-h-10 items-center font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            to="/policies"
+          >
+            Open Policy Intelligence
+          </Link>
         </Info>
         <Info title="Service health">
           <p>Backend: {backendHealthLabel(health)}</p>

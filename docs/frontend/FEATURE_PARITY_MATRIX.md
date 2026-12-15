@@ -91,3 +91,7 @@ Only ADMIN sees these destinations and commands. Customers and approvers continu
 | `/enterprise/refunds` | My Refunds | Scoped Refunds | Refunds | Search and inspect exact amounts, statuses and individual reasons. Find the matching loaded payment or open the authorized order. |
 
 Dashboard metric links use their role-specific labels. Order Detail links to both explorers filtered by order ID. Financial mutations, settlement, refundable balances, dedicated financial details and server pagination remain deferred.
+
+## F6 policy parity
+
+Customers, approvers and administrators can open `/policies`, browse the shared active policy library, inspect a document, check index readiness and explicitly retrieve passages. The existing backend gives all three roles the same policy access and permits all three to read `/api/v1/runtime`; the dashboard's detailed runtime panel is currently ADMIN-only. The command palette and dashboard provide navigation only. Policy upload/edit/delete, index rebuilding, provider management, generated answers and eligibility decisions remain unavailable. [The F6 audit](POLICY_INTELLIGENCE.md) records the exact endpoint inventory and authorization matrix.

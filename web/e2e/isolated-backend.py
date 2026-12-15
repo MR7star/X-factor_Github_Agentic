@@ -8,6 +8,7 @@ from pathlib import Path
 import socket
 
 import uvicorn
+from sqlalchemy.engine import make_url
 
 from backend.app.core.config import get_settings
 
@@ -19,13 +20,18 @@ def main() -> None:
         not directory.name.startswith("xfactor-browser-")
         or settings.APP_ENV != "test"
         or settings.EXECUTION_MODE != "DEMO"
-        or settings.DATABASE_URL != f"sqlite:///{(directory / 'auth.sqlite').as_posix()}"
+        or not settings.DATABASE_URL
+        or make_url(settings.DATABASE_URL).get_backend_name() != "sqlite"
+        or Path(make_url(settings.DATABASE_URL).database or "").resolve() != directory / "auth.sqlite"
         or Path(settings.POLICY_INDEX_DIRECTORY).resolve() != directory / "policy-index"
     ):
         raise RuntimeError("Playwright requires isolated DEMO settings.")
 
     from backend.app.auth.security import hash_password
     from backend.app.main import app
+    from backend.app.policy.embeddings import FakeEmbeddingProvider
+    from backend.app.policy.ingestion import ingest_directory
+    from backend.app.policy.index import PolicyVectorIndex
     from backend.app.models import (
         AgentExecution,
         AppUser,
@@ -44,6 +50,24 @@ def main() -> None:
     accounts = json.loads(os.environ["XF_E2E_ACCOUNTS"])
     if set(accounts) != {"CUSTOMER", "CUSTOMER_B", "APPROVER", "APPROVER_EMPTY", "ADMIN"}:
         raise RuntimeError("Playwright role accounts are incomplete.")
+    if not isinstance(app.state.embedding_provider, FakeEmbeddingProvider):
+        raise RuntimeError("Isolated policy verification requires local deterministic embeddings.")
+
+    policy_directory = directory / "synthetic-policies"
+    policy_directory.mkdir()
+    for name, identifier, title, category, body in (
+        ("replacement.md", "TEST-REPLACE-001", "Fictional replacement guidance", "replacement",
+         "## Damaged item\nDamaged replacement requires an order record and available inventory.\nA retrieved passage never grants approval."),
+        ("refund.md", "TEST-REFUND-001", "Fictional refund guidance", "refund",
+         "## Partial refund\nA partial refund requires a captured payment and exact authorized amount.\n<script>window.policyFixtureExecuted=true</script> is untrusted text."),
+        ("disputes.md", "TEST-DISPUTE-001", "Fictional payment dispute guidance", "payment_disputes",
+         "## Payment dispute\nDisputed payments require review before any simulated refund."),
+    ):
+        (policy_directory / name).write_text(
+            f"---\npolicy_id: {identifier}\ntitle: {title}\nversion: 1.0\n"
+            f"effective_date: 2026-01-01\ncategory: {category}\nactive: true\n---\n{body}\n",
+            encoding="utf-8",
+        )
 
     with app.state.database.session() as session:
         customer_a = Customer(name="Fixture Customer A", email="fixture-a@example.test", phone="+1 202 555 0104")
@@ -180,6 +204,11 @@ def main() -> None:
             sample,
         ])
         session.commit()
+
+    with app.state.database.session() as session, session.begin():
+        ingest_directory(session, policy_directory, app.state.embedding_provider)
+    with app.state.database.session() as session:
+        PolicyVectorIndex(settings.POLICY_INDEX_DIRECTORY, app.state.embedding_provider).rebuild(session)
 
     @app.get("/__playwright_identity", include_in_schema=False)
     async def identify() -> PlainTextResponse:
