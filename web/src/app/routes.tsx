@@ -59,6 +59,8 @@ const financialPages = {
   refunds: lazy(() => import("@/features/financial-records/refunds-page")),
 };
 const PolicyPage = lazy(() => import("@/features/policy/policy-page"));
+const ResolutionPage = lazy(() => import("@/features/resolution/resolution-page"));
+const ExecutionDetailPage = lazy(() => import("@/features/resolution/execution-detail-page"));
 const FeatureUnavailablePage = lazy(() =>
   import("@/routes/feature-unavailable-page").then(({ FeatureUnavailablePage }) => ({
     default: FeatureUnavailablePage,
@@ -180,6 +182,33 @@ export const appRoutes: RouteObject[] = [
                 index: true,
                 element: <PolicyPage />,
                 handle: { breadcrumb: "Policy Intelligence" },
+              },
+            ],
+          },
+          {
+            path: "resolution",
+            element: <RequireRole roles={["CUSTOMER"]} />,
+            children: [
+              {
+                index: true,
+                element: <ResolutionPage />,
+                handle: { breadcrumb: "New Resolution" },
+              },
+              {
+                path: "order/:orderId",
+                element: <ResolutionPage />,
+                handle: { breadcrumb: "Resolve order issue" },
+              },
+            ],
+          },
+          {
+            path: "resolution/executions/:executionId",
+            element: <RequireRole roles={["CUSTOMER", "APPROVER", "ADMIN"]} />,
+            children: [
+              {
+                index: true,
+                element: <ExecutionDetailPage />,
+                handle: { breadcrumb: "Execution record" },
               },
             ],
           },

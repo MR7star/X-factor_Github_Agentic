@@ -75,6 +75,8 @@ export type ApiRequestOptions = {
   method?: ApiMethod;
   query?: Record<string, string | number | boolean | null | undefined>;
   body?: unknown;
+  /** Fixed contract headers only; callers must not supply Authorization here. */
+  headers?: Record<string, string>;
   signal?: AbortSignal;
   timeoutMs?: number;
   auth?: "current" | "none";
@@ -171,6 +173,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       ? AbortSignal.any([options.signal, timeoutController.signal])
       : (options.signal ?? timeoutController?.signal);
   const headers = new Headers({ Accept: "application/json" });
+  for (const [name, value] of Object.entries(options.headers ?? {})) {
+    if (name.toLowerCase() !== "idempotency-key") {
+      throw new ApiError("invalid_request", "This request header is not permitted.");
+    }
+    headers.set(name, value);
+  }
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
 

@@ -81,6 +81,23 @@ describe("central API client", () => {
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ note: "hello" }));
   });
 
+  it("sends only the documented idempotency header for an execution attempt", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ accepted: true }));
+    setMemoryAccessToken("customer-token");
+    await apiRequest("/api/v1/executions", {
+      method: "POST",
+      body: { request: "An issue" },
+      headers: { "Idempotency-Key": "safe-key-1234" },
+    });
+    const headers = new Headers(vi.mocked(fetch).mock.calls[0]?.[1]?.headers);
+    expect(headers.get("Idempotency-Key")).toBe("safe-key-1234");
+    expect(headers.get("Authorization")).toBe("Bearer customer-token");
+    await expect(
+      apiRequest("/api/v1/executions", { headers: { Authorization: "attacker-token" } }),
+    ).rejects.toMatchObject({ kind: "invalid_request" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects external paths before fetch so bearer credentials cannot be forwarded", async () => {
     const fetchMock = vi.mocked(fetch);
     setMemoryAccessToken("do-not-forward");

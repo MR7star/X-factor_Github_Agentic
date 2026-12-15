@@ -201,3 +201,7 @@ Payment amount is the stored amount for one payment. The order total represents 
 ## F6 policy API feasibility
 
 The four existing authenticated policy operations are `GET /api/v1/policy/readiness`, `GET /api/v1/policy/documents`, `GET /api/v1/policy/documents/{document_id}` and `POST /api/v1/policy/search`. All three roles may use them against the shared active corpus. Library metadata, full document sections and semantic passage retrieval are directly supported; local metadata filtering is client presentation. The document and search OpenAPI success schemas are generic dictionaries, so the F6 adapter validates the actual returned fields. The exact request bodies, response fields, retrieval semantics, errors, authorization matrix and unsupported features are catalogued in [the F6 policy audit](POLICY_INTELLIGENCE.md).
+
+## F7.1 agent execution contract
+
+Customer-only `POST /api/v1/executions` accepts `{ "request": string }`, trimmed to 1–4,000 characters. An optional `Idempotency-Key` is scoped to the authenticated customer and exact request; first creation is `201`, replay is `200`, and conflicting reuse is `409`. The synchronous response is an `ExecutionView` whose persisted status may be paused or terminal. Scoped `GET /api/v1/executions` and `GET /api/v1/executions/{id}` support manual reconciliation and basic detail. The existing approval, resume, cancellation, audit and verification routes are not activated as F7.1 actions. [The F7.1 audit](RESOLUTION_WORKSPACE.md) documents their role matrix, lifecycle and uncertainty boundaries.

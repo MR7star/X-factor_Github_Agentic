@@ -95,3 +95,7 @@ Dashboard metric links use their role-specific labels. Order Detail links to bot
 ## F6 policy parity
 
 Customers, approvers and administrators can open `/policies`, browse the shared active policy library, inspect a document, check index readiness and explicitly retrieve passages. The existing backend gives all three roles the same policy access and permits all three to read `/api/v1/runtime`; the dashboard's detailed runtime panel is currently ADMIN-only. The command palette and dashboard provide navigation only. Policy upload/edit/delete, index rebuilding, provider management, generated answers and eligibility decisions remain unavailable. [The F6 audit](POLICY_INTELLIGENCE.md) records the exact endpoint inventory and authorization matrix.
+
+## F7.1 resolution parity
+
+Linked CUSTOMER accounts may submit an explicitly confirmed resolution through `/resolution`, including a visible reference to an authorized selected order. APPROVER and ADMIN accounts cannot submit. All three roles may retrieve execution details only within the backend's customer/assigned/global scope; F7.1 provides a basic direct detail route, not a history center. The existing backend supports approval decisions for scoped approvers/admins and owned-customer resume/cancel, but their UI actions remain deferred. No LangGraph trace, streaming, audit center or verification center is exposed. [The F7.1 audit](RESOLUTION_WORKSPACE.md) gives the full matrix.

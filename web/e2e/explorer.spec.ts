@@ -62,7 +62,9 @@ test("customer profile, dashboard link, order filters and detail use actual data
     if (message.type() === "error") errors.push(message.text());
   });
   await login(page, "CUSTOMER");
+  await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
   await page.getByRole("link", { name: "Customer Profile", exact: true }).click();
+  await expect(page).toHaveURL(/\/enterprise\/profile$/);
   await expect(page.getByRole("heading", { name: "Fixture Customer A" })).toBeVisible();
   await expect(page.getByText("fixture-a@example.test")).toBeVisible();
   await theme(page, "Dark");

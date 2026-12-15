@@ -1,0 +1,138 @@
+import type { ExecutionView } from "@/api/generated";
+import { Link } from "react-router";
+import { CopyButton } from "@/components/shared/copy-button";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { Button } from "@/components/ui/button";
+
+const date = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
+function displayTime(value: string) {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.valueOf()) ? "Unavailable" : date.format(parsed);
+}
+
+export function ExecutionOutcome({
+  execution,
+  sessionId,
+  detail = false,
+  onRefresh,
+  refreshing = false,
+}: {
+  execution: ExecutionView;
+  sessionId: string;
+  detail?: boolean;
+  onRefresh?: () => void;
+  refreshing?: boolean;
+}) {
+  const paused =
+    execution.status === "PAUSED_FOR_APPROVAL" || execution.status === "REQUIRES_APPROVAL";
+  const known = new Set([
+    "RUNNING",
+    "PAUSED_FOR_APPROVAL",
+    "COMPLETED",
+    "FAILED",
+    "NEEDS_CLARIFICATION",
+    "REQUIRES_APPROVAL",
+    "UNRESOLVED",
+    "LIMIT_REACHED",
+    "ESCALATED",
+    "CANCELLED",
+  ]);
+  return (
+    <section
+      aria-label="Execution outcome"
+      className="min-w-0 space-y-5 rounded-xl border border-border bg-card p-5 sm:p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Execution outcome</h2>
+        <StatusBadge kind="execution" status={execution.status} />
+      </div>
+      {!known.has(execution.status) && (
+        <p className="text-sm">
+          The service returned an unrecognized status. Inspect the record before taking another
+          action.
+        </p>
+      )}
+      {paused && (
+        <p className="text-sm">
+          This execution is awaiting an authorized human decision. It will not resume automatically
+          from this page.
+        </p>
+      )}
+      {execution.status === "RUNNING" && (
+        <p className="text-sm">
+          The server reports this execution as running. Refresh its record for a newer persisted
+          status.
+        </p>
+      )}
+      {execution.status === "COMPLETED" && (
+        <p className="text-sm">
+          The server reports that this execution completed. Review its response and your enterprise
+          records for the actual result.
+        </p>
+      )}
+      {execution.status === "FAILED" && (
+        <p className="text-sm">
+          The server reports that this execution failed. This status alone does not prove that no
+          intermediate operation occurred.
+        </p>
+      )}
+      <dl className="grid gap-4 text-sm sm:grid-cols-2">
+        <div className="min-w-0">
+          <dt className="text-muted-foreground">Execution ID</dt>
+          <dd className="flex flex-wrap items-center gap-2 font-mono wrap-anywhere">
+            {execution.execution_id}
+            <CopyButton label="execution ID" value={execution.execution_id} sessionId={sessionId} />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Created (UTC)</dt>
+          <dd>
+            <time dateTime={execution.created_at}>{displayTime(execution.created_at)}</time>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Updated (UTC)</dt>
+          <dd>
+            <time dateTime={execution.updated_at}>{displayTime(execution.updated_at)}</time>
+          </dd>
+        </div>
+        {execution.approval_id && (
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Approval reference</dt>
+            <dd className="font-mono wrap-anywhere">{execution.approval_id}</dd>
+          </div>
+        )}
+      </dl>
+      <div>
+        <h3 className="text-sm font-medium">Submitted request</h3>
+        <p className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm">{execution.request}</p>
+      </div>
+      {execution.final_response && (
+        <div>
+          <h3 className="text-sm font-medium">Agent response</h3>
+          <p className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm">
+            {execution.final_response}
+          </p>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {!detail && (
+          <Button variant="outline" asChild>
+            <Link to={`/resolution/executions/${execution.execution_id}`}>
+              View execution record
+            </Link>
+          </Button>
+        )}
+        {onRefresh && (
+          <Button variant="outline" disabled={refreshing} onClick={onRefresh}>
+            Refresh status
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}

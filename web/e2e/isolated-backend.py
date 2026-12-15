@@ -8,6 +8,7 @@ from pathlib import Path
 import socket
 
 import uvicorn
+from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
 
 from backend.app.core.config import get_settings
@@ -28,12 +29,14 @@ def main() -> None:
         raise RuntimeError("Playwright requires isolated DEMO settings.")
 
     from backend.app.auth.security import hash_password
+    from backend.app.agent.demo_provider import DemoProvider
     from backend.app.main import app
     from backend.app.policy.embeddings import FakeEmbeddingProvider
     from backend.app.policy.ingestion import ingest_directory
     from backend.app.policy.index import PolicyVectorIndex
     from backend.app.models import (
         AgentExecution,
+        ApprovalRequestRecord,
         AppUser,
         Customer,
         Inventory,
@@ -42,6 +45,7 @@ def main() -> None:
         Payment,
         Product,
         Refund,
+        Replacement,
         VerificationRecord,
         Warehouse,
     )
@@ -52,6 +56,10 @@ def main() -> None:
         raise RuntimeError("Playwright role accounts are incomplete.")
     if not isinstance(app.state.embedding_provider, FakeEmbeddingProvider):
         raise RuntimeError("Isolated policy verification requires local deterministic embeddings.")
+    if not isinstance(app.state.agent_provider, DemoProvider):
+        raise RuntimeError("Isolated agent verification requires deterministic DEMO reasoning.")
+    if os.environ.get("OPENAI_API_KEY") or os.environ.get("GEMINI_API_KEY"):
+        raise RuntimeError("External provider credentials are forbidden in browser tests.")
 
     policy_directory = directory / "synthetic-policies"
     policy_directory.mkdir()
@@ -68,6 +76,10 @@ def main() -> None:
             f"effective_date: 2026-01-01\ncategory: {category}\nactive: true\n---\n{body}\n",
             encoding="utf-8",
         )
+    # These source fixtures are copied into the isolated temporary corpus; its index is rebuilt there.
+    source_policies = Path(__file__).resolve().parents[2] / "backend" / "policies"
+    for name in ("replacement-eligibility.md", "refund-eligibility.md"):
+        (policy_directory / name).write_text((source_policies / name).read_text(encoding="utf-8"), encoding="utf-8")
 
     with app.state.database.session() as session:
         customer_a = Customer(name="Fixture Customer A", email="fixture-a@example.test", phone="+1 202 555 0104")
@@ -213,6 +225,19 @@ def main() -> None:
     @app.get("/__playwright_identity", include_in_schema=False)
     async def identify() -> PlainTextResponse:
         return PlainTextResponse(os.environ["XF_E2E_IDENTITY"], headers={"Cache-Control": "no-store"})
+
+    @app.get("/__playwright_resolution_state", include_in_schema=False)
+    def resolution_state() -> dict:
+        """Read only fictional test data in the dedicated temporary process."""
+        with app.state.database.session() as session:
+            inventory = session.scalar(select(Inventory).join(Product).where(Product.sku == "E2E-SKU-A-0"))
+            return {
+                "available": inventory.quantity_available if inventory else None,
+                "reserved": inventory.quantity_reserved if inventory else None,
+                "replacements": session.scalar(select(func.count(Replacement.id))) or 0,
+                "approvals": session.scalar(select(func.count(ApprovalRequestRecord.id))) or 0,
+                "executions": session.scalar(select(func.count(AgentExecution.id))) or 0,
+            }
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))

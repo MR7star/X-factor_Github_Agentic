@@ -440,7 +440,8 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   const search = page.getByRole("combobox", { name: "Search actions and navigation" });
   await expect(search).toBeFocused();
   const options = dialog.getByRole("listbox", { name: "Available commands" }).getByRole("option");
-  await expect(options).toHaveCount(11);
+  await expect(options).toHaveCount(12);
+  await expect(options.filter({ hasText: "Open New Resolution" })).toBeVisible();
   await expect(options.filter({ hasText: "Open My Orders" })).toBeVisible();
   await expect(options.filter({ hasText: "Open Customer Profile" })).toBeVisible();
   await expect(options.filter({ hasText: "Open My Overview" })).toBeVisible();

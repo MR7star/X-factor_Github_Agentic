@@ -137,7 +137,7 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     icon: "WandSparkles",
     group: "Workspace",
     roles: ["CUSTOMER"],
-    availability: "planned",
+    availability: "available",
     featuredFor: ["CUSTOMER"],
     description: "Submit a request for an operation on records in your account.",
   },

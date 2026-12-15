@@ -161,6 +161,13 @@ function Dashboard({
           </Button>
         }
       />
+      {account.role === "CUSTOMER" && (
+        <div className="mb-5">
+          <Button asChild>
+            <Link to="/resolution">New Resolution Request</Link>
+          </Button>
+        </div>
+      )}
       <div
         className="mb-5 flex flex-wrap items-center justify-between gap-2 text-sm"
         role="status"

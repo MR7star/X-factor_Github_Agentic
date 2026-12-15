@@ -41,7 +41,7 @@ test("isolated FastAPI serves authorized policy metadata and genuine local FAISS
     const list = await request.get("/api/v1/policy/documents", { headers });
     expect(list.status()).toBe(200);
     const documents = await list.json();
-    expect(documents).toHaveLength(3);
+    expect(documents).toHaveLength(5);
     const refund = documents.find((row) => row.policy_identifier === "TEST-REFUND-001");
     expect(refund).toBeTruthy();
     const detail = await request.get(`/api/v1/policy/documents/${refund.id}`, { headers });
@@ -85,10 +85,11 @@ test("policy workspace shows real evidence, source inspection, role access, and 
     if (path.startsWith("/api/v1/policy/documents/")) documentReads += 1;
     if (path === "/api/v1/policy/search") searches.push(request.postData() ?? "");
   });
-  page.on("response", (response) => {
-    const path = new URL(response.url()).pathname;
-    if (response.ok() && path === "/api/v1/policy/documents") completedLibraryReads += 1;
-    if (response.ok() && path.startsWith("/api/v1/policy/documents/")) completedDocumentReads += 1;
+  page.on("requestfinished", async (request) => {
+    const response = await request.response();
+    const path = new URL(request.url()).pathname;
+    if (response?.ok() && path === "/api/v1/policy/documents") completedLibraryReads += 1;
+    if (response?.ok() && path.startsWith("/api/v1/policy/documents/")) completedDocumentReads += 1;
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await login(page, accounts.CUSTOMER);
@@ -96,7 +97,7 @@ test("policy workspace shows real evidence, source inspection, role access, and 
   await expect(page.getByRole("heading", { name: "Policy Intelligence" })).toBeVisible();
   await expect(page.getByText("Index available for retrieval.")).toBeVisible();
   await expect(page.getByText("Fictional refund guidance")).toBeVisible();
-  expect(completedLibraryReads).toBe(1);
+  await expect.poll(() => completedLibraryReads).toBe(1);
   expect(searches).toHaveLength(0);
   await capture(page, "workspace-dark");
   await capture(page, "library");
@@ -105,11 +106,13 @@ test("policy workspace shows real evidence, source inspection, role access, and 
   await page.getByRole("combobox", { name: "Color theme" }).click();
   await page.getByRole("option", { name: "Light" }).click();
   await capture(page, "workspace-light");
+  await page.getByLabel("Filter documents").fill("TEST-DISPUTE-001");
   await page.getByRole("button", { name: "Inspect document" }).first().click();
   await expect(page.getByRole("dialog")).toContainText("Disputed payments require review");
   expect(completedDocumentReads).toBe(1);
   await capture(page, "document-inspection");
   await page.getByRole("button", { name: "Close panel" }).click();
+  await page.getByLabel("Filter documents").fill("");
   await page.getByLabel("Search policy passages").fill("partial refund captured payment");
   expect(searches).toHaveLength(0);
   await page.getByRole("button", { name: "Search policies" }).click();
@@ -226,8 +229,13 @@ test("controlled policy failure states remain safe and never trigger automatic r
   await expect(page.getByText("No policy index is available.")).toBeVisible();
   await capture(page, "index-unavailable");
   await page.unrouteAll();
+  let delayedCancelled = false;
+  let releaseDelayed: (() => void) | undefined;
   await page.route("**/api/v1/policy/search", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await new Promise<void>((resolve) => {
+      releaseDelayed = resolve;
+    });
+    if (delayedCancelled) return;
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -236,10 +244,13 @@ test("controlled policy failure states remain safe and never trigger automatic r
   });
   await page.getByLabel("Search policy passages").fill("slow policy query");
   await page.getByRole("button", { name: "Search policies" }).click();
+  await expect.poll(() => typeof releaseDelayed).toBe("function");
   await capture(page, "search-loading");
   await page.getByRole("button", { name: "Cancel search" }).click();
+  delayedCancelled = true;
+  releaseDelayed?.();
   await expect(page.getByRole("heading", { name: "Search cancelled" })).toBeVisible();
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.route("**/api/v1/policy/readiness", async (route) => {
     await route.fulfill({
       status: 403,

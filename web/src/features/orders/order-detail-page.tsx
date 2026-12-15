@@ -158,6 +158,13 @@ function OrderDetail({
                 )}
               </dl>
               <div className="mt-4 flex flex-wrap gap-2">
+                {!operator && (
+                  <Button asChild variant="default">
+                    <Link to={`/resolution/order/${order.id}`}>
+                      Resolve an issue with this order
+                    </Link>
+                  </Button>
+                )}
                 <Button asChild variant="outline">
                   <Link to={financialListLocation("payments", { order: order.id })}>
                     View related payments

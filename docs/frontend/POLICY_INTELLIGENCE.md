@@ -45,3 +45,5 @@ In the development browser's React StrictMode, policy metadata can start an init
 ## Deferred
 
 The API has no policy administration, upload, edit, delete, pagination, server metadata search, arbitrary document filter or index rebuild contract. The frontend does not expose retrieval thresholds, embedding model selection, source filesystem paths, generated answers, policy decisions, agent execution or mutation tools. Large libraries may incur proportional transfer and rendering cost because the list is unpaginated. LIVE provider connectivity and latency have not been verified here. The existing accepted development-only OpenAPI generator advisory remains a dependency exception.
+
+F7.1's isolated agent fixture also copies the two existing fictional DEMO eligibility documents into the temporary corpus. This adds documents for deterministic agent approval tests without changing production policy ingestion or the F6 workspace contract.

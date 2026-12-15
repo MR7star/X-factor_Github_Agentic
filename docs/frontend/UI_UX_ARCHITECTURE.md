@@ -134,3 +134,7 @@ Inspect buttons open keyboard-operable sheets with copy feedback, Escape and foc
 ## F6 policy presentation
 
 The policy workspace puts availability above a deliberate search form and a metadata library. Evidence is the main result, with full returned passages, actual section/chunk references and raw normalized inner-product similarity. A responsive two-column layout stacks search before library on narrow screens. The inspection sheet shows full returned sections as safe text and retains Radix keyboard behavior. Untouched, loading, cancelled, empty, unavailable and denied states are distinct. Twenty isolated captures and viewport checks are documented in [the F6 audit](POLICY_INTELLIGENCE.md); these checks are not formal WCAG certification.
+
+## F7.1 resolution presentation
+
+The customer request, runtime context, exact-text confirmation, pending submission and persisted outcome are visually distinct. The responsive layout stacks request before service context on narrow screens. Form labels, field-level alerts, a pending live region, text status badges and Radix dialog behavior support keyboard and screen-reader use. Request and agent text are rendered literally, with no HTML interpretation or fake progress. The approval pause and outcome-unknown states have separate explanations. Mobile and theme captures are kept under ignored `web/test-results/f7.1/`; visual checks are not formal WCAG certification. See [the F7.1 audit](RESOLUTION_WORKSPACE.md).
