@@ -14,7 +14,8 @@ const prefix = "xfactor-browser-";
 const python = process.env.PYTHON ?? (process.platform === "win32" ? "python" : "python3");
 
 async function waitForBackend(child, portFile, identity, diagnostics = () => "") {
-  for (let attempt = 0; attempt < 120; attempt += 1) {
+  // Cold Windows imports and temporary policy indexing can take longer on this checkout.
+  for (let attempt = 0; attempt < 360; attempt += 1) {
     if (child.exitCode !== null || child.signalCode !== null) break;
     try {
       const port = Number(readFileSync(portFile, "utf8"));

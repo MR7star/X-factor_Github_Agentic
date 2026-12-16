@@ -192,3 +192,7 @@ The `/policies` route is lazy loaded and guarded for all three roles permitted b
 ## F7.1 resolution architecture
 
 `/resolution` and its order-prefill path are lazy and CUSTOMER-only. The separate basic execution detail route permits the three backend-scoped read roles. `features/resolution/execution-api.ts` maps the generated execution paths and validates response identity; `execution-queries.ts` contains session-keyed, abortable GETs; `resolution-page.tsx` owns input, explicit review and one in-flight POST; and `execution-outcome.tsx` presents persisted status without progress fabrication. The API client permits only the documented `Idempotency-Key` custom header. Mutation state is local, never a reconnecting query. Logout and account replacement clear read caches and unmount the keyed form. [The F7.1 audit](RESOLUTION_WORKSPACE.md) records backend and frontend boundaries.
+
+## F7.2 execution visualization architecture
+
+The existing lazy execution detail page shares its execution GET across the overview and adds one session-keyed, abortable audit GET. `execution-trace.ts` validates the generic audit response and allow-lists display metadata; `execution-timeline.tsx` renders persisted event order with accessible native disclosures. Ordinary timeline failure leaves the authorized overview visible; 403/404 conceals both, evicts their cached data and disables further reads on that mounted page. Manual refresh reissues two GETs. The dashboard links existing scoped recent IDs without loading traces. See [the F7.2 audit](EXECUTION_VISUALIZATION.md).

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 import {
   Area,
   AreaChart,
@@ -308,9 +309,13 @@ export function AnalyticsSection({
                       className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 first:pt-1"
                     >
                       <div className="min-w-0">
-                        <p className="font-mono text-xs" title={execution.execution_id}>
+                        <Link
+                          className="font-mono text-xs underline focus-visible:outline-2 focus-visible:outline-ring"
+                          title={execution.execution_id}
+                          to={`/resolution/executions/${execution.execution_id}`}
+                        >
                           Execution {execution.execution_id.slice(0, 8)}
-                        </p>
+                        </Link>
                         <p className="mt-1 text-xs text-muted-foreground">
                           Created {formatTimestamp(execution.created_at)}
                         </p>

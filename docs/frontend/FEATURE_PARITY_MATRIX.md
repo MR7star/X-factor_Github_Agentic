@@ -99,3 +99,7 @@ Customers, approvers and administrators can open `/policies`, browse the shared 
 ## F7.1 resolution parity
 
 Linked CUSTOMER accounts may submit an explicitly confirmed resolution through `/resolution`, including a visible reference to an authorized selected order. APPROVER and ADMIN accounts cannot submit. All three roles may retrieve execution details only within the backend's customer/assigned/global scope; F7.1 provides a basic direct detail route, not a history center. The existing backend supports approval decisions for scoped approvers/admins and owned-customer resume/cancel, but their UI actions remain deferred. No LangGraph trace, streaming, audit center or verification center is exposed. [The F7.1 audit](RESOLUTION_WORKSPACE.md) gives the full matrix.
+
+## F7.2 execution inspection parity
+
+Customers inspect their own execution overview and audit events; assigned approvers inspect assigned customer executions; administrators inspect global authorized executions. The backend scopes both GETs independently. The dashboard's scoped recent IDs link to the existing detail route. Timeline and metadata disclosure are read-only. Raw tool input/output, inferred call/result pairing, decisions, resume, cancellation, full history and detailed verification remain deferred. See [the F7.2 audit](EXECUTION_VISUALIZATION.md).

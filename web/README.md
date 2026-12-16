@@ -131,3 +131,7 @@ Open `/policies` from Intelligence navigation, the command palette or the dashbo
 ## Autonomous Resolution
 
 Customers can open `/resolution` from the sidebar, command palette, dashboard or an authorized Order Detail. The form reviews the exact request text before one explicit agent submission. A selected order is added as a visible text reference because the API has no order-ID submission field. The backend derives customer identity from the bearer token and enforces the submitted `Idempotency-Key`. The page shows the persisted execution outcome and links to a basic scoped detail view. A lost response is presented as uncertain; the page never automatically retries a mutation. Run `npm run test:e2e -- --workers=1 e2e/resolution.spec.ts` for the isolated DEMO/LangGraph workflow. Captures are ignored under `test-results/f7.1/`. See [the F7.1 contract and safety audit](../docs/frontend/RESOLUTION_WORKSPACE.md).
+
+## Recorded execution activity (F7.2)
+
+The existing execution detail route now shows the scoped audit timeline in persisted sequence order. Open it from a submission outcome or a recent execution on the dashboard. Expand an event to inspect supported sanitized metadata. The audit API intentionally omits raw tool inputs and outputs; the UI does not reconstruct them. Refresh is manual and read-only. Run `npm run test:e2e -- --workers=1 e2e/execution-visualization.spec.ts` against the isolated DEMO fixture. See [the F7.2 audit](../docs/frontend/EXECUTION_VISUALIZATION.md).

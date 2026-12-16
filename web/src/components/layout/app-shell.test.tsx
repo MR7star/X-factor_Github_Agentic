@@ -88,13 +88,13 @@ function renderWorkspace(route = "/", role: AuthenticatedRole = "CUSTOMER", acco
 }
 
 async function signIn(user: ReturnType<typeof userEvent.setup>, accountEmail = email) {
-  await screen.findByRole("heading", { name: "Welcome back" });
+  await screen.findByRole("heading", { name: "Welcome back" }, { timeout: 5_000 });
   // Auth form typing and validation are exercised in auth-provider.test.tsx. Keep shell tests
   // focused on routing and layout instead of dispatching dozens of unrelated keystroke events.
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value: accountEmail } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: crypto.randomUUID() } });
   await user.click(screen.getByRole("button", { name: "Sign in" }));
-  await screen.findByRole("navigation", { name: "Application" });
+  await screen.findByRole("navigation", { name: "Application" }, { timeout: 5_000 });
 }
 
 describe("authenticated application shell", () => {
@@ -103,7 +103,7 @@ describe("authenticated application shell", () => {
 
   it("protects a direct account URL and restores it with verified identity and nested breadcrumbs", async () => {
     const { user, router, fetchMock } = renderWorkspace("/account");
-    await screen.findByRole("heading", { name: "Welcome back" });
+    await screen.findByRole("heading", { name: "Welcome back" }, { timeout: 5_000 });
     expect(screen.queryByRole("navigation", { name: "Application" })).not.toBeInTheDocument();
     await signIn(user);
     expect(router.state.location.pathname).toBe("/account");

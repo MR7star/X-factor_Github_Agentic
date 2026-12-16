@@ -5,6 +5,7 @@ import type { DashboardAnalyticsResponse } from "@/api/generated";
 import type { AuthenticatedAccount } from "@/api/auth";
 import { apiRequest } from "@/api/client";
 import { AnalyticsSection } from "@/features/dashboard/analytics-section";
+import { MemoryRouter } from "react-router";
 
 vi.mock("@/api/client", () => ({ apiRequest: vi.fn() }));
 
@@ -66,7 +67,9 @@ function mount(sessionId = "session-a", role: AuthenticatedAccount["role"] = "CU
   });
   const result = render(
     <QueryClientProvider client={queryClient}>
-      <AnalyticsSection account={{ ...account, role }} sessionId={sessionId} />
+      <MemoryRouter>
+        <AnalyticsSection account={{ ...account, role }} sessionId={sessionId} />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
   return { ...result, queryClient };
@@ -87,6 +90,10 @@ describe("dashboard analytics", () => {
     expect(screen.getAllByText("Completed").length).toBeGreaterThan(0);
     expect(screen.getByText(/2 persisted attempt records/)).toBeVisible();
     expect(screen.getByText(/Execution 4fd7ad88/)).toBeVisible();
+    expect(screen.getByRole("link", { name: /Execution 4fd7ad88/ })).toHaveAttribute(
+      "href",
+      "/resolution/executions/4fd7ad88-715d-48dc-9d13-9df4598c93d4",
+    );
     expect(apiRequest).toHaveBeenCalledWith(
       "/api/v1/dashboard/analytics",
       expect.objectContaining({
@@ -162,7 +169,12 @@ describe("dashboard analytics", () => {
     vi.mocked(apiRequest).mockResolvedValue(response(30, 1));
     mounted.rerender(
       <QueryClientProvider client={mounted.queryClient}>
-        <AnalyticsSection account={{ ...account, role: "APPROVER" }} sessionId="session-approver" />
+        <MemoryRouter>
+          <AnalyticsSection
+            account={{ ...account, role: "APPROVER" }}
+            sessionId="session-approver"
+          />
+        </MemoryRouter>
       </QueryClientProvider>,
     );
     expect(await screen.findByRole("heading", { name: "Scoped execution activity" })).toBeVisible();

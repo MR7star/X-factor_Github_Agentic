@@ -107,6 +107,21 @@ test("real FastAPI agent submission enforces role, scope, idempotency and approv
       await request.get(`/api/v1/executions/${execution.execution_id}`, { headers: admin })
     ).status(),
   ).toBe(200);
+  const auditPath = `/api/v1/audit/executions/${execution.execution_id}`;
+  expect((await request.get(auditPath)).status()).toBe(401);
+  expect((await request.get(auditPath, { headers: other })).status()).toBe(404);
+  expect((await request.get(auditPath, { headers: unassignedApprover })).status()).toBe(404);
+  for (const headers of [owner, approver, admin]) {
+    const audit = await request.get(auditPath, { headers });
+    expect(audit.status()).toBe(200);
+    const history = await audit.json();
+    expect(history.timeline.length).toBeGreaterThan(0);
+    expect(history.timeline.map((event) => event.sequence_number)).toEqual(
+      [...history.timeline.map((event) => event.sequence_number)].sort((a, b) => a - b),
+    );
+    expect(history.timeline.some((event) => event.event_type === "APPROVAL_REQUESTED")).toBe(true);
+    expect(JSON.stringify(history.timeline)).not.toContain("raw_arguments");
+  }
   const ownerList = await (await request.get("/api/v1/executions", { headers: owner })).json();
   const otherList = await (await request.get("/api/v1/executions", { headers: other })).json();
   expect(ownerList.items.some((row) => row.execution_id === execution.execution_id)).toBe(true);
@@ -194,6 +209,8 @@ test("customer workspace confirms once, shows persisted paused and completed out
   const executionLink = page.getByRole("link", { name: "View execution record" });
   await executionLink.click();
   await expect(page.getByRole("heading", { name: "Execution record" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recorded activity" })).toBeVisible();
+  await expect(page.getByText("Approval requested", { exact: true })).toBeVisible();
   await capture(page, "execution-detail");
   expect(statusReads).toBeGreaterThanOrEqual(1);
   await page.setViewportSize({ width: 375, height: 812 });

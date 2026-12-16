@@ -1,0 +1,76 @@
+import { eventLabel, safeEventMetadata, type AuditEvent } from "./execution-trace";
+
+function time(value: string | null) {
+  if (!value) return "Timestamp unavailable";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.valueOf())
+    ? "Timestamp unavailable"
+    : new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "UTC",
+      }).format(parsed) + " UTC";
+}
+
+export function ExecutionTimeline({ events }: { events: AuditEvent[] }) {
+  return (
+    <section
+      aria-labelledby="execution-timeline-title"
+      className="space-y-4 rounded-xl border border-border bg-card p-5"
+    >
+      <div>
+        <h2 id="execution-timeline-title" className="text-lg font-semibold">
+          Recorded activity
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Events appear in persisted sequence order. This record may be incomplete.
+        </p>
+      </div>
+      {events.length ? (
+        <ol className="space-y-0">
+          {events.map((event) => {
+            const metadata = safeEventMetadata(event);
+            return (
+              <li
+                key={event.event_id}
+                className="relative border-s-2 border-border pb-5 ps-5 last:pb-0"
+              >
+                <span
+                  className="absolute -start-[5px] top-1 size-2 rounded-full bg-primary"
+                  aria-hidden="true"
+                />
+                <div className="flex flex-wrap justify-between gap-2">
+                  <h3 className="font-medium">{eventLabel(event.event_type)}</h3>
+                  <time className="text-xs text-muted-foreground">{time(event.occurred_at)}</time>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Sequence {event.sequence_number} · {event.actor_category}
+                </p>
+                {metadata.length > 0 && (
+                  <details className="mt-2 rounded-md border border-border p-3 text-sm">
+                    <summary className="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-ring">
+                      Inspect recorded event metadata
+                    </summary>
+                    <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {metadata.map(({ label, value }) => (
+                        <div key={label} className="min-w-0">
+                          <dt className="capitalize text-muted-foreground">{label}</dt>
+                          <dd className="font-mono wrap-anywhere">{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </details>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p role="status" className="text-sm">
+          No audit events were returned. An empty trace does not establish that no operations
+          occurred.
+        </p>
+      )}
+    </section>
+  );
+}

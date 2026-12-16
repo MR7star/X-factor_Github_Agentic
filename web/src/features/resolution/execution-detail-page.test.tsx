@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiRequest } from "@/api/client";
 import { useAuth } from "@/features/auth/auth-context";
 import ExecutionDetailPage from "./execution-detail-page";
+import { executionQuery, executionTraceQuery } from "./execution-queries";
 
 vi.mock("@/api/client", async (original) => ({
   ...(await original<typeof import("@/api/client")>()),
@@ -28,6 +29,19 @@ const row = {
   updated_at: "2026-12-15T10:01:00Z",
   approval_id: id,
   final_response: "<script>window.agentFixtureExecuted=true</script>",
+};
+const trace = {
+  summary: {},
+  timeline: [
+    {
+      event_id: "event-1",
+      sequence_number: 1,
+      event_type: "EXECUTION_STARTED",
+      actor_category: "application",
+      metadata: {},
+      occurred_at: "2026-12-15T10:00:00Z",
+    },
+  ],
 };
 
 function account(sessionId = "first", role = "CUSTOMER") {
@@ -54,7 +68,9 @@ describe("basic execution detail", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     account();
-    vi.mocked(apiRequest).mockResolvedValue(row);
+    vi.mocked(apiRequest).mockImplementation(async (path) =>
+      path.includes("/audit/executions/") ? (trace as never) : (row as never),
+    );
   });
 
   it("retrieves an actual ID and presents the persisted pause with safe text and explicit refresh", async () => {
@@ -72,7 +88,8 @@ describe("basic execution detail", () => {
       signal: expect.any(AbortSignal),
     });
     fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(4));
+    expect(await screen.findByText("Execution started")).toBeVisible();
   });
 
   it("gives operators a non-submission exit and preserves their scoped read", async () => {
@@ -81,6 +98,23 @@ describe("basic execution detail", () => {
     expect(await screen.findByRole("region", { name: "Execution outcome" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Back to overview" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("link", { name: "Resolution workspace" })).toBeNull();
+  });
+
+  it("keeps the authorized overview while audit activity loads and disables duplicate refresh", async () => {
+    let completeAudit!: (value: unknown) => void;
+    const pendingAudit = new Promise<unknown>((resolve) => {
+      completeAudit = resolve;
+    });
+    vi.mocked(apiRequest).mockImplementation(async (path) =>
+      path.includes("/audit/executions/") ? (pendingAudit as never) : (row as never),
+    );
+    mount();
+    expect(await screen.findByText(row.final_response)).toBeVisible();
+    expect(screen.getByText("Loading recorded activity")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Refresh status" })).toBeDisabled();
+    completeAudit(trace);
+    expect(await screen.findByText("Execution started")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Refresh status" })).toBeEnabled();
   });
 
   it("does not request malformed IDs", () => {
@@ -104,13 +138,28 @@ describe("basic execution detail", () => {
   });
 
   it("hides a previously loaded record when refresh loses authorization", async () => {
-    vi.mocked(apiRequest)
-      .mockResolvedValueOnce(row)
-      .mockRejectedValueOnce(new ApiError("forbidden", "forbidden", { status: 403 }));
-    mount();
+    let auditReads = 0;
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path.includes("/audit/executions/") && ++auditReads > 1)
+        throw new ApiError("forbidden", "forbidden", { status: 403 });
+      return (path.includes("/audit/executions/") ? trace : row) as never;
+    });
+    const { cache } = mount();
     expect(await screen.findByText(row.final_response)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
     expect(await screen.findByText("Execution unavailable")).toBeVisible();
+    expect(screen.queryByText(row.final_response)).toBeNull();
+    await waitFor(() => {
+      expect(cache.getQueryData(executionQuery("first", id).queryKey)).toBeUndefined();
+      expect(cache.getQueryData(executionTraceQuery("first", id).queryKey)).toBeUndefined();
+    });
+    vi.mocked(apiRequest).mockRejectedValue(
+      new ApiError("unavailable", "unavailable", { status: 503 }),
+    );
+    await expect(cache.fetchQuery(executionQuery("first", id))).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(screen.getByText("Execution unavailable")).toBeVisible();
     expect(screen.queryByText(row.final_response)).toBeNull();
   });
 

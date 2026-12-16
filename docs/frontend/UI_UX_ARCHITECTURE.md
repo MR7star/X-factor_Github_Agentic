@@ -138,3 +138,7 @@ The policy workspace puts availability above a deliberate search form and a meta
 ## F7.1 resolution presentation
 
 The customer request, runtime context, exact-text confirmation, pending submission and persisted outcome are visually distinct. The responsive layout stacks request before service context on narrow screens. Form labels, field-level alerts, a pending live region, text status badges and Radix dialog behavior support keyboard and screen-reader use. Request and agent text are rendered literally, with no HTML interpretation or fake progress. The approval pause and outcome-unknown states have separate explanations. Mobile and theme captures are kept under ignored `web/test-results/f7.1/`; visual checks are not formal WCAG certification. See [the F7.1 audit](RESOLUTION_WORKSPACE.md).
+
+## F7.2 execution visualization
+
+The detail page places the persisted overview before a numbered activity timeline. Each event has a text label, recorded sequence, actor, and UTC time where present; native disclosure shows only supported sanitized fields. Empty and failed history have separate explanations. The timeline stacks within the existing responsive shell and uses text alongside its connector. Twenty-two isolated captures are kept under ignored `web/test-results/f7.2/`. These checks do not constitute formal WCAG certification. See [the F7.2 audit](EXECUTION_VISUALIZATION.md).
