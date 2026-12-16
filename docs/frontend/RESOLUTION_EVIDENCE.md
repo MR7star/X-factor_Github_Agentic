@@ -37,3 +37,7 @@ The browser harness migrates a temporary SQLite database, uses a temporary FAISS
 Controlled responses supplement the real integration for no policy references, multiple verification attempts, verification failure, completed execution with unavailable verification, recorded recovery, failed execution, service errors and untrusted long content. They establish presentation behavior only, not actual backend verifier or recovery behavior. The real paused execution has no verification record and no recovery event. Raw tool inputs/outputs, per-check success flags, historical policy effective dates when not persisted, and a full verification or audit center remain deferred. Formal WCAG certification is not claimed.
 
 Verification commands, coverage, bundle measurements, dependency findings and the 22 ignored captures under `web/test-results/f7.3/` are recorded in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md).
+
+## F8.0 approval compatibility
+
+The F7.3 evidence panels remain read-only. F8.0 preserves the separate approval, resume, operation and verification boundaries while hardening their backend contract. The actual isolated approved-replacement flow still depends on an operator decision followed by an owning-customer resume; approval alone does not establish a committed or independently verified operation. See [the backend lifecycle audit](../APPROVAL_AUTHORIZATION_AND_LIFECYCLE.md).

@@ -139,3 +139,7 @@ The existing execution detail route now shows the scoped audit timeline in persi
 ## Resolution evidence (F7.3)
 
 Execution detail also presents recorded policy identifiers, operation events, independent verification attempts and actual recovery events where present. It separates agent completion from verified enterprise outcomes. Historical policy links open the current library with an identifier filter; they never rerun semantic search. Verification has its own read-only refresh and failure state. Run `npm run test:e2e -- --workers=1 e2e/resolution-evidence.spec.ts` for the isolated approved-replacement and controlled presentation scenarios. Captures remain ignored under `test-results/f7.3/`. See [the evidence contract](../docs/frontend/RESOLUTION_EVIDENCE.md).
+
+## Approval backend readiness (F8.0)
+
+The existing approval API now has typed generated contracts and stronger server-side lifecycle checks. The React Human Approval Center is not active in this stage. Approval decisions remain operator actions; an owning customer separately resumes an approved execution. See [the F8.1 integration contract](../docs/frontend/APPROVAL_CENTER_CONTRACT.md).

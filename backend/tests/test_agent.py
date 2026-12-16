@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 import json
 from pathlib import Path
+from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
@@ -20,9 +21,10 @@ import pytest
 from sqlalchemy import func, select
 
 from backend.app.agent.contracts import (
-    ExecutionStatus, FinishProposal, Objective, RefundApproval, ReplacementApproval, TrustedCustomerContext,
+    ApprovalRequest, ExecutionStatus, FinishProposal, Objective, RefundApproval, ReplacementApproval, TrustedCustomerContext,
 )
-from backend.app.agent.approvals import ConcurrentResume, InvalidApprovalTransition, TrustedApproverContext
+import backend.app.agent.approvals as approval_module
+from backend.app.agent.approvals import ApprovalExpired, ApprovalService, ApprovalWorkflowError, ConcurrentResume, InvalidApprovalTransition, TrustedApproverContext, canonical_payload, payload_hash
 from backend.app.agent.openai_provider import OpenAIProvider
 from backend.app.agent.gemini_provider import GeminiProvider
 from backend.app.agent.persistence import restore_checkpoint
@@ -50,6 +52,217 @@ from backend.seed_demo import DEMO_CUSTOMER_IDS, seed_demo
 RIVER, AVERY = DEMO_CUSTOMER_IDS
 RIVER_ORDER = "DEMO-ORDER-REPLACE"
 AVERY_PAYMENT = "DEMO-PAY-REFUND"
+
+
+@pytest.mark.parametrize("amount", ["0.01", "0.10", "0.20", "19.99", "92233720368547758.07"])
+def test_approval_refund_payload_preserves_exact_money(amount: str) -> None:
+    request = ApprovalRequest(operation="process_refund", resource_id=uuid4(), amount=amount)
+    assert canonical_payload(request)["amount"] == amount
+
+
+@pytest.mark.parametrize("amount", ["0.00", "0.001", "92233720368547758.08", 0.1])
+def test_approval_refund_payload_rejects_invalid_money(amount) -> None:
+    with pytest.raises(ValueError):
+        ApprovalRequest(operation="process_refund", resource_id=uuid4(), amount=amount)
+
+
+def test_approval_hash_binds_actor_target_operation_and_exact_amount() -> None:
+    execution_id, customer_id, resource_id = uuid4(), uuid4(), uuid4()
+    payload = {"operation": "process_refund", "resource_id": str(resource_id), "amount": "0.10"}
+    digest = payload_hash(execution_id, customer_id, payload)
+    assert digest != payload_hash(uuid4(), customer_id, payload)
+    assert digest != payload_hash(execution_id, uuid4(), payload)
+    for changed in (
+        {**payload, "operation": "process_replacement"},
+        {**payload, "resource_id": str(uuid4())},
+        {**payload, "amount": "0.20"},
+    ):
+        assert digest != payload_hash(execution_id, customer_id, changed)
+
+
+def test_resume_claim_rejects_approved_record_other_than_pending_approval(database: Database) -> None:
+    execution_id, pending_id, older_id = uuid4(), uuid4(), uuid4()
+    payload = {"operation": "process_replacement", "resource_id": str(uuid4()), "quantity": 1}
+    with database.session() as session, session.begin():
+        session.add(AgentExecution(
+            id=execution_id, customer_id=RIVER, status="PAUSED_FOR_APPROVAL",
+            original_request="Replace a damaged item.", checkpoint_json="{}",
+            pending_approval_id=pending_id,
+        ))
+        for approval_id, status in ((pending_id, "PENDING"), (older_id, "APPROVED")):
+            session.add(ApprovalRequestRecord(
+                id=approval_id, execution_id=execution_id, customer_id=RIVER,
+                operation="process_replacement", canonical_payload_json=json.dumps(payload, sort_keys=True),
+                payload_hash=payload_hash(execution_id, RIVER, payload),
+                policy_evidence_refs_json="[]", status=status,
+                expires_at=utc_now() + timedelta(minutes=30),
+            ))
+    with pytest.raises(InvalidApprovalTransition):
+        ApprovalService(database).claim_resume(older_id, context=TrustedCustomerContext(customer_id=RIVER))
+    with database.session() as session:
+        execution = session.get(AgentExecution, execution_id)
+        assert execution.status == "PAUSED_FOR_APPROVAL"
+        assert execution.pending_approval_id == pending_id
+        assert execution.resume_lease_token is None
+
+
+def test_decision_does_not_resurrect_nonpaused_execution(database: Database) -> None:
+    execution_id, approval_id = uuid4(), uuid4()
+    payload = {"operation": "process_replacement", "resource_id": str(uuid4()), "quantity": 1}
+    with database.session() as session, session.begin():
+        session.add(AgentExecution(
+            id=execution_id, customer_id=RIVER, status="CANCELLED",
+            original_request="Replace a damaged item.", checkpoint_json="{}",
+            pending_approval_id=approval_id,
+        ))
+        session.add(ApprovalRequestRecord(
+            id=approval_id, execution_id=execution_id, customer_id=RIVER,
+            operation="process_replacement", canonical_payload_json=json.dumps(payload, sort_keys=True),
+            payload_hash=payload_hash(execution_id, RIVER, payload), policy_evidence_refs_json="[]",
+            status="PENDING", expires_at=utc_now() + timedelta(minutes=30),
+        ))
+    with pytest.raises(InvalidApprovalTransition):
+        ApprovalService(database).approve(approval_id, caller=TrustedApproverContext(approver_id="reviewer"))
+    with database.session() as session:
+        assert session.get(AgentExecution, execution_id).status == "CANCELLED"
+        assert session.get(ApprovalRequestRecord, approval_id).status == "PENDING"
+
+
+def test_approval_expiration_boundary_is_utc_and_lazy(database: Database, monkeypatch) -> None:
+    fixed = datetime(2026, 12, 16, 12, 0, 0, tzinfo=UTC)
+    monkeypatch.setattr("backend.app.agent.approvals.utc_now", lambda: fixed)
+    cases = ((1, "approve", "APPROVED"), (0, "approve", "EXPIRED"), (-1, "reject", "EXPIRED"))
+    for offset_microseconds, action, expected in cases:
+        execution_id, approval_id = uuid4(), uuid4()
+        payload = {"operation": "process_replacement", "resource_id": str(uuid4()), "quantity": 1}
+        with database.session() as session, session.begin():
+            session.add(AgentExecution(
+                id=execution_id, customer_id=RIVER, status="PAUSED_FOR_APPROVAL",
+                original_request="Replace a damaged item.", checkpoint_json="{}",
+                pending_approval_id=approval_id,
+            ))
+            session.add(ApprovalRequestRecord(
+                id=approval_id, execution_id=execution_id, customer_id=RIVER,
+                operation="process_replacement", canonical_payload_json=json.dumps(payload, sort_keys=True),
+                payload_hash=payload_hash(execution_id, RIVER, payload), policy_evidence_refs_json="[]",
+                status="PENDING", expires_at=fixed + timedelta(microseconds=offset_microseconds),
+            ))
+        service = ApprovalService(database)
+        result = (service.approve(approval_id, caller=TrustedApproverContext(approver_id="reviewer"))
+                  if action == "approve" else
+                  service.reject(approval_id, caller=TrustedApproverContext(approver_id="reviewer"), reason="Declined."))
+        assert result.status == expected
+        with database.session() as session:
+            execution = session.get(AgentExecution, execution_id)
+            assert execution.status == ("PAUSED_FOR_APPROVAL" if expected == "APPROVED" else "ESCALATED")
+            assert session.get(ApprovalRequestRecord, approval_id).status == expected
+
+
+@pytest.mark.parametrize("operation", ["approve", "resume", "expire_pending"])
+def test_expiry_uses_time_after_writer_lock(database: Database, monkeypatch, operation: str) -> None:
+    fixed = datetime(2026, 12, 16, 12, 0, 0, tzinfo=UTC)
+    now = {"value": fixed}
+    execution_id, approval_id = uuid4(), uuid4()
+    payload = {"operation": "process_replacement", "resource_id": str(uuid4()), "quantity": 1}
+    with database.session() as session, session.begin():
+        session.add(AgentExecution(
+            id=execution_id, customer_id=RIVER, status="PAUSED_FOR_APPROVAL",
+            original_request="Replace a damaged item.", checkpoint_json="{}",
+            pending_approval_id=approval_id,
+        ))
+        session.add(ApprovalRequestRecord(
+            id=approval_id, execution_id=execution_id, customer_id=RIVER,
+            operation="process_replacement", canonical_payload_json=json.dumps(payload, sort_keys=True),
+            payload_hash=payload_hash(execution_id, RIVER, payload), policy_evidence_refs_json="[]",
+            status="APPROVED" if operation == "resume" else "PENDING",
+            expires_at=fixed + timedelta(seconds=1),
+        ))
+    original_lock = approval_module.acquire_sqlite_writer
+
+    def lock_then_advance_clock(session, table):
+        original_lock(session, table)
+        now["value"] = fixed + timedelta(seconds=2)
+
+    monkeypatch.setattr(approval_module, "utc_now", lambda: now["value"])
+    monkeypatch.setattr(approval_module, "acquire_sqlite_writer", lock_then_advance_clock)
+    service = ApprovalService(database)
+    if operation == "approve":
+        assert service.approve(approval_id, caller=TrustedApproverContext(approver_id="reviewer")).status == "EXPIRED"
+    elif operation == "resume":
+        with pytest.raises(ApprovalExpired):
+            service.claim_resume(approval_id, context=TrustedCustomerContext(customer_id=RIVER))
+    else:
+        assert service.expire_pending() == 1
+    with database.session() as session:
+        assert session.get(ApprovalRequestRecord, approval_id).status == "EXPIRED"
+        execution = session.get(AgentExecution, execution_id)
+        assert execution.status == "ESCALATED"
+        assert execution.resume_lease_token is None
+
+
+def test_concurrent_resume_claims_have_one_lease_owner(database: Database) -> None:
+    execution_id, approval_id = uuid4(), uuid4()
+    payload = {"operation": "process_replacement", "resource_id": str(uuid4()), "quantity": 1}
+    with database.session() as session, session.begin():
+        session.add(AgentExecution(
+            id=execution_id, customer_id=RIVER, status="PAUSED_FOR_APPROVAL",
+            original_request="Replace a damaged item.", checkpoint_json="{}",
+            pending_approval_id=approval_id,
+        ))
+        session.add(ApprovalRequestRecord(
+            id=approval_id, execution_id=execution_id, customer_id=RIVER,
+            operation="process_replacement", canonical_payload_json=json.dumps(payload, sort_keys=True),
+            payload_hash=payload_hash(execution_id, RIVER, payload), policy_evidence_refs_json="[]",
+            status="APPROVED", expires_at=utc_now() + timedelta(minutes=30),
+        ))
+    barrier = Barrier(2)
+
+    def claim():
+        barrier.wait(timeout=10)
+        try:
+            return ApprovalService(database).claim_resume(approval_id, context=TrustedCustomerContext(customer_id=RIVER))[2]
+        except ConcurrentResume:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims = list(pool.map(lambda _: claim(), range(2)))
+    assert sum(token is not None for token in claims) == 1
+    token = next(token for token in claims if token is not None)
+    with database.session() as session:
+        execution = session.get(AgentExecution, execution_id)
+        assert execution.status == "RUNNING"
+        assert execution.resume_lease_token == token
+    ApprovalService(database).release_resume(execution_id, lease_token=token)
+    with database.session() as session:
+        execution = session.get(AgentExecution, execution_id)
+        assert execution.status == "PAUSED_FOR_APPROVAL"
+        assert execution.resume_lease_token is None
+
+
+def test_resume_claim_rejects_tampered_canonical_payload(database: Database) -> None:
+    execution_id, approval_id = uuid4(), uuid4()
+    payload = {"operation": "process_replacement", "resource_id": str(uuid4()), "quantity": 1}
+    with database.session() as session, session.begin():
+        session.add(AgentExecution(
+            id=execution_id, customer_id=RIVER, status="PAUSED_FOR_APPROVAL",
+            original_request="Replace a damaged item.", checkpoint_json="{}",
+            pending_approval_id=approval_id,
+        ))
+        session.add(ApprovalRequestRecord(
+            id=approval_id, execution_id=execution_id, customer_id=RIVER,
+            operation="process_replacement", canonical_payload_json=json.dumps(payload, sort_keys=True),
+            payload_hash=payload_hash(execution_id, RIVER, payload), policy_evidence_refs_json="[]",
+            status="APPROVED", expires_at=utc_now() + timedelta(minutes=30),
+        ))
+    with database.session() as session, session.begin():
+        session.get(ApprovalRequestRecord, approval_id).canonical_payload_json = json.dumps(
+            {**payload, "quantity": 2}, sort_keys=True,
+        )
+    with pytest.raises(ApprovalWorkflowError):
+        ApprovalService(database).claim_resume(approval_id, context=TrustedCustomerContext(customer_id=RIVER))
+    with database.session() as session:
+        assert session.get(AgentExecution, execution_id).status == "PAUSED_FOR_APPROVAL"
+        assert session.get(AgentExecution, execution_id).resume_lease_token is None
 
 
 @pytest.fixture()

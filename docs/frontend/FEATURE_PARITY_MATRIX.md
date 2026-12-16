@@ -107,3 +107,7 @@ Customers inspect their own execution overview and audit events; assigned approv
 ## F7.3 resolution evidence parity
 
 The three backend-authorized roles can inspect execution-specific verification records and recorded policy, operation and recovery evidence within the existing detail route. The verifier endpoint independently enforces the execution's customer scope. Historical reference identifiers can prefilter the current policy library, while current refund records are reached only through the existing scoped explorer. No evidence panel mutates an execution or enterprise record. Full verification, audit, recovery-control and approval workspaces remain deferred. See [the F7.3 audit](RESOLUTION_EVIDENCE.md).
+
+## F8.0 approval backend parity
+
+The existing backend supports an assigned-approver/admin queue, authorized approval detail, approve/reject decisions, owning-customer approval status and separate owning-customer resume. F8.0 verified and typed these contracts, hardened stale assignment and approval binding, and clarified expiry/conflict behavior. No React approval center or mutation control was added. Queue pagination, filtering, reassignment, multi-level approval and automatic resume remain unsupported. See [the integration contract](APPROVAL_CENTER_CONTRACT.md).

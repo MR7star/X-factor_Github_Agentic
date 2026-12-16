@@ -68,3 +68,7 @@ The React generated contracts now carry the required `_exact: string` fields and
 ## Verification record
 
 The final executed checks and measured results are recorded in the F5.0 entry of [the implementation roadmap](frontend/IMPLEMENTATION_ROADMAP.md). New tests use only migrated temporary SQLite databases and deterministic DEMO fixtures. The isolated Playwright harness also verifies real HTTP role denials, cross-customer order access, and known exact payment/refund/order values. No persistent database/index or live provider is used. No schema migration is required; Alembic head remains `d33f5df817a2` and the declined analytics index is not added.
+
+## F8.0 approval follow-up
+
+The approval queue now excludes expired timestamps and mismatched approval/execution customer bindings in SQL, while retaining assigned-approver and administrator scope. Queue/detail and decision responses have typed contracts with the existing canonical two-decimal refund amount string; no legacy numeric amount was introduced for approval payloads. Decision authority, lifecycle, resume safety and remaining unpaginated queue limitations are documented in [the F8.0 audit](APPROVAL_AUTHORIZATION_AND_LIFECYCLE.md). The F5.0 integer-cent and Decimal boundaries remain unchanged.

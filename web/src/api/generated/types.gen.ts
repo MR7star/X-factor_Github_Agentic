@@ -10,6 +10,142 @@ export type ClientOptions = {
 export type AgentExecutionStatus = "available" | "configured_unverified" | "unavailable";
 
 /**
+ * ApprovalDecisionView
+ *
+ * Decision keeps the existing service response field names.
+ */
+export type ApprovalDecisionView = {
+  /**
+   * Approval Id
+   */
+  approval_id: string;
+  /**
+   * Execution Id
+   */
+  execution_id: string;
+  /**
+   * Customer Id
+   */
+  customer_id: string;
+  /**
+   * Operation
+   */
+  operation: "process_refund" | "process_replacement";
+  /**
+   * Payload
+   */
+  payload:
+    | ({
+        operation: "process_refund";
+      } & RefundApprovalPayload)
+    | ({
+        operation: "process_replacement";
+      } & ReplacementApprovalPayload);
+  /**
+   * Status
+   */
+  status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "CONSUMED" | "CANCELLED";
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Decision At
+   */
+  decision_at: string | null;
+  /**
+   * Decision Reason
+   */
+  decision_reason: string | null;
+  /**
+   * Policy Evidence Refs
+   */
+  policy_evidence_refs: Array<{
+    [key: string]: string;
+  }>;
+  /**
+   * Trusted Approver Id
+   */
+  trusted_approver_id: string | null;
+  /**
+   * Consumed At
+   */
+  consumed_at: string | null;
+  /**
+   * Consumption Reference
+   */
+  consumption_reference: string | null;
+};
+
+/**
+ * ApprovalQueueView
+ *
+ * Queue and detail share the existing public field names.
+ */
+export type ApprovalQueueView = {
+  /**
+   * Approval Id
+   */
+  approval_id: string;
+  /**
+   * Execution Id
+   */
+  execution_id: string;
+  /**
+   * Customer Id
+   */
+  customer_id: string;
+  /**
+   * Operation
+   */
+  operation: "process_refund" | "process_replacement";
+  /**
+   * Payload
+   */
+  payload:
+    | ({
+        operation: "process_refund";
+      } & RefundApprovalPayload)
+    | ({
+        operation: "process_replacement";
+      } & ReplacementApprovalPayload);
+  /**
+   * Status
+   */
+  status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "CONSUMED" | "CANCELLED";
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Decision At
+   */
+  decision_at: string | null;
+  /**
+   * Decision Reason
+   */
+  decision_reason: string | null;
+  /**
+   * Policy Evidence References
+   */
+  policy_evidence_references: Array<{
+    [key: string]: string;
+  }>;
+  /**
+   * Approver Id
+   */
+  approver_id: string | null;
+};
+
+/**
  * ConfigurationStatus
  */
 export type ConfigurationStatus = "configured" | "missing";
@@ -115,6 +251,24 @@ export type ExecutionActivityBucket = {
    * Created Count
    */
   created_count: number;
+};
+
+/**
+ * ExecutionApprovalView
+ */
+export type ExecutionApprovalView = {
+  /**
+   * Approval Id
+   */
+  approval_id: string | null;
+  /**
+   * Status
+   */
+  status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "CONSUMED" | "CANCELLED" | null;
+  /**
+   * Expires At
+   */
+  expires_at: string | null;
 };
 
 /**
@@ -404,11 +558,47 @@ export type RecentExecutionActivity = {
 };
 
 /**
+ * RefundApprovalPayload
+ */
+export type RefundApprovalPayload = {
+  /**
+   * Operation
+   */
+  operation: "process_refund";
+  /**
+   * Resource Id
+   */
+  resource_id: string;
+  /**
+   * Amount
+   */
+  amount: string;
+};
+
+/**
  * RefundStatus
  *
  * Controlled lifecycle statuses for refunds.
  */
 export type RefundStatus = "PENDING" | "APPROVED" | "PROCESSED" | "FAILED" | "REJECTED";
+
+/**
+ * ReplacementApprovalPayload
+ */
+export type ReplacementApprovalPayload = {
+  /**
+   * Operation
+   */
+  operation: "process_replacement";
+  /**
+   * Resource Id
+   */
+  resource_id: string;
+  /**
+   * Quantity
+   */
+  quantity: number;
+};
 
 /**
  * ResourceOrder
@@ -977,13 +1167,9 @@ export type GetExecutionApprovalApiV1ExecutionsExecutionIdApprovalGetError =
 
 export type GetExecutionApprovalApiV1ExecutionsExecutionIdApprovalGetResponses = {
   /**
-   * Response Get Execution Approval Api V1 Executions  Execution Id  Approval Get
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: unknown;
-  };
+  200: ExecutionApprovalView;
 };
 
 export type GetExecutionApprovalApiV1ExecutionsExecutionIdApprovalGetResponse =
@@ -1066,9 +1252,7 @@ export type ListApprovalsApiV1ApprovalsGetResponses = {
    *
    * Successful Response
    */
-  200: Array<{
-    [key: string]: unknown;
-  }>;
+  200: Array<ApprovalQueueView>;
 };
 
 export type ListApprovalsApiV1ApprovalsGetResponse =
@@ -1098,13 +1282,9 @@ export type GetApprovalApiV1ApprovalsApprovalIdGetError =
 
 export type GetApprovalApiV1ApprovalsApprovalIdGetResponses = {
   /**
-   * Response Get Approval Api V1 Approvals  Approval Id  Get
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: unknown;
-  };
+  200: ApprovalQueueView;
 };
 
 export type GetApprovalApiV1ApprovalsApprovalIdGetResponse =
@@ -1134,13 +1314,9 @@ export type ApproveApiV1ApprovalsApprovalIdApprovePostError =
 
 export type ApproveApiV1ApprovalsApprovalIdApprovePostResponses = {
   /**
-   * Response Approve Api V1 Approvals  Approval Id  Approve Post
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: unknown;
-  };
+  200: ApprovalDecisionView;
 };
 
 export type ApproveApiV1ApprovalsApprovalIdApprovePostResponse =
@@ -1170,13 +1346,9 @@ export type RejectApiV1ApprovalsApprovalIdRejectPostError =
 
 export type RejectApiV1ApprovalsApprovalIdRejectPostResponses = {
   /**
-   * Response Reject Api V1 Approvals  Approval Id  Reject Post
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: unknown;
-  };
+  200: ApprovalDecisionView;
 };
 
 export type RejectApiV1ApprovalsApprovalIdRejectPostResponse =

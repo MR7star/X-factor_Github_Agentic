@@ -9,8 +9,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.agent.contracts import TrustedCustomerContext
+from backend.app.agent.approvals import ApprovalWorkflowError
 from backend.app.agent.service import AgentService
 from backend.app.api.dependencies import agent_service
+from backend.app.api.schemas.approvals import ExecutionApprovalView
 from backend.app.api.schemas.executions import ExecutionCreate, ExecutionPage, ExecutionView
 from backend.app.auth.dependencies import can_access_customer, current_user, require_roles
 from backend.app.db.session import get_db
@@ -109,7 +111,7 @@ def get_execution(execution_id: UUID, user: Annotated[AppUser, Depends(current_u
     return _view(row)
 
 
-@router.get("/{execution_id}/approval")
+@router.get("/{execution_id}/approval", response_model=ExecutionApprovalView)
 def get_execution_approval(execution_id: UUID, user: Annotated[AppUser, Depends(require_roles("CUSTOMER"))],
                            session: Annotated[Session, Depends(get_db)]) -> dict:
     if user.customer_id is None:
@@ -143,7 +145,7 @@ async def resume(execution_id: UUID, user: Annotated[AppUser, Depends(require_ro
     try:
         result = await service.resume_approved(row.pending_approval_id,
             trusted_context=TrustedCustomerContext(customer_id=user.customer_id))
-    except (ValueError, LookupError):
+    except (ApprovalWorkflowError, ValueError, LookupError):
         raise HTTPException(409, "The execution cannot be resumed in its current state.") from None
     except Exception:
         raise HTTPException(503, "The resolution service could not resume this request.") from None

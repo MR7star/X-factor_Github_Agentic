@@ -96,3 +96,7 @@ The existing schema is unchanged. An isolated SQLite query-plan inspection showe
 ## F5.0 resource and monetary boundary
 
 Products, inventory and warehouses now require ADMIN at the HTTP boundary. Customer and approver resource reads continue to follow persisted order/customer links. Order limits are applied in SQL after scope. Typed resource models add required fixed-two-decimal string fields alongside legacy numeric money fields. Integer-cent persistence and internal Decimal tool, approval, checkpoint, verification and audit representations remain unchanged. No schema or index changes are needed. See [the endpoint and monetary audit](RESOURCE_AUTHORIZATION_AND_MONEY.md).
+
+## F8.0 approval boundary
+
+Human decisions use the existing SQLite writer transaction. The service now rechecks an HTTP approver's persisted active role and customer assignment under that lock, binds a pending decision to the paused execution and binds resume to the execution's exact pending approval ID. Approval decision, execution state and audit append remain transactional; a simulated audit failure rolls them all back. The customer resume path retains checkpoint/provider compatibility, lease and operation-idempotency safeguards. No schema, migration, index, worker, distributed lock or automatic resume was introduced. See [the lifecycle audit](APPROVAL_AUTHORIZATION_AND_LIFECYCLE.md).

@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from backend.app.agent.contracts import ApprovalRequest, ExecutionStatus, RefundApproval, ReplacementApproval, TrustedCustomerContext
 from backend.app.db.base import utc_now
 from backend.app.db.session import Database
-from backend.app.models import AgentExecution, ApprovalRequestRecord
+from backend.app.models import AgentExecution, AppUser, ApprovalRequestRecord
+from backend.app.models.auth import user_customer_scopes
 from backend.app.audit.service import AuditService
 from backend.app.services.transactions import acquire_sqlite_writer
 
@@ -22,6 +23,10 @@ class ApprovalWorkflowError(RuntimeError):
 
 
 class InvalidApprovalTransition(ApprovalWorkflowError):
+    pass
+
+
+class ApprovalAccessLost(ApprovalWorkflowError):
     pass
 
 
@@ -37,6 +42,7 @@ class TrustedApproverContext(BaseModel):
     """Identity supplied only by the trusted internal approval caller."""
 
     approver_id: str
+    app_user_id: UUID | None = None
 
 
 class ApprovalView(BaseModel):
@@ -252,42 +258,54 @@ class ApprovalService:
             raise ValueError("A trusted approver identity is required.")
         if len(reason) > 1000:
             raise ValueError("Decision reason is too long.")
-        now = utc_now()
         with self.database.session() as session, session.begin():
             acquire_sqlite_writer(session, ApprovalRequestRecord.__table__)
+            now = utc_now()
             row = session.scalar(select(ApprovalRequestRecord).where(ApprovalRequestRecord.id == approval_id))
             if row is None:
                 raise LookupError("Approval request was not found.")
+            execution = session.get(AgentExecution, row.execution_id)
+            if execution is None or execution.customer_id != row.customer_id:
+                raise ApprovalWorkflowError("Approval execution binding is invalid.")
+            if caller.app_user_id is not None:
+                actor = session.get(AppUser, caller.app_user_id)
+                if (actor is None or not actor.is_active or actor.role not in {"APPROVER", "ADMIN"}
+                        or str(actor.id) != caller.approver_id):
+                    raise ApprovalAccessLost("Approval access is no longer available.")
+                if actor.role == "APPROVER" and session.scalar(select(
+                    user_customer_scopes.c.customer_id,
+                ).where(
+                    user_customer_scopes.c.user_id == actor.id,
+                    user_customer_scopes.c.customer_id == row.customer_id,
+                )) is None:
+                    raise ApprovalAccessLost("Approval access is no longer available.")
             if row.status != "PENDING":
                 raise InvalidApprovalTransition(f"Approval cannot transition from {row.status}.")
+            if execution.status != "PAUSED_FOR_APPROVAL" or execution.pending_approval_id != row.id:
+                raise InvalidApprovalTransition("Execution is not waiting for this approval.")
             if row.expires_at <= now:
                 row.status = "EXPIRED"
                 row.decision_at = now
                 row.trusted_approver_id = caller.approver_id
                 row.decision_reason = "Approval expired before a decision."
-                execution = session.get(AgentExecution, row.execution_id)
-                if execution:
-                    _escalate_execution(execution, reason="APPROVAL_EXPIRED",
-                                        message="Approval expired before a decision; request a new review.", now=now)
-                    AuditService.append_in_session(
-                        session, execution_id=execution.id, event_type="APPROVAL_EXPIRED",
-                        actor_category="system", metadata={"approval_id": str(row.id)},
-                        event_key=f"approval-expired:{row.id}",
-                    )
-                    AuditService.append_in_session(
-                        session, execution_id=execution.id, event_type="EXECUTION_ESCALATED",
-                        actor_category="system", metadata={"reason_code": "APPROVAL_EXPIRED"},
-                        event_key="execution-terminal:ESCALATED",
-                    )
+                _escalate_execution(execution, reason="APPROVAL_EXPIRED",
+                                    message="Approval expired before a decision; request a new review.", now=now)
+                AuditService.append_in_session(
+                    session, execution_id=execution.id, event_type="APPROVAL_EXPIRED",
+                    actor_category="system", metadata={"approval_id": str(row.id)},
+                    event_key=f"approval-expired:{row.id}",
+                )
+                AuditService.append_in_session(
+                    session, execution_id=execution.id, event_type="EXECUTION_ESCALATED",
+                    actor_category="system", metadata={"reason_code": "APPROVAL_EXPIRED"},
+                    event_key="execution-terminal:ESCALATED",
+                )
                 result = _view(row)
             else:
                 row.status = status
                 row.decision_at = now
                 row.trusted_approver_id = caller.approver_id
                 row.decision_reason = reason.strip() or None
-                execution = session.get(AgentExecution, row.execution_id)
-                if execution is None or execution.customer_id != row.customer_id:
-                    raise ApprovalWorkflowError("Approval execution binding is invalid.")
                 if status == "REJECTED":
                     _escalate_execution(execution, reason="APPROVAL_REJECTED",
                                         message="The requested operation was declined and was not executed.", now=now)
@@ -310,9 +328,9 @@ class ApprovalService:
         return result
 
     def expire_pending(self) -> int:
-        now = utc_now()
         with self.database.session() as session, session.begin():
             acquire_sqlite_writer(session, ApprovalRequestRecord.__table__)
+            now = utc_now()
             rows = list(session.scalars(select(ApprovalRequestRecord).where(
                 ApprovalRequestRecord.status.in_(("PENDING", "APPROVED")), ApprovalRequestRecord.expires_at <= now,
             )))
@@ -388,12 +406,12 @@ class ApprovalService:
             return True
 
     def claim_resume(self, approval_id: UUID, *, context: TrustedCustomerContext) -> tuple[ApprovalRequestRecord, AgentExecution, str]:
-        now = utc_now()
         token = uuid4().hex
         expired = False
         claimed = None
         with self.database.session() as session, session.begin():
             acquire_sqlite_writer(session, AgentExecution.__table__)
+            now = utc_now()
             approval = session.scalar(select(ApprovalRequestRecord).where(
                 ApprovalRequestRecord.id == approval_id,
                 ApprovalRequestRecord.customer_id == context.customer_id,
@@ -406,6 +424,8 @@ class ApprovalService:
             ))
             if execution is None or approval.execution_id != execution.id:
                 raise ApprovalWorkflowError("Approval execution binding is invalid.")
+            if execution.pending_approval_id != approval.id:
+                raise InvalidApprovalTransition("This is not the execution's pending approval.")
             try:
                 stored_payload = json.loads(approval.canonical_payload_json)
                 canonical_json = json.dumps(stored_payload, sort_keys=True)

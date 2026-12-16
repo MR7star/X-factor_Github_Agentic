@@ -2,6 +2,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 import json
+from threading import Barrier
 from uuid import UUID, uuid4
 
 from alembic import command
@@ -12,6 +13,8 @@ from sqlalchemy import func, select
 from streamlit.testing.v1 import AppTest
 
 from backend.app.auth.security import hash_password
+from backend.app.agent.approvals import ApprovalService
+from backend.app.audit.service import AuditService
 from backend.app.core.config import Settings
 from backend.app.db.base import utc_now
 from backend.app.db.session import Database
@@ -21,12 +24,15 @@ from backend.app.models import (
     AppUser,
     ApprovalRequestRecord,
     Customer,
+    ExecutionAuditEvent,
+    Inventory,
     Order,
     Payment,
     PolicyDocument,
     PolicyChunk,
     Refund,
     Replacement,
+    VerificationRecord,
 )
 from backend.app.policy.embeddings import FakeEmbeddingProvider
 from backend.app.policy.index import PolicyVectorIndex
@@ -66,7 +72,10 @@ def configured_app(tmp_path: Path):
                             role="ADMIN"))
     settings = Settings(_env_file=None, APP_ENV="test", DATABASE_URL=url,
                         AUTH_SIGNING_KEY="test-auth-signing-key-0123456789-abcdefgh",
-                        EXECUTION_MODE="DEMO", POLICY_INDEX_DIRECTORY=str(index_root))
+                        EXECUTION_MODE="DEMO", POLICY_INDEX_DIRECTORY=str(index_root),
+                        OPENAI_API_KEY=None, GEMINI_API_KEY=None)
+    assert settings.OPENAI_API_KEY is None and settings.GEMINI_API_KEY is None
+    assert Path(settings.POLICY_INDEX_DIRECTORY) == index_root
     return create_app(settings)
 
 
@@ -204,6 +213,15 @@ def test_request_body_limit_returns_safe_413(tmp_path: Path) -> None:
 def test_approval_replacement_resume_and_independent_verification(tmp_path: Path) -> None:
     app = configured_app(tmp_path)
     with TestClient(app) as client:
+        with app.state.database.session() as session:
+            before = (
+                session.scalar(select(func.sum(Inventory.quantity_available))) or 0,
+                session.scalar(select(func.sum(Inventory.quantity_reserved))) or 0,
+                session.scalar(select(func.count(Replacement.id))) or 0,
+                session.scalar(select(func.count(ApprovalRequestRecord.id))) or 0,
+                session.scalar(select(func.count(VerificationRecord.id))) or 0,
+            )
+        assert before == (7, 0, 0, 0, 0)
         customer_token = login(client, "river@example.test", "demo-password-123")
         customer_headers = {"Authorization": f"Bearer {customer_token}", "Idempotency-Key": "damaged-request-01"}
         submitted = client.post("/api/v1/executions", headers=customer_headers,
@@ -224,6 +242,10 @@ def test_approval_replacement_resume_and_independent_verification(tmp_path: Path
         decision = client.post(f"/api/v1/approvals/{approval_id}/approve", headers=approver_headers,
                                json={"reason": "Policy and inventory reviewed."})
         assert decision.status_code == 200
+        assert client.post(f"/api/v1/approvals/{approval_id}/approve", headers=approver_headers,
+                           json={"reason": "Policy and inventory reviewed."}).status_code == 409
+        assert client.post(f"/api/v1/approvals/{approval_id}/reject", headers=approver_headers,
+                           json={"reason": "Conflicting decision."}).status_code == 409
         assert client.get(f"/api/v1/executions/{execution_id}/approval",
                           headers=customer_headers).json()["status"] == "APPROVED"
         resumed = client.post(f"/api/v1/executions/{execution_id}/resume", headers=customer_headers)
@@ -237,6 +259,410 @@ def test_approval_replacement_resume_and_independent_verification(tmp_path: Path
         types = [event["event_type"] for event in timeline["timeline"]]
         assert {"APPROVAL_GRANTED", "OPERATION_COMMITTED", "VERIFICATION_PERFORMED", "EXECUTION_COMPLETED"} <= set(types)
         assert "Replacement stock was reserved" in resumed.json()["final_response"]
+        assert client.post(f"/api/v1/approvals/{approval_id}/approve", headers=approver_headers,
+                           json={"reason": "Late duplicate."}).status_code == 409
+        with app.state.database.session() as session:
+            after = (
+                session.scalar(select(func.sum(Inventory.quantity_available))) or 0,
+                session.scalar(select(func.sum(Inventory.quantity_reserved))) or 0,
+                session.scalar(select(func.count(Replacement.id))) or 0,
+                session.scalar(select(func.count(ApprovalRequestRecord.id))) or 0,
+                session.scalar(select(func.count(VerificationRecord.id))) or 0,
+            )
+        assert after == (6, 1, 1, 1, 1)
+
+
+def test_approval_queue_omits_expired_pending_records_without_mutating_status(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        customer = {"Authorization": f"Bearer {login(client, 'river@example.test', 'demo-password-123')}"}
+        approver = {"Authorization": f"Bearer {login(client, 'approver@example.test', 'approve-password-123')}"}
+        submitted = client.post("/api/v1/executions", headers=customer,
+                                json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+        assert submitted.status_code == 201
+        approval_id = UUID(submitted.json()["approval_id"])
+        with app.state.database.session() as session, session.begin():
+            session.get(ApprovalRequestRecord, approval_id).expires_at = utc_now() - timedelta(seconds=1)
+        queue = client.get("/api/v1/approvals", headers=approver)
+        assert queue.status_code == 200
+        assert all(item["approval_id"] != str(approval_id) for item in queue.json())
+        with app.state.database.session() as session:
+            assert session.get(ApprovalRequestRecord, approval_id).status == "PENDING"
+
+
+def test_assignment_removal_before_decision_transaction_denies_stale_approver(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    from backend.app.agent.service import AgentService
+
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        customer = {"Authorization": f"Bearer {login(client, 'river@example.test', 'demo-password-123')}"}
+        approver = {"Authorization": f"Bearer {login(client, 'approver@example.test', 'approve-password-123')}"}
+        submitted = client.post("/api/v1/executions", headers=customer,
+                                json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+        assert submitted.status_code == 201
+        approval_id = UUID(submitted.json()["approval_id"])
+        original = AgentService.approve
+
+        def remove_scope_before_decision(self, approval_id, *, caller, reason=""):
+            with app.state.database.session() as session, session.begin():
+                actor = session.scalar(select(AppUser).where(AppUser.email == "approver@example.test"))
+                actor.scopes.clear()
+            return original(self, approval_id, caller=caller, reason=reason)
+
+        monkeypatch.setattr(AgentService, "approve", remove_scope_before_decision)
+        response = client.post(f"/api/v1/approvals/{approval_id}/approve", headers=approver,
+                               json={"reason": "Review completed."})
+        assert response.status_code == 404
+        with app.state.database.session() as session:
+            assert session.get(ApprovalRequestRecord, approval_id).status == "PENDING"
+            assert session.scalar(select(func.count(ApprovalRequestRecord.id)).where(
+                ApprovalRequestRecord.id == approval_id,
+                ApprovalRequestRecord.trusted_approver_id.is_not(None),
+            )) == 0
+
+
+def test_approval_decision_rejects_client_supplied_actor_fields(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        customer = {"Authorization": f"Bearer {login(client, 'river@example.test', 'demo-password-123')}"}
+        approver = {"Authorization": f"Bearer {login(client, 'approver@example.test', 'approve-password-123')}"}
+        submitted = client.post("/api/v1/executions", headers=customer,
+                                json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+        assert submitted.status_code == 201
+        approval_id = UUID(submitted.json()["approval_id"])
+        response = client.post(f"/api/v1/approvals/{approval_id}/approve", headers=approver,
+                               json={"reason": "Reviewed.", "approver_id": str(uuid4())})
+        assert response.status_code == 422
+        with app.state.database.session() as session:
+            assert session.get(ApprovalRequestRecord, approval_id).status == "PENDING"
+
+
+def test_approval_openapi_declares_explicit_queue_detail_and_decision_schemas(tmp_path: Path) -> None:
+    schema = configured_app(tmp_path).openapi()
+    paths = schema["paths"]
+    queue = paths["/api/v1/approvals"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    detail = paths["/api/v1/approvals/{approval_id}"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    decision = paths["/api/v1/approvals/{approval_id}/approve"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert queue["items"]["$ref"].endswith("/ApprovalQueueView")
+    assert detail["$ref"].endswith("/ApprovalQueueView")
+    assert decision["$ref"].endswith("/ApprovalDecisionView")
+    assert len([operation for path in paths.values() for operation in path if operation in {"get", "post", "put", "patch", "delete"}]) == 33
+
+
+def test_approval_queue_detail_decision_resume_and_cancel_scope_matrix(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with app.state.database.session() as session, session.begin():
+        session.add(AppUser(email="avery-approval@example.test", password_hash=hash_password("demo-password-123"),
+                            role="CUSTOMER", customer_id=DEMO_CUSTOMER_IDS[1]))
+        session.add(AppUser(email="empty-approval@example.test", password_hash=hash_password("approve-password-123"),
+                            role="APPROVER"))
+        other = AppUser(email="other-approval@example.test", password_hash=hash_password("approve-password-123"),
+                        role="APPROVER")
+        other.scopes = [session.get(Customer, DEMO_CUSTOMER_IDS[1])]
+        session.add(other)
+        multi = AppUser(email="multi-approval@example.test", password_hash=hash_password("approve-password-123"),
+                        role="APPROVER")
+        multi.scopes = [session.get(Customer, customer_id) for customer_id in DEMO_CUSTOMER_IDS]
+        session.add(multi)
+    with TestClient(app) as client:
+        accounts = {
+            "owner": ("river@example.test", "demo-password-123"),
+            "other_customer": ("avery-approval@example.test", "demo-password-123"),
+            "assigned": ("approver@example.test", "approve-password-123"),
+            "empty": ("empty-approval@example.test", "approve-password-123"),
+            "other_approver": ("other-approval@example.test", "approve-password-123"),
+            "multi": ("multi-approval@example.test", "approve-password-123"),
+            "admin": ("admin@example.test", "admin-password-123"),
+        }
+        headers = {key: {"Authorization": f"Bearer {login(client, *value)}"} for key, value in accounts.items()}
+        submitted = client.post("/api/v1/executions", headers=headers["owner"],
+                                json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+        assert submitted.status_code == 201
+        execution_id, approval_id = submitted.json()["execution_id"], submitted.json()["approval_id"]
+        detail = f"/api/v1/approvals/{approval_id}"
+        queue = "/api/v1/approvals"
+        for actor in ("assigned", "multi", "admin"):
+            assert any(item["approval_id"] == approval_id for item in client.get(queue, headers=headers[actor]).json())
+            assert client.get(detail, headers=headers[actor]).status_code == 200
+        for actor in ("empty", "other_approver"):
+            assert client.get(queue, headers=headers[actor]).json() == []
+            assert client.get(detail, headers=headers[actor]).status_code == 404
+            assert client.post(detail + "/approve", headers=headers[actor], json={}).status_code == 404
+        for actor in ("owner", "other_customer"):
+            assert client.get(queue, headers=headers[actor]).status_code == 403
+            assert client.get(detail, headers=headers[actor]).status_code == 403
+            assert client.post(detail + "/approve", headers=headers[actor], json={}).status_code == 403
+            assert client.post(detail + "/reject", headers=headers[actor], json={}).status_code == 403
+        assert client.get(queue).status_code == 401
+        assert client.get(detail).status_code == 401
+        assert client.post(detail + "/approve", json={}).status_code == 401
+        assert client.get(f"/api/v1/executions/{execution_id}/approval", headers=headers["owner"]).status_code == 200
+        assert client.get(f"/api/v1/executions/{execution_id}/approval", headers=headers["other_customer"]).status_code == 404
+        assert client.post(f"/api/v1/executions/{execution_id}/resume", headers=headers["owner"]).status_code == 409
+        assert client.post(f"/api/v1/executions/{execution_id}/resume", headers=headers["other_customer"]).status_code == 404
+        for actor in ("assigned", "admin"):
+            assert client.post(f"/api/v1/executions/{execution_id}/resume", headers=headers[actor]).status_code == 403
+            assert client.post(f"/api/v1/executions/{execution_id}/cancel", headers=headers[actor]).status_code == 403
+        assert client.post(f"/api/v1/executions/{execution_id}/cancel", headers=headers["other_customer"]).status_code == 404
+        assert client.post("/api/v1/auth/logout", headers=headers["assigned"]).status_code == 204
+        assert client.get(queue, headers=headers["assigned"]).status_code == 401
+        with app.state.database.session() as session:
+            assert session.get(ApprovalRequestRecord, UUID(approval_id)).status == "PENDING"
+            assert session.get(AgentExecution, UUID(execution_id)).status == "PAUSED_FOR_APPROVAL"
+        other_submission = client.post("/api/v1/executions", headers=headers["other_customer"],
+                                       json={"request": "Refund the eligible DEMO-PAY-REFUND payment."})
+        assert other_submission.status_code == 201
+        other_approval_id = other_submission.json()["approval_id"]
+        assert other_approval_id
+        assert {item["approval_id"] for item in client.get(queue, headers=headers["multi"]).json()} == {
+            approval_id, other_approval_id,
+        }
+        assert {item["approval_id"] for item in client.get(queue, headers=headers["other_approver"]).json()} == {
+            other_approval_id,
+        }
+
+
+def test_approval_decision_validation_preserves_optional_reason_and_rejects_malformed_input(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        customer = {"Authorization": f"Bearer {login(client, 'river@example.test', 'demo-password-123')}"}
+        approver = {"Authorization": f"Bearer {login(client, 'approver@example.test', 'approve-password-123')}"}
+        submitted = client.post("/api/v1/executions", headers=customer,
+                                json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+        assert submitted.status_code == 201
+        approval_id = UUID(submitted.json()["approval_id"])
+        path = f"/api/v1/approvals/{approval_id}/approve"
+        for data in ({"reason": "x" * 1001}, {"decision": "APPROVED"}, {"reason": 123}):
+            assert client.post(path, headers=approver, json=data).status_code == 422
+        assert client.post(path, headers={**approver, "Content-Type": "application/json"},
+                           content="{").status_code == 422
+        assert client.post("/api/v1/approvals/not-a-uuid/approve", headers=approver, json={}).status_code == 422
+        with app.state.database.session() as session:
+            assert session.get(ApprovalRequestRecord, approval_id).status == "PENDING"
+        accepted = client.post(path, headers=approver, json={"reason": "  "})
+        assert accepted.status_code == 200
+        assert accepted.json()["status"] == "APPROVED"
+        assert accepted.json()["decision_reason"] is None
+
+
+def test_approval_reads_conceal_customer_execution_binding_mismatch(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with app.state.database.session() as session, session.begin():
+        other = AppUser(email="binding-approver@example.test", password_hash=hash_password("approve-password-123"),
+                        role="APPROVER")
+        other.scopes = [session.get(Customer, DEMO_CUSTOMER_IDS[1])]
+        session.add(other)
+    with TestClient(app) as client:
+        customer = {"Authorization": f"Bearer {login(client, 'river@example.test', 'demo-password-123')}"}
+        assigned = {"Authorization": f"Bearer {login(client, 'approver@example.test', 'approve-password-123')}"}
+        other = {"Authorization": f"Bearer {login(client, 'binding-approver@example.test', 'approve-password-123')}"}
+        submitted = client.post("/api/v1/executions", headers=customer,
+                                json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+        assert submitted.status_code == 201
+        approval_id = UUID(submitted.json()["approval_id"])
+        with app.state.database.session() as session, session.begin():
+            session.get(ApprovalRequestRecord, approval_id).customer_id = DEMO_CUSTOMER_IDS[1]
+        for headers in (assigned, other):
+            assert client.get(f"/api/v1/approvals/{approval_id}", headers=headers).status_code == 404
+            assert all(item["approval_id"] != str(approval_id) for item in client.get(
+                "/api/v1/approvals", headers=headers,
+            ).json())
+
+
+def test_pending_rejected_and_expired_resumes_are_conflicts_without_enterprise_effects(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        customer = {"Authorization": f"Bearer {login(client, 'river@example.test', 'demo-password-123')}"}
+        approver = {"Authorization": f"Bearer {login(client, 'approver@example.test', 'approve-password-123')}"}
+        with app.state.database.session() as session:
+            before_replacements = session.scalar(select(func.count(Replacement.id)))
+            before_available = session.scalar(select(func.sum(Inventory.quantity_available)))
+            before_reserved = session.scalar(select(func.sum(Inventory.quantity_reserved)))
+        assert (before_replacements, before_available, before_reserved) == (0, 7, 0)
+        for case in ("pending", "rejected", "expired"):
+            submitted = client.post("/api/v1/executions", headers=customer,
+                                    json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+            assert submitted.status_code == 201
+            execution_id, approval_id = submitted.json()["execution_id"], submitted.json()["approval_id"]
+            if case == "rejected":
+                assert client.post(f"/api/v1/approvals/{approval_id}/reject", headers=approver,
+                                   json={"reason": "Declined."}).status_code == 200
+                assert client.post(f"/api/v1/approvals/{approval_id}/reject", headers=approver,
+                                   json={"reason": "Declined."}).status_code == 409
+                assert client.post(f"/api/v1/approvals/{approval_id}/approve", headers=approver,
+                                   json={"reason": "Conflicting."}).status_code == 409
+            elif case == "expired":
+                with app.state.database.session() as session, session.begin():
+                    session.get(ApprovalRequestRecord, UUID(approval_id)).expires_at = utc_now() - timedelta(seconds=1)
+            response = client.post(f"/api/v1/executions/{execution_id}/resume", headers=customer)
+            assert response.status_code == 409, (case, response.text)
+            with app.state.database.session() as session:
+                approval = session.get(ApprovalRequestRecord, UUID(approval_id))
+                execution = session.get(AgentExecution, UUID(execution_id))
+                assert approval.status == {"pending": "PENDING", "rejected": "REJECTED", "expired": "EXPIRED"}[case]
+                assert execution.status == {"pending": "PAUSED_FOR_APPROVAL", "rejected": "ESCALATED", "expired": "ESCALATED"}[case]
+                assert session.scalar(select(func.count(Replacement.id))) == before_replacements
+                assert session.scalar(select(func.sum(Inventory.quantity_available))) == before_available
+                assert session.scalar(select(func.sum(Inventory.quantity_reserved))) == before_reserved
+                assert session.scalar(select(func.count(VerificationRecord.id))) == 0
+            if case == "expired":
+                assert client.post(f"/api/v1/approvals/{approval_id}/approve", headers=approver,
+                                   json={"reason": "Too late."}).status_code == 409
+
+
+def test_distinct_approver_and_admin_decision_races_commit_one_terminal_choice(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with app.state.database.session() as session, session.begin():
+        second = AppUser(email="second-approver@example.test", password_hash=hash_password("approve-password-123"),
+                         role="APPROVER")
+        second.scopes = [session.get(Customer, DEMO_CUSTOMER_IDS[0])]
+        session.add(second)
+    with TestClient(app) as client:
+        customer = {"Authorization": f"Bearer {login(client, 'river@example.test', 'demo-password-123')}"}
+        actors = {
+            "first": {"Authorization": f"Bearer {login(client, 'approver@example.test', 'approve-password-123')}"},
+            "second": {"Authorization": f"Bearer {login(client, 'second-approver@example.test', 'approve-password-123')}"},
+            "admin": {"Authorization": f"Bearer {login(client, 'admin@example.test', 'admin-password-123')}"},
+        }
+        actor_ids = {key: client.get("/api/v1/auth/me", headers=value).json()["id"] for key, value in actors.items()}
+        for left, right in (("first", "second"), ("first", "admin"), ("admin", "second")):
+            submitted = client.post("/api/v1/executions", headers=customer,
+                                    json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+            assert submitted.status_code == 201
+            execution_id, approval_id = submitted.json()["execution_id"], submitted.json()["approval_id"]
+            action = {left: "approve", right: "reject" if right == "admin" else "approve"}
+            barrier = Barrier(2)
+
+            def decide(actor: str):
+                barrier.wait(timeout=10)
+                return actor, client.post(f"/api/v1/approvals/{approval_id}/{action[actor]}",
+                                          headers=actors[actor], json={"reason": "Concurrent review."})
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                responses = list(pool.map(decide, (left, right)))
+            assert sorted(response.status_code for _, response in responses) == [200, 409]
+            winner = next(actor for actor, response in responses if response.status_code == 200)
+            with app.state.database.session() as session:
+                approval = session.get(ApprovalRequestRecord, UUID(approval_id))
+                execution = session.get(AgentExecution, UUID(execution_id))
+                assert approval.status == ("APPROVED" if action[winner] == "approve" else "REJECTED")
+                assert approval.trusted_approver_id == actor_ids[winner]
+                assert execution.status == ("PAUSED_FOR_APPROVAL" if approval.status == "APPROVED" else "ESCALATED")
+                assert session.scalar(select(func.count(ExecutionAuditEvent.id)).where(
+                    ExecutionAuditEvent.execution_id == UUID(execution_id),
+                    ExecutionAuditEvent.event_type.in_(("APPROVAL_GRANTED", "APPROVAL_REJECTED")),
+                )) == 1
+                assert session.scalar(select(func.count(Replacement.id))) == 0
+
+
+def test_approval_decision_audit_failure_rolls_back_decision_and_execution(tmp_path: Path, monkeypatch) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        customer = {"Authorization": f"Bearer {login(client, 'river@example.test', 'demo-password-123')}"}
+        approver = {"Authorization": f"Bearer {login(client, 'approver@example.test', 'approve-password-123')}"}
+        submitted = client.post("/api/v1/executions", headers=customer,
+                                json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+        assert submitted.status_code == 201
+        execution_id, approval_id = UUID(submitted.json()["execution_id"]), UUID(submitted.json()["approval_id"])
+        original_append = AuditService.append_in_session
+
+        def fail_approval_audit(session, **kwargs):
+            if kwargs["event_type"] == "APPROVAL_GRANTED":
+                raise RuntimeError("injected audit persistence failure")
+            return original_append(session, **kwargs)
+
+        monkeypatch.setattr(AuditService, "append_in_session", staticmethod(fail_approval_audit))
+        response = client.post(f"/api/v1/approvals/{approval_id}/approve", headers=approver,
+                               json={"reason": "Reviewed."})
+        assert response.status_code == 500
+        assert "injected audit persistence failure" not in response.text
+        with app.state.database.session() as session:
+            approval = session.get(ApprovalRequestRecord, approval_id)
+            execution = session.get(AgentExecution, execution_id)
+            assert approval.status == "PENDING"
+            assert approval.decision_at is None
+            assert approval.trusted_approver_id is None
+            assert execution.status == "PAUSED_FOR_APPROVAL"
+            assert session.scalar(select(func.count(ExecutionAuditEvent.id)).where(
+                ExecutionAuditEvent.execution_id == execution_id,
+                ExecutionAuditEvent.event_type == "APPROVAL_GRANTED",
+            )) == 0
+
+
+def test_decision_racing_with_expiration_persists_one_expired_outcome(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        customer = {"Authorization": f"Bearer {login(client, 'river@example.test', 'demo-password-123')}"}
+        approver = {"Authorization": f"Bearer {login(client, 'approver@example.test', 'approve-password-123')}"}
+        submitted = client.post("/api/v1/executions", headers=customer,
+                                json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+        assert submitted.status_code == 201
+        execution_id, approval_id = UUID(submitted.json()["execution_id"]), UUID(submitted.json()["approval_id"])
+        with app.state.database.session() as session, session.begin():
+            session.get(ApprovalRequestRecord, approval_id).expires_at = utc_now() - timedelta(seconds=1)
+        barrier = Barrier(2)
+
+        def decide():
+            barrier.wait(timeout=10)
+            return client.post(f"/api/v1/approvals/{approval_id}/approve", headers=approver, json={})
+
+        def expire():
+            barrier.wait(timeout=10)
+            return ApprovalService(app.state.database).expire_pending()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            decision_future = pool.submit(decide)
+            expiry_future = pool.submit(expire)
+            decision, expired_count = decision_future.result(), expiry_future.result()
+        assert decision.status_code in {200, 409}
+        if decision.status_code == 200:
+            assert decision.json()["status"] == "EXPIRED"
+        assert expired_count in {0, 1}
+        with app.state.database.session() as session:
+            assert session.get(ApprovalRequestRecord, approval_id).status == "EXPIRED"
+            assert session.get(AgentExecution, execution_id).status == "ESCALATED"
+            assert session.scalar(select(func.count(ExecutionAuditEvent.id)).where(
+                ExecutionAuditEvent.execution_id == execution_id,
+                ExecutionAuditEvent.event_type == "APPROVAL_EXPIRED",
+            )) == 1
+            assert session.scalar(select(func.count(Replacement.id))) == 0
+
+
+def test_rejection_racing_with_customer_cancellation_has_one_terminal_state(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    with TestClient(app) as client:
+        customer = {"Authorization": f"Bearer {login(client, 'river@example.test', 'demo-password-123')}"}
+        approver = {"Authorization": f"Bearer {login(client, 'approver@example.test', 'approve-password-123')}"}
+        submitted = client.post("/api/v1/executions", headers=customer,
+                                json={"request": "A damaged product needs replacement on DEMO-ORDER-REPLACE."})
+        assert submitted.status_code == 201
+        execution_id, approval_id = UUID(submitted.json()["execution_id"]), UUID(submitted.json()["approval_id"])
+        barrier = Barrier(2)
+
+        def reject():
+            barrier.wait(timeout=10)
+            return client.post(f"/api/v1/approvals/{approval_id}/reject", headers=approver,
+                               json={"reason": "Declined."})
+
+        def cancel():
+            barrier.wait(timeout=10)
+            return client.post(f"/api/v1/executions/{execution_id}/cancel", headers=customer)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            reject_future = pool.submit(reject)
+            cancel_future = pool.submit(cancel)
+            rejected, cancelled = reject_future.result(), cancel_future.result()
+        assert (rejected.status_code, cancelled.status_code) in {(200, 404), (409, 204)}
+        with app.state.database.session() as session:
+            approval = session.get(ApprovalRequestRecord, approval_id)
+            execution = session.get(AgentExecution, execution_id)
+            if rejected.status_code == 200:
+                assert (approval.status, execution.status) == ("REJECTED", "ESCALATED")
+            else:
+                assert (approval.status, execution.status) == ("CANCELLED", "CANCELLED")
+            assert session.scalar(select(func.count(Replacement.id))) == 0
 
 
 def test_concurrent_approval_decisions_allow_exactly_one_winner(tmp_path: Path) -> None:
