@@ -7,6 +7,7 @@ export type AuditEvent = {
   actor_category: string;
   metadata: Record<string, unknown>;
   occurred_at: string | null;
+  operation_id?: string | null;
 };
 
 export type ExecutionTrace = { summary: Record<string, unknown>; timeline: AuditEvent[] };
@@ -60,6 +61,7 @@ export function normalizeTrace(value: unknown): ExecutionTrace {
           ? event.metadata
           : {},
       occurred_at: typeof event.occurred_at === "string" ? event.occurred_at : null,
+      operation_id: typeof event.operation_id === "string" ? event.operation_id : null,
     })),
   };
 }

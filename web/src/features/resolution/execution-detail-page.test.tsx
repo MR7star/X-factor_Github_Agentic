@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiRequest } from "@/api/client";
 import { useAuth } from "@/features/auth/auth-context";
 import ExecutionDetailPage from "./execution-detail-page";
-import { executionQuery, executionTraceQuery } from "./execution-queries";
+import {
+  executionQuery,
+  executionTraceQuery,
+  executionVerificationQuery,
+} from "./execution-queries";
 
 vi.mock("@/api/client", async (original) => ({
   ...(await original<typeof import("@/api/client")>()),
@@ -43,6 +47,13 @@ const trace = {
     },
   ],
 };
+const verification = { execution_id: id, results: [] };
+
+function result(path: string) {
+  if (path.includes("/audit/executions/")) return trace;
+  if (path.includes("/verification/executions/")) return verification;
+  return row;
+}
 
 function account(sessionId = "first", role = "CUSTOMER") {
   vi.mocked(useAuth).mockReturnValue({
@@ -68,9 +79,7 @@ describe("basic execution detail", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     account();
-    vi.mocked(apiRequest).mockImplementation(async (path) =>
-      path.includes("/audit/executions/") ? (trace as never) : (row as never),
-    );
+    vi.mocked(apiRequest).mockImplementation(async (path) => result(path) as never);
   });
 
   it("retrieves an actual ID and presents the persisted pause with safe text and explicit refresh", async () => {
@@ -88,7 +97,7 @@ describe("basic execution detail", () => {
       signal: expect.any(AbortSignal),
     });
     fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(6));
     expect(await screen.findByText("Execution started")).toBeVisible();
   });
 
@@ -106,7 +115,7 @@ describe("basic execution detail", () => {
       completeAudit = resolve;
     });
     vi.mocked(apiRequest).mockImplementation(async (path) =>
-      path.includes("/audit/executions/") ? (pendingAudit as never) : (row as never),
+      path.includes("/audit/executions/") ? (pendingAudit as never) : (result(path) as never),
     );
     mount();
     expect(await screen.findByText(row.final_response)).toBeVisible();
@@ -142,7 +151,7 @@ describe("basic execution detail", () => {
     vi.mocked(apiRequest).mockImplementation(async (path) => {
       if (path.includes("/audit/executions/") && ++auditReads > 1)
         throw new ApiError("forbidden", "forbidden", { status: 403 });
-      return (path.includes("/audit/executions/") ? trace : row) as never;
+      return result(path) as never;
     });
     const { cache } = mount();
     expect(await screen.findByText(row.final_response)).toBeVisible();
@@ -152,6 +161,7 @@ describe("basic execution detail", () => {
     await waitFor(() => {
       expect(cache.getQueryData(executionQuery("first", id).queryKey)).toBeUndefined();
       expect(cache.getQueryData(executionTraceQuery("first", id).queryKey)).toBeUndefined();
+      expect(cache.getQueryData(executionVerificationQuery("first", id).queryKey)).toBeUndefined();
     });
     vi.mocked(apiRequest).mockRejectedValue(
       new ApiError("unavailable", "unavailable", { status: 503 }),
@@ -161,6 +171,42 @@ describe("basic execution detail", () => {
     });
     expect(screen.getByText("Execution unavailable")).toBeVisible();
     expect(screen.queryByText(row.final_response)).toBeNull();
+  });
+
+  it("keeps the overview and timeline when the independent verification service fails", async () => {
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path.includes("/verification/executions/"))
+        throw new ApiError("unavailable", "unavailable", { status: 503 });
+      return result(path) as never;
+    });
+    mount();
+    expect(await screen.findByText(row.final_response)).toBeVisible();
+    expect(await screen.findByText("Execution started")).toBeVisible();
+    expect(await screen.findByText("Independent verification unavailable")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retry verification read" })).toBeVisible();
+  });
+
+  it("conceals all protected data when verification authorization is lost", async () => {
+    let verificationReads = 0;
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path.includes("/verification/executions/") && ++verificationReads > 1)
+        throw new ApiError("forbidden", "forbidden", { status: 403 });
+      return result(path) as never;
+    });
+    const { cache } = mount();
+    expect(
+      await screen.findByText("No independent verification records were returned.", {
+        exact: false,
+      }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh verification records" }));
+    expect(await screen.findByText("Execution unavailable")).toBeVisible();
+    expect(screen.queryByText(row.final_response)).toBeNull();
+    await waitFor(() => {
+      expect(cache.getQueryData(executionQuery("first", id).queryKey)).toBeUndefined();
+      expect(cache.getQueryData(executionTraceQuery("first", id).queryKey)).toBeUndefined();
+      expect(cache.getQueryData(executionVerificationQuery("first", id).queryKey)).toBeUndefined();
+    });
   });
 
   it("never displays a previous session's record after account replacement", async () => {

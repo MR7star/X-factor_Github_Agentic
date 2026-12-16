@@ -1,0 +1,292 @@
+import { Link } from "react-router";
+import { Button } from "@/components/ui/button";
+import { financialListLocation } from "@/features/financial-records/financial-location";
+import {
+  historicalPolicyReferences,
+  operationEvents,
+  recoveryEvents,
+  safeVerificationChecks,
+  type VerificationHistory,
+} from "./execution-evidence";
+import type { ExecutionTrace } from "./execution-trace";
+
+function utc(value: string | null): string {
+  if (!value) return "Timestamp unavailable";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf())
+    ? "Timestamp unavailable"
+    : `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(date)} UTC`;
+}
+
+function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3 rounded-xl border border-border bg-card p-5" aria-label={title}>
+      <h2 className="text-lg font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function ResolutionEvidence({
+  trace,
+  verification,
+  status,
+}: {
+  trace: ExecutionTrace;
+  verification: VerificationHistory | null;
+  status: string;
+}) {
+  const policies = historicalPolicyReferences(trace, verification);
+  const operations = operationEvents(trace);
+  const recovery = recoveryEvents(trace);
+  const approvals = trace.timeline.filter((event) =>
+    [
+      "APPROVAL_REQUESTED",
+      "APPROVAL_GRANTED",
+      "APPROVAL_REJECTED",
+      "APPROVAL_EXPIRED",
+      "APPROVAL_CANCELLED",
+    ].includes(event.event_type),
+  );
+  const unresolved = [
+    "FAILED",
+    "UNRESOLVED",
+    "LIMIT_REACHED",
+    "NEEDS_CLARIFICATION",
+    "ESCALATED",
+    "CANCELLED",
+  ].includes(status);
+  return (
+    <div className="space-y-6">
+      <Panel title="Resolution evidence">
+        <p className="text-sm text-muted-foreground">
+          Execution status, recorded operations, and independent verification are separate findings.
+          An agent response alone does not verify an enterprise change.
+        </p>
+        {unresolved && (
+          <p role="status" className="text-sm">
+            The persisted execution status is {status.toLowerCase().replaceAll("_", " ")}. Inspect
+            recorded events and enterprise records before interpreting the outcome; this status does
+            not establish that no operation occurred.
+          </p>
+        )}
+        <p className="text-sm">
+          {trace.timeline.length
+            ? `${trace.timeline.length} recorded audit events returned.`
+            : "No audit events returned. This is incomplete evidence, not proof that no operation occurred."}
+        </p>
+      </Panel>
+
+      <Panel title="Historical policy references">
+        {policies.length ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              These identifiers were retained with this execution. A linked policy library shows the
+              current corpus, which may differ from the version used here.
+            </p>
+            <ol className="space-y-3">
+              {policies.map((ref, index) => (
+                <li
+                  key={`${ref.chunk_identifier ?? ref.policy_identifier}-${index}`}
+                  className="min-w-0 rounded-md border border-border p-3 text-sm"
+                >
+                  <p className="font-medium wrap-anywhere">{ref.policy_identifier}</p>
+                  {ref.version && <p>Recorded version: {ref.version}</p>}
+                  {ref.section_identifier && (
+                    <p className="wrap-anywhere">Section: {ref.section_identifier}</p>
+                  )}
+                  {ref.chunk_identifier && (
+                    <p className="font-mono text-xs wrap-anywhere">Chunk: {ref.chunk_identifier}</p>
+                  )}
+                  {ref.score !== null && <p>Recorded similarity score: {ref.score}</p>}
+                  {ref.excerpt && (
+                    <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{ref.excerpt}</p>
+                  )}
+                  <Link
+                    className="mt-2 inline-block text-primary underline focus-visible:outline-2 focus-visible:outline-ring"
+                    to={{
+                      pathname: "/policies",
+                      search: new URLSearchParams({ identifier: ref.policy_identifier }).toString(),
+                    }}
+                  >
+                    Open current policy library
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : (
+          <p role="status" className="text-sm">
+            No historical policy references were returned. Current policy search cannot reconstruct
+            them.
+          </p>
+        )}
+      </Panel>
+
+      <Panel title="Recorded enterprise operations">
+        {operations.length ? (
+          <ol className="space-y-3">
+            {operations.map((event) => (
+              <li
+                key={event.event_id}
+                className="min-w-0 rounded-md border border-border p-3 text-sm"
+              >
+                <p className="font-medium">
+                  {event.event_type === "OPERATION_COMMITTED"
+                    ? "Operation committed"
+                    : "Operation attempted"}
+                </p>
+                <p>
+                  Sequence {event.sequence_number} · {utc(event.occurred_at)}
+                </p>
+                {typeof event.metadata.operation === "string" && (
+                  <p>Type: {event.metadata.operation}</p>
+                )}
+                {event.operation_id && (
+                  <p className="font-mono wrap-anywhere">Operation ID: {event.operation_id}</p>
+                )}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p role="status" className="text-sm">
+            No enterprise operation event was returned. Tool results alone do not prove a mutation.
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground">
+          A committed event is recorded operation evidence; independent verification is reported
+          separately.
+        </p>
+      </Panel>
+
+      <Panel title="Recovery and exceptions">
+        {recovery.length ? (
+          <ol className="space-y-3">
+            {recovery.map((event) => (
+              <li
+                key={event.event_id}
+                className="min-w-0 rounded-md border border-border p-3 text-sm"
+              >
+                <p className="font-medium">{event.event_type.replaceAll("_", " ").toLowerCase()}</p>
+                <p>
+                  Sequence {event.sequence_number} · {utc(event.occurred_at)}
+                </p>
+                {typeof event.metadata.tool === "string" && <p>Tool: {event.metadata.tool}</p>}
+                {typeof event.metadata.mode === "string" && <p>Mode: {event.metadata.mode}</p>}
+                {typeof event.metadata.attempt === "number" &&
+                  Number.isSafeInteger(event.metadata.attempt) && (
+                    <p>Recorded attempt: {event.metadata.attempt}</p>
+                  )}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p role="status" className="text-sm">
+            No recovery events were returned. Their absence does not prove recovery never occurred.
+          </p>
+        )}
+        {approvals.length > 0 && (
+          <p className="text-sm">
+            {approvals.length} approval lifecycle event(s) recorded. A request or grant alone is not
+            a resumed or verified operation.
+          </p>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+const statusLabels: Record<string, string> = {
+  VERIFIED: "Verified",
+  FAILED: "Verification failed",
+  INCONCLUSIVE: "Inconclusive",
+  NOT_APPLICABLE: "Not applicable",
+};
+
+export function VerificationEvidence({
+  history,
+  onRetry,
+  refreshing,
+}: {
+  history: VerificationHistory;
+  onRetry: () => void;
+  refreshing: boolean;
+}) {
+  return (
+    <Panel title="Independent verification">
+      <p className="text-sm text-muted-foreground">
+        These are persisted independent verification attempts, separate from agent completion and
+        operation events. Earlier attempts remain visible.
+      </p>
+      {history.results.length ? (
+        <ol className="space-y-4">
+          {history.results.map((record) => {
+            const checks = safeVerificationChecks(record);
+            const paymentId =
+              record.verification_type === "REFUND"
+                ? checks.find((item) => item.label === "payment id")?.value
+                : null;
+            return (
+              <li
+                key={record.verification_id}
+                className="min-w-0 rounded-md border border-border p-4 text-sm"
+              >
+                <h3 className="font-semibold">
+                  {statusLabels[record.status] ?? "Unknown verification outcome"}
+                </h3>
+                <p>
+                  Type: {record.verification_type} · Attempt {record.attempt_number}
+                </p>
+                <p>Recorded at: {utc(record.verified_at)}</p>
+                <p className="font-mono text-xs wrap-anywhere">
+                  Verification ID: {record.verification_id}
+                </p>
+                {record.operation_id && (
+                  <p className="font-mono text-xs wrap-anywhere">
+                    Operation ID: {record.operation_id}
+                  </p>
+                )}
+                {record.reason_code && <p>Recorded reason code: {record.reason_code}</p>}
+                {checks.length ? (
+                  <details className="mt-3 rounded-md border border-border p-3">
+                    <summary className="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-ring">
+                      Inspect recorded verification evidence
+                    </summary>
+                    <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {checks.map((check, index) => (
+                        <div key={`${check.label}-${index}`} className="min-w-0">
+                          <dt className="capitalize text-muted-foreground">{check.label}</dt>
+                          <dd className="font-mono wrap-anywhere">{check.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </details>
+                ) : (
+                  <p className="mt-2 text-muted-foreground">
+                    No supported check details were returned.
+                  </p>
+                )}
+                {paymentId && (
+                  <Link
+                    className="mt-3 inline-block text-primary underline"
+                    to={financialListLocation("refunds", { payment: paymentId })}
+                  >
+                    Inspect current refunds for this payment
+                  </Link>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p role="status" className="text-sm">
+          No independent verification records were returned. Verification is not inferred to be
+          pending or passed.
+        </p>
+      )}
+      <Button type="button" variant="outline" disabled={refreshing} onClick={onRetry}>
+        Refresh verification records
+      </Button>
+    </Panel>
+  );
+}

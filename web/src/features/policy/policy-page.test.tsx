@@ -50,11 +50,11 @@ function account(sessionId = "session-a") {
   } as ReturnType<typeof useAuth>);
 }
 
-function mount() {
+function mount(path = "/policies") {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const ui = () => (
     <QueryClientProvider client={cache}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <PolicyPage />
       </MemoryRouter>
     </QueryClientProvider>
@@ -103,6 +103,13 @@ describe("policy intelligence workspace", () => {
     const panel = await screen.findByRole("dialog");
     expect(await within(panel).findByText(evidence.excerpt)).toBeVisible();
     expect(panel.querySelector("script")).toBeNull();
+  });
+
+  it("prefilters the current library from a historical identifier link without semantic search", async () => {
+    mount("/policies?identifier=TEST-REFUND-001");
+    expect(await screen.findByText(document.title)).toBeVisible();
+    expect(screen.getByLabelText("Filter documents")).toHaveValue("TEST-REFUND-001");
+    expect(apiRequest).not.toHaveBeenCalledWith("/api/v1/policy/search", expect.anything());
   });
 
   it("submits exactly one explicit request, labels similarity, and renders untrusted evidence as text", async () => {

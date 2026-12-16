@@ -7,10 +7,16 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-context";
 import { getExecution, isExecutionId } from "./execution-api";
+import { getVerificationHistory } from "./execution-evidence";
 import { ExecutionOutcome } from "./execution-outcome";
-import { executionQuery, executionTraceQuery } from "./execution-queries";
+import {
+  executionQuery,
+  executionTraceQuery,
+  executionVerificationQuery,
+} from "./execution-queries";
 import { ExecutionTimeline } from "./execution-timeline";
 import { getExecutionTrace } from "./execution-trace";
+import { ResolutionEvidence, VerificationEvidence } from "./resolution-evidence";
 
 function isAccessDenied(error: unknown): boolean {
   return error instanceof ApiError && [403, 404].includes(error.status ?? 0);
@@ -52,13 +58,24 @@ function Detail({ id, sessionId, customer }: { id: string; sessionId: string; cu
     enabled: permitted,
     queryFn: ({ signal }) => guarded(getExecutionTrace(id, signal)),
   });
+  const verification = useQuery({
+    ...executionVerificationQuery(sessionId, id),
+    enabled: permitted,
+    queryFn: ({ signal }) => guarded(getVerificationHistory(id, signal)),
+  });
   useEffect(() => {
     if (!accessLost) return;
     client.removeQueries({ queryKey: executionQuery(sessionId, id).queryKey, exact: true });
     client.removeQueries({ queryKey: executionTraceQuery(sessionId, id).queryKey, exact: true });
+    client.removeQueries({
+      queryKey: executionVerificationQuery(sessionId, id).queryKey,
+      exact: true,
+    });
   }, [accessLost, client, id, sessionId]);
   const concealed =
-    !isExecutionId(id) || accessLost || [query.error, trace.error].some(isAccessDenied);
+    !isExecutionId(id) ||
+    accessLost ||
+    [query.error, trace.error, verification.error].some(isAccessDenied);
   return (
     <PageContainer>
       <PageHeader
@@ -93,8 +110,9 @@ function Detail({ id, sessionId, customer }: { id: string; sessionId: string; cu
           onRefresh={() => {
             void query.refetch();
             void trace.refetch();
+            void verification.refetch();
           }}
-          refreshing={query.isFetching || trace.isFetching}
+          refreshing={query.isFetching || trace.isFetching || verification.isFetching}
         />
       )}
       {query.isSuccess && !concealed && (
@@ -109,6 +127,11 @@ function Detail({ id, sessionId, customer }: { id: string; sessionId: string; cu
           ) : (
             <>
               <ExecutionTimeline events={trace.data.timeline} />
+              <ResolutionEvidence
+                trace={trace.data}
+                verification={verification.isSuccess ? verification.data : null}
+                status={query.data.status}
+              />
               {trace.data.timeline.some((event) =>
                 ["RETRY_SCHEDULED", "RECOVERY_ATTEMPTED", "CHECKPOINT_RESTORED"].includes(
                   event.event_type,
@@ -128,6 +151,29 @@ function Detail({ id, sessionId, customer }: { id: string; sessionId: string; cu
                 </p>
               )}
             </>
+          )}
+        </div>
+      )}
+      {query.isSuccess && !concealed && (
+        <div className="mt-6">
+          {verification.isPending ? (
+            <LoadingState label="Loading independent verification" />
+          ) : verification.isError ? (
+            <div className="space-y-3">
+              <ErrorState
+                title="Independent verification unavailable"
+                description="Recorded verification results could not be loaded. The execution and activity evidence remain available."
+              />
+              <Button type="button" variant="outline" onClick={() => void verification.refetch()}>
+                Retry verification read
+              </Button>
+            </div>
+          ) : (
+            <VerificationEvidence
+              history={verification.data}
+              onRetry={() => void verification.refetch()}
+              refreshing={verification.isFetching}
+            />
           )}
         </div>
       )}

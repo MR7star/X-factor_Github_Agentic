@@ -135,3 +135,7 @@ Customers can open `/resolution` from the sidebar, command palette, dashboard or
 ## Recorded execution activity (F7.2)
 
 The existing execution detail route now shows the scoped audit timeline in persisted sequence order. Open it from a submission outcome or a recent execution on the dashboard. Expand an event to inspect supported sanitized metadata. The audit API intentionally omits raw tool inputs and outputs; the UI does not reconstruct them. Refresh is manual and read-only. Run `npm run test:e2e -- --workers=1 e2e/execution-visualization.spec.ts` against the isolated DEMO fixture. See [the F7.2 audit](../docs/frontend/EXECUTION_VISUALIZATION.md).
+
+## Resolution evidence (F7.3)
+
+Execution detail also presents recorded policy identifiers, operation events, independent verification attempts and actual recovery events where present. It separates agent completion from verified enterprise outcomes. Historical policy links open the current library with an identifier filter; they never rerun semantic search. Verification has its own read-only refresh and failure state. Run `npm run test:e2e -- --workers=1 e2e/resolution-evidence.spec.ts` for the isolated approved-replacement and controlled presentation scenarios. Captures remain ignored under `test-results/f7.3/`. See [the evidence contract](../docs/frontend/RESOLUTION_EVIDENCE.md).

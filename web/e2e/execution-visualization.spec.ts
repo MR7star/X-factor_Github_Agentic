@@ -106,12 +106,14 @@ test("actual audit history is sequenced, scoped and read only in the execution w
   await capture(page, "20-collapsed-sidebar");
   const before = reads.length;
   await page.getByRole("button", { name: "Refresh status" }).click();
-  await expect.poll(() => reads.length).toBe(before + 2);
+  await expect.poll(() => reads.length).toBe(before + 3);
   console.log("Execution visualization GET counts", {
     beforeRefresh: before,
     detail: reads.filter((path) => path.startsWith("/api/v1/executions/")).length,
     audit: reads.filter((path) => path.startsWith("/api/v1/audit/executions/")).length,
-    metadataInspection: reads.length - beforeMetadata - 2,
+    verification: reads.filter((path) => path.startsWith("/api/v1/verification/executions/"))
+      .length,
+    metadataInspection: reads.length - beforeMetadata - 3,
     manualRefresh: reads.length - before,
   });
   expect(mutations).toEqual([]);

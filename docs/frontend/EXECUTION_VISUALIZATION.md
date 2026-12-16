@@ -17,3 +17,5 @@ The execution detail and audit history have independent loading and ordinary err
 ## Deferred and verified boundaries
 
 Raw tool input/output inspection, monetary calculations from trace data, a detailed workflow graph, approval decisions, resumption, cancellation, streaming, full execution history, verification center and audit center remain outside F7.2. Existing backend routes, sanitization, schema, agent behavior and migrations are unchanged. Isolated browser tests use migrated temporary SQLite, a temporary policy index, fictional accounts, `DemoProvider`, `FakeEmbeddingProvider` and blank external AI credentials. Final test, coverage, bundle and screenshot results are recorded in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md).
+
+F7.3 extends this same detail route with policy, operation, verification and recovery evidence panels. Detail refresh now reads execution, audit and verification records. The original timeline sequence and metadata rules remain intact. See [the F7.3 evidence audit](RESOLUTION_EVIDENCE.md).

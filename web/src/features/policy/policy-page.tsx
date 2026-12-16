@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, RefreshCw } from "lucide-react";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
@@ -24,9 +25,10 @@ export default function PolicyPage() {
 }
 
 function PolicyWorkspace({ sessionId }: { sessionId: string }) {
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const [denied, setDenied] = useState(false);
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(searchParams.get("identifier")?.slice(0, 96) ?? "");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const authorizationLost = useCallback(() => {
     setDenied(true);

@@ -103,3 +103,7 @@ Linked CUSTOMER accounts may submit an explicitly confirmed resolution through `
 ## F7.2 execution inspection parity
 
 Customers inspect their own execution overview and audit events; assigned approvers inspect assigned customer executions; administrators inspect global authorized executions. The backend scopes both GETs independently. The dashboard's scoped recent IDs link to the existing detail route. Timeline and metadata disclosure are read-only. Raw tool input/output, inferred call/result pairing, decisions, resume, cancellation, full history and detailed verification remain deferred. See [the F7.2 audit](EXECUTION_VISUALIZATION.md).
+
+## F7.3 resolution evidence parity
+
+The three backend-authorized roles can inspect execution-specific verification records and recorded policy, operation and recovery evidence within the existing detail route. The verifier endpoint independently enforces the execution's customer scope. Historical reference identifiers can prefilter the current policy library, while current refund records are reached only through the existing scoped explorer. No evidence panel mutates an execution or enterprise record. Full verification, audit, recovery-control and approval workspaces remain deferred. See [the F7.3 audit](RESOLUTION_EVIDENCE.md).
