@@ -147,3 +147,7 @@ The existing approval API now has typed generated contracts and stronger server-
 ## Human Approval Center (F8.1)
 
 Approvers and administrators open Human Approval Center to inspect current pending approvals and confirm decisions. Customers open their own execution to read authorization status, resume an approved request, or cancel an eligible paused request. Read-only reconciliation is available when a response is lost. See [the workspace guide](../docs/frontend/HUMAN_APPROVAL_CENTER.md).
+
+## Execution History Center (F9.1)
+
+Customers open My Execution History at /requests. Approvers and administrators open their scoped Execution History at /executions. See [the history guide](../docs/frontend/EXECUTION_HISTORY.md) for paging, filters and authorization.

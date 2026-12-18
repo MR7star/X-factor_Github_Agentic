@@ -206,3 +206,7 @@ F8.0 adds generated approval response types only; it does not activate an approv
 ## F8.1 approval routes and cache boundaries
 
 The navigation registry exposes lazy queue and detail routes to approvers and administrators. Customer controls load with the existing execution detail chunk. Query keys include the authenticated session ID. The decision and execution guards coordinate competing actions for the same resource, including after remount. Preflight reads verify the record and session before a write. Follow-up reads refresh scoped approval or execution data and its linked evidence. See the [workspace guide](HUMAN_APPROVAL_CENTER.md).
+
+## F9.1 execution history
+
+The lazy customer and operator history routes share a session scoped list query with the resolution recent read. Mutation paths invalidate the list family. Approver entry revalidates scope. See [Execution History](EXECUTION_HISTORY.md).

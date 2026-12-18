@@ -3,7 +3,8 @@ import { ApiError, apiRequest } from "@/api/client";
 import {
   getExecution,
   isExecutionId,
-  listRecentExecutions,
+  listExecutions,
+  recentExecutionPage,
   submitExecution,
   validateRequest,
 } from "./execution-api";
@@ -68,7 +69,17 @@ describe("execution API contract", () => {
 
   it("loads bounded recent records for manual inspection after an uncertain outcome", async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({ items: [row], total: 1, limit: 10, offset: 0 });
-    expect((await listRecentExecutions()).items).toEqual([row]);
+    expect((await listExecutions(recentExecutionPage)).items).toEqual([
+      {
+        execution_id: row.execution_id,
+        customer_id: row.customer_id,
+        request: row.request,
+        status: row.status,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        approval_id: row.approval_id,
+      },
+    ]);
     expect(apiRequest).toHaveBeenCalledWith("/api/v1/executions", {
       query: { limit: 10, offset: 0 },
       signal: undefined,

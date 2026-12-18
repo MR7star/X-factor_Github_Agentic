@@ -54,6 +54,7 @@ def main() -> None:
     from fastapi import Header, HTTPException, Response
 
     accounts = json.loads(os.environ["XF_E2E_ACCOUNTS"])
+    history_fixture = os.environ.get("XF_E2E_EXECUTION_HISTORY") == "1"
     if set(accounts) != {"CUSTOMER", "CUSTOMER_B", "APPROVER", "APPROVER_EMPTY", "ADMIN"}:
         raise RuntimeError("Playwright role accounts are incomplete.")
     if not isinstance(app.state.embedding_provider, FakeEmbeddingProvider):
@@ -217,6 +218,27 @@ def main() -> None:
             Inventory(product=retired, warehouse=north, quantity_available=1, quantity_reserved=0),
             sample,
         ])
+        if history_fixture:
+            for position, status in enumerate((
+                "COMPLETED", "PAUSED_FOR_APPROVAL", "FAILED", "CANCELLED", "REQUIRES_APPROVAL",
+                "ESCALATED", "RUNNING", "LIMIT_REACHED", "NEEDS_CLARIFICATION", "UNRESOLVED",
+                "COMPLETED", "FAILED",
+            )):
+                created_at = now - timedelta(days=1, minutes=position)
+                request = f"History A {status.lower().replace('_', ' ')}"
+                if position == 0:
+                    request = "History A completed\n<script>window.historyFixtureExecuted=true</script>\n" + ("Unbroken" * 110)
+                session.add(AgentExecution(
+                    customer=customer_a, initiated_by_user_id=customer_user_a.id,
+                    status=status, original_request=request, checkpoint_json="{}",
+                    created_at=created_at, updated_at=created_at + timedelta(minutes=1),
+                ))
+            customer_b_history = now - timedelta(hours=3)
+            session.add(AgentExecution(
+                customer=customer_b, initiated_by_user_id=customer_user_b.id,
+                status="COMPLETED", original_request="History B private record", checkpoint_json="{}",
+                created_at=customer_b_history, updated_at=customer_b_history,
+            ))
         session.commit()
 
     with app.state.database.session() as session, session.begin():
@@ -256,6 +278,19 @@ def main() -> None:
             )
             if result.rowcount != 1:
                 raise HTTPException(404)
+        return Response(status_code=204)
+
+    @app.post("/__playwright_history_assignment/{scope}", include_in_schema=False, status_code=204)
+    def history_assignment(scope: str, x_fixture_identity: str = Header()) -> Response:
+        """Change test-only assignments without replacing the approver's token."""
+        if not history_fixture or x_fixture_identity != os.environ["XF_E2E_IDENTITY"] or scope not in {"A", "B", "AB", "empty"}:
+            raise HTTPException(404)
+        with app.state.database.session() as session, session.begin():
+            operator = session.scalar(select(AppUser).where(AppUser.email == accounts["APPROVER"]["email"]))
+            operator.scopes = [
+                session.scalar(select(Customer).where(Customer.email == f"fixture-{letter.lower()}@example.test"))
+                for letter in scope if letter in "AB"
+            ]
         return Response(status_code=204)
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:

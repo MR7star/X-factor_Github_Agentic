@@ -217,3 +217,7 @@ The 33 operation paths are unchanged. Existing operator `GET /api/v1/approvals`,
 ## F8.1 approval client
 
 The client validates returned approval and execution references, discriminated operation parameters, and nullable status fields. Decision POSTs carry only the optional reason. Customer resume and cancellation use bodyless POSTs. An ambiguous response requires a read of persisted state and never triggers an automatic write. The seven endpoints and their role boundaries are listed in the [workspace guide](HUMAN_APPROVAL_CENTER.md).
+
+## F9.1 execution history
+
+The existing GET /api/v1/executions accepts limit 1–100 and nonnegative offset and returns an authorized ExecutionPage. Search and status, date and customer filters apply only to loaded rows. No API operation was added. See [Execution History](EXECUTION_HISTORY.md).

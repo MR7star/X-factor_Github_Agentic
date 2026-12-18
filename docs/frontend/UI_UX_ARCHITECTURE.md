@@ -148,3 +148,7 @@ F7.3 places resolution evidence after recorded activity and independent verifica
 ## Human Approval Center
 
 The operator queue uses the existing responsive record table and cards. Detail and confirmation use the shared status badge, dialog, and asynchronous button. Long identifiers and decision reasons wrap, amounts keep the original precision, and status text accompanies color. Keyboard focus returns to the review trigger if it remains available. The decision confirmation separates the human decision from execution and verification. Customer controls explain the simulated effects and use the same confirmation pattern. See the [workspace guide](HUMAN_APPROVAL_CENTER.md).
+
+## Execution History Center
+
+The shared record table and mobile cards present loaded and scoped counts, text statuses, UTC times, safe request previews and distinct loading, empty, error and access loss states. See [Execution History](EXECUTION_HISTORY.md).

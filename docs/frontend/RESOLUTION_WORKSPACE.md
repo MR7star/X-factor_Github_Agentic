@@ -61,3 +61,7 @@ F7.3 adds read-only historical policy identifiers, operation events, independent
 ## Customer approval controls
 
 A customer follows the execution record link to read approval status, confirm a resume after approval or cancel an eligible paused execution. A failed or lost response is reconciled from authoritative execution, approval and evidence reads. The backend retains its approval and lease checks. See the [workspace guide](HUMAN_APPROVAL_CENTER.md).
+
+## F9.1 history integration
+
+Recent execution inspection shares a session scoped first page list query with [Execution History](EXECUTION_HISTORY.md). A successful submission invalidates history pages.

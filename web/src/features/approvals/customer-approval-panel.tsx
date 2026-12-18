@@ -21,7 +21,7 @@ import {
   executionQuery,
   executionTraceQuery,
   executionVerificationQuery,
-  recentExecutionsQuery,
+  executionListKey,
 } from "@/features/resolution/execution-queries";
 import type { ExecutionTrace } from "@/features/resolution/execution-trace";
 import {
@@ -168,8 +168,7 @@ export function CustomerApprovalPanel({
       exact: true,
     });
     void client.invalidateQueries({
-      queryKey: recentExecutionsQuery(sessionId).queryKey,
-      exact: true,
+      queryKey: executionListKey(sessionId),
     });
     void client.invalidateQueries({
       queryKey: queryKeys.authenticated(sessionId, "dashboard"),

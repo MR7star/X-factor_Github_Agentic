@@ -142,13 +142,13 @@ export const navigationRegistry: readonly NavigationEntry[] = [
   },
   {
     id: "requests",
-    label: "My Requests",
-    breadcrumb: "My Requests",
+    label: "My Execution History",
+    breadcrumb: "My Execution History",
     route: "/requests",
     icon: "FileClock",
     group: "Workspace",
     roles: ["CUSTOMER"],
-    availability: "planned",
+    availability: "available",
     featuredFor: ["CUSTOMER"],
     description: "Follow the status and outcome of your resolution requests.",
   },
@@ -166,13 +166,13 @@ export const navigationRegistry: readonly NavigationEntry[] = [
   },
   {
     id: "execution-monitor",
-    label: "Execution Monitoring",
-    breadcrumb: "Execution Monitoring",
+    label: "Execution History",
+    breadcrumb: "Execution History",
     route: "/executions",
     icon: "FileClock",
     group: "Operations",
     roles: admins,
-    availability: "planned",
+    availability: "available",
     featuredFor: ["ADMIN"],
     description: "Review executions visible to your administrative account.",
   },
@@ -255,13 +255,13 @@ export const navigationRegistry: readonly NavigationEntry[] = [
   },
   {
     id: "scoped-executions",
-    label: "Scoped Executions",
-    breadcrumb: "Scoped Executions",
+    label: "Scoped Execution History",
+    breadcrumb: "Scoped Execution History",
     route: "/executions",
     icon: "FileClock",
     group: "Operations",
     roles: ["APPROVER"],
-    availability: "planned",
+    availability: "available",
     featuredFor: ["APPROVER"],
     description: "Review executions in your assigned customer scopes.",
   },
@@ -449,6 +449,13 @@ export function activeNavigationFor(role: AuthenticatedRole): NavigationEntry[] 
 
 export const orderEntries = navigationRegistry.filter((entry) => entry.route === ordersPath);
 export const approvalEntries = navigationRegistry.filter((entry) => entry.route === approvalsPath);
+export const historyEntries = navigationRegistry.filter((entry) =>
+  ["requests", "scoped-executions", "execution-monitor"].includes(entry.id),
+);
+
+export function historyDestination(role: AuthenticatedRole) {
+  return historyEntries.find((entry) => entry.roles.includes(role));
+}
 
 export function approvalDestination(role: AuthenticatedRole) {
   return approvalEntries.find((entry) => entry.roles.includes(role));

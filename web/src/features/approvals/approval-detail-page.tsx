@@ -211,6 +211,7 @@ function Detail({ id, sessionId, actorId }: { id: string; sessionId: string; act
       if (session !== getSessionGeneration()) return;
       for (const key of [
         ["approvals", "queue"],
+        ["executions", "list"],
         ["executions", "detail", decision.execution_id],
         ["executions", "trace", decision.execution_id],
         ["dashboard"],

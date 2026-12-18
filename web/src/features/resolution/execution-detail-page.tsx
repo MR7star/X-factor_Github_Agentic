@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "@/api/client";
 import { PageContainer, PageHeader } from "@/components/layout/page-layout";
+import { historyDestination } from "@/components/layout/navigation";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-context";
@@ -28,6 +29,7 @@ export default function ExecutionDetailPage() {
   const { state } = useAuth();
   const { executionId = "" } = useParams();
   if (state.status !== "authenticated") return null;
+  const history = historyDestination(state.account.role);
   return (
     <Detail
       key={`${state.sessionId}:${executionId}`}
@@ -35,6 +37,8 @@ export default function ExecutionDetailPage() {
       sessionId={state.sessionId}
       customer={state.account.role === "CUSTOMER"}
       customerId={state.account.customer_id}
+      history={history}
+      recheckScope={state.account.role === "APPROVER"}
     />
   );
 }
@@ -44,14 +48,19 @@ function Detail({
   sessionId,
   customer,
   customerId,
+  history,
+  recheckScope,
 }: {
   id: string;
   sessionId: string;
   customer: boolean;
   customerId: string | null;
+  history: ReturnType<typeof historyDestination>;
+  recheckScope: boolean;
 }) {
   const client = useQueryClient();
   const [accessLost, setAccessLost] = useState(false);
+  const [scopeChecked, setScopeChecked] = useState(false);
   const permitted = isExecutionId(id) && !accessLost;
   async function guarded<T>(read: Promise<T>): Promise<T> {
     try {
@@ -64,7 +73,12 @@ function Detail({
   const query = useQuery({
     ...executionQuery(sessionId, id),
     enabled: permitted,
-    queryFn: ({ signal }) => guarded(getExecution(id, signal)),
+    refetchOnMount: recheckScope ? "always" : true,
+    queryFn: async ({ signal }) => {
+      const data = await guarded(getExecution(id, signal));
+      if (!signal.aborted) setScopeChecked(true);
+      return data;
+    },
   });
   const trace = useQuery({
     ...executionTraceQuery(sessionId, id),
@@ -90,6 +104,7 @@ function Detail({
     !isExecutionId(id) ||
     accessLost ||
     [query.error, trace.error, verification.error].some(isAccessDenied);
+  const scopePending = recheckScope && !scopeChecked;
   return (
     <PageContainer>
       <PageHeader
@@ -97,11 +112,18 @@ function Detail({
         title="Execution record"
         description="The latest persisted status available to your account."
         actions={
-          <Button asChild variant="outline">
-            <Link to={customer ? "/resolution" : "/"}>
-              {customer ? "Resolution workspace" : "Back to overview"}
-            </Link>
-          </Button>
+          <>
+            {history && (
+              <Button asChild variant="outline">
+                <Link to={history.route}>{history.label}</Link>
+              </Button>
+            )}
+            <Button asChild variant="outline">
+              <Link to={customer ? "/resolution" : "/"}>
+                {customer ? "Resolution workspace" : "Back to overview"}
+              </Link>
+            </Button>
+          </>
         }
       />
       {concealed ? (
@@ -109,9 +131,9 @@ function Detail({
           title="Execution unavailable"
           description="This record could not be found in your authorized scope."
         />
-      ) : query.isPending ? (
+      ) : query.isPending || (scopePending && query.isFetching) ? (
         <LoadingState label="Loading execution record" />
-      ) : query.isError ? (
+      ) : query.isError || scopePending ? (
         <ErrorState
           title="Execution record unavailable"
           description="The record could not be loaded. No new resolution request was submitted."
@@ -129,7 +151,7 @@ function Detail({
           refreshing={query.isFetching || trace.isFetching || verification.isFetching}
         />
       )}
-      {query.isSuccess && !concealed && customer && customerId && (
+      {query.isSuccess && !concealed && !scopePending && customer && customerId && (
         <CustomerApprovalPanel
           execution={query.data}
           sessionId={sessionId}
@@ -138,7 +160,7 @@ function Detail({
           onAccessLost={() => setAccessLost(true)}
         />
       )}
-      {query.isSuccess && !concealed && (
+      {query.isSuccess && !concealed && !scopePending && (
         <div className="mt-6 space-y-6">
           {trace.isPending ? (
             <LoadingState label="Loading recorded activity" />
@@ -177,7 +199,7 @@ function Detail({
           )}
         </div>
       )}
-      {query.isSuccess && !concealed && (
+      {query.isSuccess && !concealed && !scopePending && (
         <div className="mt-6">
           {verification.isPending ? (
             <LoadingState label="Loading independent verification" />

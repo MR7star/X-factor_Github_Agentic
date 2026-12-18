@@ -122,3 +122,7 @@ The existing backend supports an assigned-approver/admin queue, authorized appro
 | Execution audit and verification evidence | Own execution | Assigned customers | Global execution scope |
 
 The dashboard's paused execution count and the queue's loaded approval count have separate meanings. Historical approval search, batch decisions and reassignment stay deferred. See the [workspace guide](HUMAN_APPROVAL_CENTER.md).
+
+## F9.1 execution history parity
+
+Customer, assigned approver and administrator history routes are active. Server pagination and scoped totals are supported. Search and filters cover the loaded page. See [Execution History](EXECUTION_HISTORY.md).

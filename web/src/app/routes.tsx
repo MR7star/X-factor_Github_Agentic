@@ -8,6 +8,7 @@ import {
   customerProfile,
   financialEntries,
   financialPaths,
+  historyEntries,
   orderEntries,
   ordersPath,
   overview,
@@ -63,6 +64,9 @@ const financialPages = {
 const PolicyPage = lazy(() => import("@/features/policy/policy-page"));
 const ResolutionPage = lazy(() => import("@/features/resolution/resolution-page"));
 const ExecutionDetailPage = lazy(() => import("@/features/resolution/execution-detail-page"));
+const ExecutionHistoryPage = lazy(
+  () => import("@/features/execution-history/execution-history-page"),
+);
 const ApprovalQueuePage = lazy(() => import("@/features/approvals/approval-queue-page"));
 const ApprovalDetailPage = lazy(() => import("@/features/approvals/approval-detail-page"));
 const FeatureUnavailablePage = lazy(() =>
@@ -216,6 +220,20 @@ export const appRoutes: RouteObject[] = [
               },
             ],
           },
+          ...[...new Set(historyEntries.map((entry) => entry.route))].map((path) => {
+            const entries = historyEntries.filter((entry) => entry.route === path);
+            return {
+              path,
+              element: <RequireRole roles={entries.flatMap((entry) => entry.roles)} />,
+              handle: {
+                breadcrumb: entries[0].breadcrumb,
+                roleBreadcrumbs: Object.fromEntries(
+                  entries.flatMap((entry) => entry.roles.map((role) => [role, entry.breadcrumb])),
+                ),
+              },
+              children: [{ index: true, element: <ExecutionHistoryPage /> }],
+            };
+          }),
           {
             path: approvalsPath.replace(/^\//, ""),
             element: <RequireRole roles={["APPROVER", "ADMIN"]} />,

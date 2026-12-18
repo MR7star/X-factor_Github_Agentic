@@ -52,3 +52,7 @@ The browser tests write the following PNG files to `web/test-results/f8.1/`. The
 | `06-approval-detail` | `14-conflict` | `22-mobile-queue` |
 | `07-exact-refund-controlled` | `15-decision-response-lost` | `23-mobile-detail-confirmation` |
 | `08-replacement-summary` | `16-customer-pending` | `24-concealed` |
+
+## F9.1 history integration
+
+Operator decisions and customer resume or cancellation invalidate session scoped [Execution History](EXECUTION_HISTORY.md) pages. Approval and continuation remain separate actions.

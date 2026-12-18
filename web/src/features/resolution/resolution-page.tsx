@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { ApiError, StaleSessionError, apiRequest, publicStatusRequest } from "@/api/client";
 import type {
@@ -26,7 +26,7 @@ import { readinessDescription } from "@/features/policy/policy-api";
 import { formatExactMoney } from "@/lib/money";
 import { submitExecution, validateRequest } from "./execution-api";
 import { ExecutionOutcome } from "./execution-outcome";
-import { recentExecutionsQuery } from "./execution-queries";
+import { executionListKey, recentExecutionsQuery } from "./execution-queries";
 import type { ExecutionView } from "@/api/generated";
 
 type Review = { request: string; orderLabel: string | null; key: string };
@@ -86,6 +86,7 @@ function Workspace({
   const [review, setReview] = useState<Review | null>(null);
   const [submission, setSubmission] = useState<Submission>({ kind: "idle" });
   const [showRecent, setShowRecent] = useState(false);
+  const client = useQueryClient();
   const [denied, setDenied] = useState(false);
   const pending = useRef(false);
   const lifecycle = useRef(0);
@@ -182,6 +183,9 @@ function Workspace({
     setSubmission({ kind: "pending" });
     try {
       const execution = await submitExecution(review.request, review.key);
+      if (execution.customer_id === customerId) {
+        void client.invalidateQueries({ queryKey: executionListKey(sessionId) });
+      }
       if (generation !== lifecycle.current) return;
       if (execution.customer_id !== customerId) {
         setSubmission({ kind: "unknown" });

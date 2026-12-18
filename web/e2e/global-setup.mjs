@@ -67,7 +67,7 @@ async function stopChild(child) {
   });
 }
 
-export async function startIsolatedSession() {
+export async function startIsolatedSession({ executionHistory = false } = {}) {
   const directory = mkdtempSync(path.join(temporaryRoot, prefix));
   const portFile = path.join(directory, "backend-port");
   const identity = randomUUID();
@@ -117,6 +117,7 @@ export async function startIsolatedSession() {
       XF_E2E_EMAIL: email,
       XF_E2E_PASSWORD: password,
       XF_E2E_ACCOUNTS: JSON.stringify(accounts),
+      XF_E2E_EXECUTION_HISTORY: executionHistory ? "1" : "0",
     };
     const migration = spawnSync(
       python,

@@ -206,6 +206,8 @@ const definitions: Record<StatusKind, Record<string, StatusPresentation>> = {
   },
 };
 
+export const executionStatuses = Object.keys(definitions.execution);
+
 export function getStatusPresentation(kind: StatusKind, status: string): StatusPresentation {
   const normalized = status.trim().toUpperCase();
   return (

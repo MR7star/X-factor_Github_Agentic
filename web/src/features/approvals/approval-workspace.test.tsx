@@ -8,7 +8,7 @@ import { useAuth } from "@/features/auth/auth-context";
 import { commandsFor } from "@/features/interactions/command-registry";
 import { approvalDestination } from "@/components/layout/navigation";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { getApproval } from "./approval-api";
+import { getApproval, parseCustomerApproval, parseDecision } from "./approval-api";
 import ApprovalDetailPage from "./approval-detail-page";
 import ApprovalQueuePage from "./approval-queue-page";
 import { approvalDetailQuery, approvalQueueQuery, customerApprovalQuery } from "./approval-queries";
@@ -119,6 +119,24 @@ beforeEach(() => {
 });
 
 describe("approval queue and contract", () => {
+  it("rejects malformed customer and decision responses before any state transition", () => {
+    expect(() =>
+      parseCustomerApproval({ approval_id: "wrong", status: "APPROVED", expires_at: expires }),
+    ).toThrow(ApiError);
+    expect(() =>
+      parseCustomerApproval({ approval_id: approvalId, status: "APPROVED", expires_at: "bad" }),
+    ).toThrow(ApiError);
+    expect(() =>
+      parseDecision({
+        ...row,
+        trusted_approver_id: actorId,
+        policy_evidence_refs: [],
+        consumed_at: "bad",
+        consumption_reference: null,
+      }),
+    ).toThrow(ApiError);
+    expect(writes()).toHaveLength(0);
+  });
   it("filters only loaded rows and keeps the amount exact", async () => {
     api.mockResolvedValue([row]);
     mount(<ApprovalQueuePage />);

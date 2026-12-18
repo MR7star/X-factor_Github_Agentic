@@ -32,6 +32,7 @@ import { PageContainer, PageHeader, PageSection } from "@/components/layout/page
 import {
   approvalDestination,
   financialDestination,
+  historyDestination,
   orderDestination,
 } from "@/components/layout/navigation";
 import { Button } from "@/components/ui/button";
@@ -216,13 +217,15 @@ function Dashboard({
               error={summary.isError && !summary.data}
               value={summary.data?.[key]}
               destination={
-                key === "pending_approvals"
-                  ? approvalDestination(account.role)
-                  : key === "orders"
-                    ? orderDestination(account.role)
-                    : key === "payments" || key === "refunds"
-                      ? financialDestination(key, account.role)
-                      : undefined
+                key === "executions"
+                  ? historyDestination(account.role)
+                  : key === "pending_approvals"
+                    ? approvalDestination(account.role)
+                    : key === "orders"
+                      ? orderDestination(account.role)
+                      : key === "payments" || key === "refunds"
+                        ? financialDestination(key, account.role)
+                        : undefined
               }
             />
           );
