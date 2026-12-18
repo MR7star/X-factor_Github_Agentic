@@ -46,7 +46,9 @@ test("uses the same-origin Vite proxy for isolated FastAPI login, profile and to
     expect(response.status()).toBe(200);
   }
   await expect(page.getByRole("heading", { name: "Operations Overview" })).toBeVisible();
-  await expect(page.getByRole("article", { name: "Executions metric" })).toContainText("3");
+  await expect(page.getByRole("article", { name: "Executions metric", exact: true })).toContainText(
+    "3",
+  );
   await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
   await expect.poll(() => publicHeaders.length).toBeGreaterThan(0);
   expect(publicHeaders.every((value) => value === "")).toBe(true);
@@ -131,9 +133,12 @@ test("isolated FastAPI confirms customer, approver and administrator identities"
     const accountPanel = page.getByRole("region", { name: "Your account" });
     await expect(accountPanel.getByText(accounts[testCase.role].email)).toBeVisible();
     await expect(accountPanel.getByText(testCase.displayRole, { exact: true })).toBeVisible();
-    await expect(page.getByRole("article", { name: "Executions metric" })).toContainText(
-      testCase.executions,
-    );
+    await expect(
+      page.getByRole("article", {
+        name: testCase.displayRole === "Customer" ? "My executions metric" : "Executions metric",
+        exact: true,
+      }),
+    ).toContainText(testCase.executions);
     await expect(page.getByRole("article", { name: "Orders metric" })).toContainText(
       testCase.orders,
     );
@@ -144,7 +149,7 @@ test("isolated FastAPI confirms customer, approver and administrator identities"
       testCase.refunds,
     );
     if (testCase.pending)
-      await expect(page.getByRole("article", { name: "Pending approvals metric" })).toContainText(
+      await expect(page.getByRole("article", { name: "Paused executions metric" })).toContainText(
         testCase.pending,
       );
     if (testCase.role === "ADMIN")
@@ -162,8 +167,8 @@ test("isolated FastAPI confirms customer, approver and administrator identities"
       await page.getByLabel("Email address").fill(accounts[testCase.role].email);
       await page.getByRole("textbox", { name: "Password" }).fill(accounts[testCase.role].password);
       await page.getByRole("textbox", { name: "Password" }).press("Enter");
-      await expect(page.getByRole("heading", { name: "Approval Queue" })).toBeVisible();
-      await expect(page.getByText(/planned and currently unavailable/i)).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Human Approval Center" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Actionable requests" })).toBeVisible();
     }
 
     await page.getByRole("button", { name: "Account menu" }).click();

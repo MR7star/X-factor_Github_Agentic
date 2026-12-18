@@ -51,15 +51,13 @@ export const roleWorkspaces: Record<
     section: "Approver workspace",
     description:
       "This workspace will surface work assigned to your customer scopes and its evidence.",
-    guidance:
-      "Assigned approvals and their evidence will appear here as review tools are introduced.",
+    guidance: "Review pending approvals within your assigned customer scope.",
   },
   ADMIN: {
     title: "Operations workspace",
     section: "Administration",
     description: "This workspace will bring enterprise operations and permitted records together.",
-    guidance:
-      "Enterprise operation and approval records will appear here as those tools are introduced.",
+    guidance: "Review enterprise operations and approvals within your administrative scope.",
   },
 };
 
@@ -79,6 +77,7 @@ export type NavigationEntry = {
 const everyone = ["CUSTOMER", "APPROVER", "ADMIN"] as const;
 const admins = ["ADMIN"] as const;
 export const ordersPath = "/enterprise/orders";
+export const approvalsPath = "/approvals";
 export const financialPaths = {
   payments: "/enterprise/payments",
   refunds: "/enterprise/refunds",
@@ -155,13 +154,13 @@ export const navigationRegistry: readonly NavigationEntry[] = [
   },
   {
     id: "approval-queue",
-    label: "Approval Queue",
-    breadcrumb: "Approval Queue",
-    route: "/approvals",
+    label: "Human Approval Center",
+    breadcrumb: "Human Approval Center",
+    route: approvalsPath,
     icon: "ClipboardCheck",
     group: "Management",
     roles: ["APPROVER"],
-    availability: "planned",
+    availability: "available",
     featuredFor: ["APPROVER"],
     description: "Inspect pending approvals in your assigned customer scopes.",
   },
@@ -381,16 +380,15 @@ export const navigationRegistry: readonly NavigationEntry[] = [
   },
   {
     id: "approval-management",
-    label: "Approval Management",
-    breadcrumb: "Approval Management",
-    route: "/approvals",
+    label: "Human Approval Center",
+    breadcrumb: "Human Approval Center",
+    route: approvalsPath,
     icon: "ClipboardCheck",
     group: "Management",
     roles: admins,
-    availability: "planned",
+    availability: "available",
     featuredFor: ["ADMIN"],
-    description:
-      "Review approvals available to your administrative account. Decision screens are not available yet.",
+    description: "Inspect and decide approvals available to your administrative account.",
   },
   customerProfile,
   accountDetails,
@@ -450,6 +448,11 @@ export function activeNavigationFor(role: AuthenticatedRole): NavigationEntry[] 
 }
 
 export const orderEntries = navigationRegistry.filter((entry) => entry.route === ordersPath);
+export const approvalEntries = navigationRegistry.filter((entry) => entry.route === approvalsPath);
+
+export function approvalDestination(role: AuthenticatedRole) {
+  return approvalEntries.find((entry) => entry.roles.includes(role));
+}
 
 export function resourceDestination(kind: ResourceKind) {
   return navigationRegistry.find((entry) => entry.route === resourcePaths[kind])!;

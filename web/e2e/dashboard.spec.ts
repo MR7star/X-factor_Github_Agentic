@@ -42,9 +42,12 @@ test("captures the three actual role dashboards in both themes", async ({ page }
   for (const [role, account, heading] of roles) {
     await login(page, account);
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
-    await expect(page.getByRole("article", { name: "Executions metric" })).toContainText(
-      role === "administrator" ? "3" : role === "customer" ? "1" : "1",
-    );
+    await expect(
+      page.getByRole("article", {
+        name: role === "customer" ? "My executions metric" : "Executions metric",
+        exact: true,
+      }),
+    ).toContainText(role === "administrator" ? "3" : role === "customer" ? "1" : "1");
     for (const theme of ["dark", "light"] as const) {
       await page.getByRole("combobox", { name: "Color theme" }).click();
       await page.getByRole("option", { name: theme === "dark" ? "Dark" : "Light" }).click();

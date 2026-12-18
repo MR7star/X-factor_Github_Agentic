@@ -41,3 +41,7 @@ Verification commands, coverage, bundle measurements, dependency findings and th
 ## F8.0 approval compatibility
 
 The F7.3 evidence panels remain read-only. F8.0 preserves the separate approval, resume, operation and verification boundaries while hardening their backend contract. The actual isolated approved-replacement flow still depends on an operator decision followed by an owning-customer resume; approval alone does not establish a committed or independently verified operation. See [the backend lifecycle audit](../APPROVAL_AUTHORIZATION_AND_LIFECYCLE.md).
+
+## Evidence after a human decision
+
+The approval detail links to the existing scoped execution. The customer detail can use recorded approval events when the active reference has cleared and uses persisted verifier results for verification. A decision receipt, execution outcome and independent verifier result are displayed separately. See the [workspace guide](HUMAN_APPROVAL_CENTER.md).

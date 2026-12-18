@@ -67,7 +67,7 @@ async function stopChild(child) {
   });
 }
 
-export default async function globalSetup() {
+export async function startIsolatedSession() {
   const directory = mkdtempSync(path.join(temporaryRoot, prefix));
   const portFile = path.join(directory, "backend-port");
   const identity = randomUUID();
@@ -96,7 +96,6 @@ export default async function globalSetup() {
       throw new Error("Unexpected isolated browser-test directory.");
     }
     rmSync(target, { recursive: true, force: true });
-    delete process.env.XF_E2E_SESSION;
   }
 
   try {
@@ -141,7 +140,12 @@ export default async function globalSetup() {
     backend.stderr.on("data", captureBackendOutput);
     const backendOrigin = await waitForBackend(backend, portFile, identity, () => backendOutput);
 
-    const viteEnv = { ...process.env, XF_E2E_BACKEND: backendOrigin, XF_E2E_IDENTITY: identity };
+    const viteEnv = {
+      ...process.env,
+      XF_E2E_BACKEND: backendOrigin,
+      XF_E2E_IDENTITY: identity,
+      XF_E2E_WEB_BUILD: path.join(directory, "web-build"),
+    };
     delete viteEnv.XF_E2E_SESSION;
     vite = fork(path.join(e2eDirectory, "isolated-vite.mjs"), [], {
       cwd: webDirectory,
@@ -169,17 +173,26 @@ export default async function globalSetup() {
     if (!response.ok || (await response.text()) !== identity) {
       throw new Error("The test frontend did not proxy to the expected FastAPI instance.");
     }
-    process.env.XF_E2E_SESSION = JSON.stringify({
+    const session = {
       baseURL,
       backendOrigin,
       identity,
       email,
       password,
       accounts,
-    });
-    return cleanup;
+    };
+    return { session, cleanup };
   } catch (error) {
     await cleanup();
     throw error;
   }
+}
+
+export default async function globalSetup() {
+  const { session, cleanup } = await startIsolatedSession();
+  process.env.XF_E2E_SESSION = JSON.stringify(session);
+  return async () => {
+    delete process.env.XF_E2E_SESSION;
+    await cleanup();
+  };
 }

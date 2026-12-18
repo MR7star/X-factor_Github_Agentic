@@ -3,6 +3,8 @@ import { lazy } from "react";
 import type { RouteObject } from "react-router";
 import {
   accountDetails,
+  approvalEntries,
+  approvalsPath,
   customerProfile,
   financialEntries,
   financialPaths,
@@ -61,6 +63,8 @@ const financialPages = {
 const PolicyPage = lazy(() => import("@/features/policy/policy-page"));
 const ResolutionPage = lazy(() => import("@/features/resolution/resolution-page"));
 const ExecutionDetailPage = lazy(() => import("@/features/resolution/execution-detail-page"));
+const ApprovalQueuePage = lazy(() => import("@/features/approvals/approval-queue-page"));
+const ApprovalDetailPage = lazy(() => import("@/features/approvals/approval-detail-page"));
 const FeatureUnavailablePage = lazy(() =>
   import("@/routes/feature-unavailable-page").then(({ FeatureUnavailablePage }) => ({
     default: FeatureUnavailablePage,
@@ -209,6 +213,27 @@ export const appRoutes: RouteObject[] = [
                 index: true,
                 element: <ExecutionDetailPage />,
                 handle: { breadcrumb: "Execution record" },
+              },
+            ],
+          },
+          {
+            path: approvalsPath.replace(/^\//, ""),
+            element: <RequireRole roles={["APPROVER", "ADMIN"]} />,
+            handle: {
+              breadcrumb: "Human Approval Center",
+              destination: approvalsPath,
+              roleBreadcrumbs: Object.fromEntries(
+                approvalEntries.flatMap((entry) =>
+                  entry.roles.map((role) => [role, entry.breadcrumb]),
+                ),
+              ),
+            },
+            children: [
+              { index: true, element: <ApprovalQueuePage /> },
+              {
+                path: ":approvalId",
+                element: <ApprovalDetailPage />,
+                handle: { breadcrumb: "Approval detail" },
               },
             ],
           },

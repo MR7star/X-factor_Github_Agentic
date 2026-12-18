@@ -29,7 +29,11 @@ import type {
   RuntimeInfoResponse,
 } from "@/api/generated";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
-import { financialDestination, orderDestination } from "@/components/layout/navigation";
+import {
+  approvalDestination,
+  financialDestination,
+  orderDestination,
+} from "@/components/layout/navigation";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState } from "@/components/shared/states";
 
@@ -41,7 +45,12 @@ const AnalyticsSection = lazy(() =>
 
 const metricSpec = [
   ["executions", "Executions", "Requests and operational executions", Workflow],
-  ["pending_approvals", "Pending approvals", "Awaiting an authorized decision", Activity],
+  [
+    "pending_approvals",
+    "Paused executions",
+    "Executions paused for approval; not the actionable queue count",
+    Activity,
+  ],
   ["orders", "Orders", "Orders within your authorized scope", ShoppingBag],
   ["payments", "Payments", "Payments within your authorized scope", CreditCard],
   ["refunds", "Refunds", "Refunds within your authorized scope", Undo2],
@@ -207,11 +216,13 @@ function Dashboard({
               error={summary.isError && !summary.data}
               value={summary.data?.[key]}
               destination={
-                key === "orders"
-                  ? orderDestination(account.role)
-                  : key === "payments" || key === "refunds"
-                    ? financialDestination(key, account.role)
-                    : undefined
+                key === "pending_approvals"
+                  ? approvalDestination(account.role)
+                  : key === "orders"
+                    ? orderDestination(account.role)
+                    : key === "payments" || key === "refunds"
+                      ? financialDestination(key, account.role)
+                      : undefined
               }
             />
           );
@@ -245,19 +256,31 @@ function Dashboard({
         }
         description={
           account.role === "CUSTOMER"
-            ? "Request submission is planned; no action is available yet. Enterprise changes are simulated."
+            ? "Submit a resolution request or inspect a recorded execution. Enterprise changes are simulated."
             : account.role === "APPROVER"
-              ? "The scoped approval queue and decisions are planned and are not available on this page."
-              : "Counts reflect persisted records. Enterprise payment and refund effects remain simulated."
+              ? "Open the Human Approval Center to inspect pending requests within your assigned customer scope."
+              : "Counts reflect persisted records. Open the Human Approval Center for authorized decisions; enterprise payment effects remain simulated."
         }
         className="mt-8"
       >
         <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-          {account.role === "CUSTOMER"
-            ? "Open My Orders to review the orders and line items linked to your account."
-            : account.role === "APPROVER"
-              ? "Counts are limited to assigned customer scope. Approval decisions remain unavailable."
-              : "Operational counters reflect authorized persisted records; no unsupported actions are available."}
+          {account.role === "CUSTOMER" ? (
+            "Open My Orders to review the orders and line items linked to your account."
+          ) : account.role === "APPROVER" ? (
+            <>
+              <span>Counts are limited to assigned customer scope. </span>
+              <Link className="text-primary underline" to="/approvals">
+                Open Human Approval Center
+              </Link>
+            </>
+          ) : (
+            <>
+              <span>Operational counters reflect authorized persisted records. </span>
+              <Link className="text-primary underline" to="/approvals">
+                Open Human Approval Center
+              </Link>
+            </>
+          )}
         </p>
       </PageSection>
       <div className="mt-5 grid gap-4 sm:grid-cols-2">

@@ -58,8 +58,8 @@ export function ExecutionOutcome({
       )}
       {paused && (
         <p className="text-sm">
-          This execution is awaiting an authorized human decision. It will not resume automatically
-          from this page.
+          This execution is paused. The owning customer can resume after an authorized approval is
+          recorded.
         </p>
       )}
       {execution.status === "RUNNING" && (

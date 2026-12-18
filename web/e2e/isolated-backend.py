@@ -6,9 +6,10 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 import socket
+from uuid import UUID
 
 import uvicorn
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.engine import make_url
 
 from backend.app.core.config import get_settings
@@ -50,6 +51,7 @@ def main() -> None:
         Warehouse,
     )
     from starlette.responses import PlainTextResponse
+    from fastapi import Header, HTTPException, Response
 
     accounts = json.loads(os.environ["XF_E2E_ACCOUNTS"])
     if set(accounts) != {"CUSTOMER", "CUSTOMER_B", "APPROVER", "APPROVER_EMPTY", "ADMIN"}:
@@ -237,7 +239,24 @@ def main() -> None:
                 "replacements": session.scalar(select(func.count(Replacement.id))) or 0,
                 "approvals": session.scalar(select(func.count(ApprovalRequestRecord.id))) or 0,
                 "executions": session.scalar(select(func.count(AgentExecution.id))) or 0,
+                "refunds": session.scalar(select(func.count(Refund.id))) or 0,
+                "verification": session.scalar(select(func.count(VerificationRecord.id))) or 0,
             }
+
+    @app.post("/__playwright_expire_approval/{approval_id}", include_in_schema=False, status_code=204)
+    def set_expiry(approval_id: UUID, x_fixture_identity: str = Header()) -> Response:
+        """Advance one fictional approval to the expiry boundary without sleeping."""
+        if x_fixture_identity != os.environ["XF_E2E_IDENTITY"]:
+            raise HTTPException(404)
+        with app.state.database.session() as session, session.begin():
+            result = session.execute(
+                update(ApprovalRequestRecord)
+                .where(ApprovalRequestRecord.id == approval_id, ApprovalRequestRecord.status == "PENDING")
+                .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+            )
+            if result.rowcount != 1:
+                raise HTTPException(404)
+        return Response(status_code=204)
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))

@@ -899,7 +899,7 @@ test("mobile drawer traps focus, restores it on Escape, and closes on navigation
   await expect(dialog).toBeHidden();
 });
 
-test("approver sees verified identity and planned approvals with no working privileged destinations", async ({
+test("approver sees verified identity and the approval workspace without customer actions", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 950 });
@@ -917,15 +917,20 @@ test("approver sees verified identity and planned approvals with no working priv
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Approval Overview" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "New Resolution" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Approval Center" })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Application" })
+      .getByRole("link", { name: "Human Approval Center" }),
+  ).toBeVisible();
   await page.screenshot({
     path: "test-results/f3.1/approver-workspace.png",
     animations: "disabled",
   });
   await page.goto("/approvals");
+  await page.route("**/api/v1/approvals", (route) => route.fulfill({ json: [] }));
   await signIn(page, "reviewer@example.invalid");
-  await expect(page.getByRole("heading", { name: "Approval Queue" })).toBeVisible();
-  await expect(page.getByText(/planned and currently unavailable/i)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Human Approval Center" })).toBeVisible();
+  await expect(page.getByText("No actionable approvals")).toBeVisible();
 });
 
 test("skip link and reduced motion work inside the authenticated shell", async ({ page }) => {

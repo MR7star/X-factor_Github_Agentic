@@ -1,6 +1,6 @@
 # F8.1 Human Approval Center Integration Contract
 
-F8.0 audited the existing API; this document defines only behavior the next frontend stage may safely use. The Human Approval Center is not implemented in F8.0.
+F8.0 established the API contract. F8.1 uses these endpoints in the [Human Approval Center](HUMAN_APPROVAL_CENTER.md) and the customer execution detail.
 
 ## Reads and authority
 
@@ -16,7 +16,7 @@ An authenticated assigned approver or administrator may submit `POST /api/v1/app
 
 Inspect `status` on every 200 response. `APPROVED` means the human decision was persisted; it does **not** mean execution resumed, an enterprise operation occurred or verification passed. `REJECTED` escalates the execution. The first decision at or after expiry persists `EXPIRED` and currently returns 200 with that status. A later decision returns 409. No UI should show approval success merely because the POST returned 200.
 
-After approval, the existing public `POST /api/v1/executions/{execution_id}/resume` belongs only to the owning customer. It has no body and requires an exact approved pending approval, compatible durable checkpoint and free resume lease. Pending, rejected, expired, stale, missing-checkpoint and lease-conflict cases return a safe 409 where classified; unauthorized roles receive 403 and a different customer receives 404. F8.1 must not silently auto-resume on an operator decision. If resume controls are considered in a later customer workflow, require explicit customer authorization and action. `POST /api/v1/executions/{execution_id}/cancel` is also customer-only and eligible only while paused; F8.0 adds no UI control for it.
+After approval, `POST /api/v1/executions/{execution_id}/resume` belongs only to the owning customer. It has no body and requires the exact approved pending approval, a compatible durable checkpoint and a free resume lease. Existing state conflicts return a safe 409 where classified. Unauthorized roles receive 403 and a different customer receives 404. The customer explicitly confirms resume in F8.1. `POST /api/v1/executions/{execution_id}/cancel` is also customer-only and eligible only while paused. The customer must confirm cancellation separately.
 
 ## Rendering and error handling
 

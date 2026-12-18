@@ -111,3 +111,14 @@ The three backend-authorized roles can inspect execution-specific verification r
 ## F8.0 approval backend parity
 
 The existing backend supports an assigned-approver/admin queue, authorized approval detail, approve/reject decisions, owning-customer approval status and separate owning-customer resume. F8.0 verified and typed these contracts, hardened stale assignment and approval binding, and clarified expiry/conflict behavior. No React approval center or mutation control was added. Queue pagination, filtering, reassignment, multi-level approval and automatic resume remain unsupported. See [the integration contract](APPROVAL_CENTER_CONTRACT.md).
+
+## F8.1 approval parity
+
+| Capability | Customer | Assigned approver | Administrator |
+| --- | --- | --- | --- |
+| Actionable operator queue and direct detail | Unavailable | Assigned customers | Global approval scope |
+| Confirm approve or reject | Unavailable | Assigned customers | Global approval scope |
+| Execution approval status, resume and eligible cancellation | Own execution | Unavailable | Unavailable |
+| Execution audit and verification evidence | Own execution | Assigned customers | Global execution scope |
+
+The dashboard's paused execution count and the queue's loaded approval count have separate meanings. Historical approval search, batch decisions and reassignment stay deferred. See the [workspace guide](HUMAN_APPROVAL_CENTER.md).

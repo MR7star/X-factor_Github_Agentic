@@ -6,6 +6,8 @@ import { PageContainer, PageHeader } from "@/components/layout/page-layout";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-context";
+import { CustomerApprovalPanel } from "@/features/approvals/customer-approval-panel";
+import { customerApprovalQuery } from "@/features/approvals/approval-queries";
 import { getExecution, isExecutionId } from "./execution-api";
 import { getVerificationHistory } from "./execution-evidence";
 import { ExecutionOutcome } from "./execution-outcome";
@@ -32,11 +34,22 @@ export default function ExecutionDetailPage() {
       id={executionId}
       sessionId={state.sessionId}
       customer={state.account.role === "CUSTOMER"}
+      customerId={state.account.customer_id}
     />
   );
 }
 
-function Detail({ id, sessionId, customer }: { id: string; sessionId: string; customer: boolean }) {
+function Detail({
+  id,
+  sessionId,
+  customer,
+  customerId,
+}: {
+  id: string;
+  sessionId: string;
+  customer: boolean;
+  customerId: string | null;
+}) {
   const client = useQueryClient();
   const [accessLost, setAccessLost] = useState(false);
   const permitted = isExecutionId(id) && !accessLost;
@@ -71,6 +84,7 @@ function Detail({ id, sessionId, customer }: { id: string; sessionId: string; cu
       queryKey: executionVerificationQuery(sessionId, id).queryKey,
       exact: true,
     });
+    client.removeQueries({ queryKey: customerApprovalQuery(sessionId, id).queryKey, exact: true });
   }, [accessLost, client, id, sessionId]);
   const concealed =
     !isExecutionId(id) ||
@@ -113,6 +127,15 @@ function Detail({ id, sessionId, customer }: { id: string; sessionId: string; cu
             void verification.refetch();
           }}
           refreshing={query.isFetching || trace.isFetching || verification.isFetching}
+        />
+      )}
+      {query.isSuccess && !concealed && customer && customerId && (
+        <CustomerApprovalPanel
+          execution={query.data}
+          sessionId={sessionId}
+          customerId={customerId}
+          trace={trace.isSuccess ? trace.data : null}
+          onAccessLost={() => setAccessLost(true)}
         />
       )}
       {query.isSuccess && !concealed && (

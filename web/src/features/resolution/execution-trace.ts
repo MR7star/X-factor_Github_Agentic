@@ -20,6 +20,8 @@ const labels: Record<string, string> = {
   TOOL_RESULT: "Tool result recorded",
   POLICY_EVIDENCE_RETRIEVED: "Policy references recorded",
   APPROVAL_REQUESTED: "Approval requested",
+  APPROVAL_GRANTED: "Approval granted",
+  APPROVAL_REJECTED: "Approval rejected",
   OPERATION_ATTEMPTED: "Operation attempted",
   OPERATION_COMMITTED: "Operation committed",
   RETRY_SCHEDULED: "Retry scheduled",

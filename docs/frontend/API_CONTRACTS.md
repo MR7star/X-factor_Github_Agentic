@@ -213,3 +213,7 @@ F7.3 also reads the existing `GET /api/v1/verification/executions/{execution_id}
 ## F8.0 approval contracts
 
 The 33 operation paths are unchanged. Existing operator `GET /api/v1/approvals`, `GET /api/v1/approvals/{approval_id}` and decision POSTs now emit explicit generated response types; customer `GET /api/v1/executions/{execution_id}/approval` is typed as nullable approval ID/status/expiry. The queue has no pagination or filters and excludes expired `PENDING` rows. The discriminated payload exposes an exact refund amount string or positive replacement quantity. Decisions accept only optional `reason`; an extra actor field is 422. Decision response fields retain the existing `policy_evidence_refs` and `trusted_approver_id` names, while queue/detail retain `policy_evidence_references` and `approver_id`. See [the F8.1 contract](APPROVAL_CENTER_CONTRACT.md).
+
+## F8.1 approval client
+
+The client validates returned approval and execution references, discriminated operation parameters, and nullable status fields. Decision POSTs carry only the optional reason. Customer resume and cancellation use bodyless POSTs. An ambiguous response requires a read of persisted state and never triggers an automatic write. The seven endpoints and their role boundaries are listed in the [workspace guide](HUMAN_APPROVAL_CENTER.md).

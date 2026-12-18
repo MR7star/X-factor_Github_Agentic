@@ -65,6 +65,10 @@ export function getMemoryAccessToken(): string | null {
   return memoryToken.value;
 }
 
+export function getSessionGeneration(): number {
+  return memoryToken.generation;
+}
+
 export function setUnauthorizedHandler(handler: ((token: string) => void) | undefined): void {
   unauthorizedHandler = handler;
 }
@@ -215,6 +219,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       return undefined as T;
     }
     const text = await response.text();
+    if (token && options.accessToken === undefined && generation !== memoryToken.generation) {
+      throw new StaleSessionError();
+    }
     if (!response.ok) {
       let payload: unknown;
       try {

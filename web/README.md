@@ -143,3 +143,7 @@ Execution detail also presents recorded policy identifiers, operation events, in
 ## Approval backend readiness (F8.0)
 
 The existing approval API now has typed generated contracts and stronger server-side lifecycle checks. The React Human Approval Center is not active in this stage. Approval decisions remain operator actions; an owning customer separately resumes an approved execution. See [the F8.1 integration contract](../docs/frontend/APPROVAL_CENTER_CONTRACT.md).
+
+## Human Approval Center (F8.1)
+
+Approvers and administrators open Human Approval Center to inspect current pending approvals and confirm decisions. Customers open their own execution to read authorization status, resume an approved request, or cancel an eligible paused request. Read-only reconciliation is available when a response is lost. See [the workspace guide](../docs/frontend/HUMAN_APPROVAL_CENTER.md).

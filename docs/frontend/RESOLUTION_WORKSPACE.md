@@ -57,3 +57,7 @@ Audit event metadata is passed through a backend recursive safe-value filter tha
 Tool argument and output inspection, detailed workflow graph, exact trace monetary rendering, and record navigation are unsupported by the current safe audit response and remain deferred pending a separately authorized backend contract. Execution GET includes only status, request, current step, iteration/tool-call counts, timestamps, approval ID and final response; it does not establish provider identity or per-tool durations. The trace endpoint may include decision lifecycle events, but the F7.2 view does not expose approval decisions.
 
 F7.3 adds read-only historical policy identifiers, operation events, independent verification attempts and recorded recovery events to this same execution detail route. It obtains verification through the separately authorized existing verification GET and distinguishes agent completion from persisted verifier outcomes. The isolated approved-replacement fixture exercises real approval, resumption, stock reservation and independent verification; browser evidence inspection itself remains GET-only. See [the F7.3 audit](RESOLUTION_EVIDENCE.md).
+
+## Customer approval controls
+
+A customer follows the execution record link to read approval status, confirm a resume after approval or cancel an eligible paused execution. A failed or lost response is reconciled from authoritative execution, approval and evidence reads. The backend retains its approval and lease checks. See the [workspace guide](HUMAN_APPROVAL_CENTER.md).

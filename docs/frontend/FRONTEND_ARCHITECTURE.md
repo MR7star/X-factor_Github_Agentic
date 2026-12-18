@@ -202,3 +202,7 @@ F7.3 adds a third session-keyed, abortable GET for independent verification reco
 ## F8.0 backend readiness for approvals
 
 F8.0 adds generated approval response types only; it does not activate an approval page, decision form or resume control. The future Human Approval Center must use the server-scoped queue, direct authorized detail read, explicit decision status and session-isolated refresh. Operator approval and customer resume are separate steps. See [the F8.1 integration contract](APPROVAL_CENTER_CONTRACT.md).
+
+## F8.1 approval routes and cache boundaries
+
+The navigation registry exposes lazy queue and detail routes to approvers and administrators. Customer controls load with the existing execution detail chunk. Query keys include the authenticated session ID. The decision and execution guards coordinate competing actions for the same resource, including after remount. Preflight reads verify the record and session before a write. Follow-up reads refresh scoped approval or execution data and its linked evidence. See the [workspace guide](HUMAN_APPROVAL_CENTER.md).
