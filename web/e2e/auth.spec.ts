@@ -440,7 +440,7 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   const search = page.getByRole("combobox", { name: "Search actions and navigation" });
   await expect(search).toBeFocused();
   const options = dialog.getByRole("listbox", { name: "Available commands" }).getByRole("option");
-  await expect(options).toHaveCount(14);
+  await expect(options).toHaveCount(15);
   await expect(options.filter({ hasText: "Open My Execution History" })).toBeVisible();
   await expect(options.filter({ hasText: "Open New Resolution" })).toBeVisible();
   await expect(options.filter({ hasText: "Open My Orders" })).toBeVisible();
@@ -451,6 +451,7 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   await expect(options.filter({ hasText: "Open My Refunds" })).toBeVisible();
   await expect(options.filter({ hasText: "Open Policy Intelligence" })).toBeVisible();
   await expect(options.filter({ hasText: "Open Verification Center" })).toBeVisible();
+  await expect(options.filter({ hasText: "Open Audit Center" })).toBeVisible();
   await expect(
     options.filter({ hasText: /Approval|Runtime|Scoped Payments|Scoped Refunds/ }),
   ).toHaveCount(0);
@@ -500,6 +501,7 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   await expect(dialog.getByRole("option", { name: /Open My Account/ })).toBeVisible();
   await expect(dialog.getByRole("option", { name: /Open Policy Intelligence/ })).toBeVisible();
   await expect(dialog.getByRole("option", { name: /Open Verification Center/ })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: /Open Audit Center/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Account menu" }).click();
@@ -523,6 +525,7 @@ test("command palette is authenticated, role-aware, searchable and keyboard acce
   await expect(dialog.getByRole("option", { name: /Open Execution History/ })).toBeVisible();
   await expect(dialog.getByRole("option", { name: /Open Policy Intelligence/ })).toBeVisible();
   await expect(dialog.getByRole("option", { name: /Open Verification Center/ })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: /Open Audit Center/ })).toBeVisible();
   for (const resource of ["Products", "Inventory", "Warehouses"]) {
     await expect(
       dialog.getByRole("option", { name: new RegExp("Open " + resource) }),

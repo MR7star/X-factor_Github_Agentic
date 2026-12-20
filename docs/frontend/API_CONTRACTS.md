@@ -225,3 +225,7 @@ The existing GET /api/v1/executions accepts limit 1–100 and nonnegative offset
 ## F9.2 verification reads
 
 `GET /api/v1/verification/executions/{execution_id}` remains the only verification-specific operation. It returns all attempts for one authorized execution in recorded time and attempt order, with no global list, server filters or pagination. Customer, assigned approver and administrator scope follows the execution's customer. The generic response is validated and projected by the frontend. See [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md).
+
+## F9.3 audit reads
+
+`GET /api/v1/audit/executions/{execution_id}` remains the only audit-specific operation. It returns the execution summary, sequence-ordered timeline, derived event subsets, approval payloads and verification results for one authorized execution. There is no global audit list or server event filter. The Center projects only supported timeline fields; the broader transport disclosure is detailed in [Audit Center](AUDIT_CENTER.md).

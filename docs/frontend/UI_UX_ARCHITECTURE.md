@@ -156,3 +156,7 @@ The shared record table and mobile cards present loaded and scoped counts, text 
 ## Independent Verification Center
 
 The Center reuses the responsive record table and mobile cards for execution discovery. It shows the selected execution, loaded attempt counts, local filters, and the existing read-only verification disclosure. Text identifies each outcome and unavailable evidence. The 22 numbered visual states, including actual and controlled outcomes, are described in [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md).
+
+## Execution Audit Center
+
+The Center uses the same responsive discovery table and mobile cards, followed by a sequence-ordered event timeline. Text categories distinguish attempted and committed operations, tool events, approvals, recovery and verification. Event details expose only supported metadata. See [Audit Center](AUDIT_CENTER.md).

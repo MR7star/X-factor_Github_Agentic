@@ -298,6 +298,9 @@ function Center({
                   <Button asChild variant="outline" size="sm">
                     <Link to={`/resolution/executions/${selected}`}>Open execution detail</Link>
                   </Button>
+                  <Button asChild variant="outline" size="sm">
+                    <Link to={`/audit?execution=${selected}`}>Audit Center</Link>
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"

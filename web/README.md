@@ -155,3 +155,7 @@ Customers open My Execution History at /requests. Approvers and administrators o
 ## Independent Verification Center (F9.2)
 
 All three roles can open `/verification` and select an execution from their authorized list. The Center reads only the selected execution's persisted verifier attempts. Counts and filters cover those loaded attempts only; no global verification list exists. Execution History and Execution Detail offer direct links. See [the verification guide](../docs/frontend/INDEPENDENT_VERIFICATION_CENTER.md) for outcome meaning, evidence limits, role scope and isolated testing.
+
+## Execution Audit Center (F9.3)
+
+All three roles can open `/audit` to select an authorized execution and inspect its recorded event timeline. Search and category filters cover only loaded events. The page provides no global audit history or mutation controls. See [the audit guide](../docs/frontend/AUDIT_CENTER.md) for scope, event meaning and transport limits.

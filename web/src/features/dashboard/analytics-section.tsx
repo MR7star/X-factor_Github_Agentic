@@ -342,6 +342,12 @@ export function AnalyticsSection({
               >
                 Open Verification Center
               </Link>
+              <Link
+                className="ms-3 inline-block text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-ring"
+                to="/audit"
+              >
+                Open Audit Center
+              </Link>
               <p className="mt-1 text-sm text-muted-foreground">
                 {data.verification_attempts} persisted attempt records verified during this period.
                 Multiple attempts for one execution count separately.

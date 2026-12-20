@@ -123,6 +123,11 @@ function Detail({
                 <Link to={`/verification?execution=${id}`}>Verification Center</Link>
               </Button>
             )}
+            {!concealed && !scopePending && query.isSuccess && (
+              <Button asChild variant="outline">
+                <Link to={`/audit?execution=${id}`}>Audit Center</Link>
+              </Button>
+            )}
             <Button asChild variant="outline">
               <Link to={customer ? "/resolution" : "/"}>
                 {customer ? "Resolution workspace" : "Back to overview"}

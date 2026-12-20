@@ -214,3 +214,7 @@ The lazy customer and operator history routes share a session scoped list query 
 ## F9.2 verification center
 
 The lazy `/verification` route reuses the execution page query for discovery and the F7.3 session-scoped verification query for one selected execution. A validated UUID deep link can select an execution; the backend independently checks scope. Filters and evidence disclosures are local. A denied read conceals evidence and evicts protected execution queries. See [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md).
+
+## F9.3 audit center
+
+The lazy `/audit` route reuses the authorized execution page and F7.2 session-scoped audit trace query. It reads only a selected execution, keeps sequence order, filters loaded events locally, and evicts protected execution queries after scope loss. See [Audit Center](AUDIT_CENTER.md).

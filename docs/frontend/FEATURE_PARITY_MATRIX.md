@@ -130,3 +130,7 @@ Customer, assigned approver and administrator history routes are active. Server 
 ## F9.2 independent verification parity
 
 Customer, assigned approver and administrator users can now open the Verification Center. It discovers authorized executions through the existing paged list and reads verifier attempts only for a selected execution. Global verification listing, per-check results and verification actions remain unavailable. See [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md).
+
+## F9.3 audit parity
+
+All three roles can inspect audit events for an execution within their backend-enforced scope. The Center supports paged execution discovery and local event filtering. A global audit inventory, event export, and audit mutation controls remain unavailable. See [Audit Center](AUDIT_CENTER.md).

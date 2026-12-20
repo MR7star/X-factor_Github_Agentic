@@ -159,3 +159,7 @@ Run focused Vitest history tests and serial Playwright against temporary migrate
 ## F9.2 verification tests
 
 Run the verification component tests and the complete serial Playwright suite against the isolated migrated fixture. The worker test covers an actual approved replacement and persisted verifier record, a genuine verifier failure after deliberately deleting one **temporary** allocation, seeded multiple attempts, backend authorization, assignment removal, read-only requests, and controlled presentation outcomes. Isolated workers use guarded release previews; the main fixture retains development-only routes. See [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md); ignored captures are in `web/test-results/f9.2/`.
+
+## F9.3 audit tests
+
+Run focused audit component tests and the isolated audit browser spec against the migrated temporary history fixture. The browser submits, approves and resumes a fictional replacement to obtain actual ordered events, checks role and assignment scope, local request counts and responsive layouts, and uses no production verifier or schema change. See [Audit Center](AUDIT_CENTER.md); ignored captures are in `web/test-results/f9.3/`.
