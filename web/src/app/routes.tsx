@@ -71,6 +71,8 @@ const VerificationCenterPage = lazy(
   () => import("@/features/verification/verification-center-page"),
 );
 const AuditCenterPage = lazy(() => import("@/features/audit/audit-center-page"));
+const SettingsPage = lazy(() => import("@/features/settings/settings-page"));
+const HelpPage = lazy(() => import("@/features/settings/help-page"));
 const ApprovalQueuePage = lazy(() => import("@/features/approvals/approval-queue-page"));
 const ApprovalDetailPage = lazy(() => import("@/features/approvals/approval-detail-page"));
 const FeatureUnavailablePage = lazy(() =>
@@ -260,6 +262,8 @@ export const appRoutes: RouteObject[] = [
               },
             ],
           },
+          { path: "settings", element: <SettingsPage />, handle: { breadcrumb: "Settings" } },
+          { path: "help", element: <HelpPage />, handle: { breadcrumb: "Help" } },
           {
             path: approvalsPath.replace(/^\//, ""),
             element: <RequireRole roles={["APPROVER", "ADMIN"]} />,

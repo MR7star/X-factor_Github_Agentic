@@ -159,3 +159,7 @@ All three roles can open `/verification` and select an execution from their auth
 ## Execution Audit Center (F9.3)
 
 All three roles can open `/audit` to select an authorized execution and inspect its recorded event timeline. Search and category filters cover only loaded events. The page provides no global audit history or mutation controls. See [the audit guide](../docs/frontend/AUDIT_CENTER.md) for scope, event meaning and transport limits.
+
+## Settings and Help (F10)
+
+Open `/settings` to review the current account, switch the locally saved theme, check database readiness and, as an administrator, inspect non-secret runtime metadata. Open `/help` for role-aware workflow guidance. These pages offer no password or server-settings mutation. See [Settings and Help](../docs/frontend/SETTINGS_AND_HELP.md).

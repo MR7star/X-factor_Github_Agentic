@@ -134,3 +134,7 @@ Customer, assigned approver and administrator users can now open the Verificatio
 ## F9.3 audit parity
 
 All three roles can inspect audit events for an execution within their backend-enforced scope. The Center supports paged execution discovery and local event filtering. A global audit inventory, event export, and audit mutation controls remain unavailable. See [Audit Center](AUDIT_CENTER.md).
+
+## F10 settings and help parity
+
+All roles can review authenticated identity, switch the existing local theme preference, check database readiness, sign out, and read role-aware help. Only administrators request the existing runtime metadata. Account edits, password changes, and server settings persistence remain unavailable. See [Settings and Help](SETTINGS_AND_HELP.md).

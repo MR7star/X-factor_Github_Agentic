@@ -163,3 +163,7 @@ Run the verification component tests and the complete serial Playwright suite ag
 ## F9.3 audit tests
 
 Run focused audit component tests and the isolated audit browser spec against the migrated temporary history fixture. The browser submits, approves and resumes a fictional replacement to obtain actual ordered events, checks role and assignment scope, local request counts and responsive layouts, and uses no production verifier or schema change. See [Audit Center](AUDIT_CENTER.md); ignored captures are in `web/test-results/f9.3/`.
+
+## F10 settings and help tests
+
+Run focused Settings/Help component tests and the isolated regular-bundle browser spec. Verify local theme preference across reload and new login, role-specific help, admin-only runtime GET, readiness status, account switching, no settings business POST, and five responsive widths. See [Settings and Help](SETTINGS_AND_HELP.md); ignored captures are in `web/test-results/f10/`.

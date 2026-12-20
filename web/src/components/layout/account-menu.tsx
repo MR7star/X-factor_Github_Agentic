@@ -1,4 +1,4 @@
-import { ChevronDown, LogOut, UserRound } from "lucide-react";
+import { ChevronDown, CircleHelp, LogOut, Settings, UserRound } from "lucide-react";
 import { Link } from "react-router";
 import type { AuthenticatedAccount } from "@/api/auth";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,18 @@ export function AccountMenu({ account }: { account: AuthenticatedAccount }) {
           <Link to={accountDetails.route}>
             <UserRound aria-hidden="true" className="size-4" />
             {accountDetails.label}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="min-h-10 gap-2">
+          <Link to="/settings">
+            <Settings aria-hidden="true" className="size-4" />
+            Settings
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="min-h-10 gap-2">
+          <Link to="/help">
+            <CircleHelp aria-hidden="true" className="size-4" />
+            Help
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem className="min-h-10 gap-2" onSelect={() => void logout()}>

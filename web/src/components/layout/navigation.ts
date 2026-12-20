@@ -400,8 +400,8 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     icon: "Settings",
     group: "Preferences",
     roles: everyone,
-    availability: "unsupported",
-    description: "No account or application settings API is available.",
+    availability: "available",
+    description: "Review your account, appearance preference and service readiness.",
   },
   {
     id: "help",
@@ -411,8 +411,8 @@ export const navigationRegistry: readonly NavigationEntry[] = [
     icon: "CircleHelp",
     group: "Preferences",
     roles: everyone,
-    availability: "unsupported",
-    description: "Help content has not been implemented.",
+    availability: "available",
+    description: "Read role-aware guidance for supported workspaces and outcomes.",
   },
   {
     id: "runtime",

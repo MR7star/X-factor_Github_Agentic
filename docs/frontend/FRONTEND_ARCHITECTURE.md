@@ -218,3 +218,7 @@ The lazy `/verification` route reuses the execution page query for discovery and
 ## F9.3 audit center
 
 The lazy `/audit` route reuses the authorized execution page and F7.2 session-scoped audit trace query. It reads only a selected execution, keeps sequence order, filters loaded events locally, and evicts protected execution queries after scope loss. See [Audit Center](AUDIT_CENTER.md).
+
+## F10 settings and help
+
+The lazy Settings and Help routes use current authenticated identity and role. Settings shares the existing local theme preference and session-scoped readiness/runtime queries; only administrators enable the runtime query. Help has static role-aware guidance and makes no data request. See [Settings and Help](SETTINGS_AND_HELP.md).

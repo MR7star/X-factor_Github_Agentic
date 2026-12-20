@@ -160,3 +160,7 @@ The Center reuses the responsive record table and mobile cards for execution dis
 ## Execution Audit Center
 
 The Center uses the same responsive discovery table and mobile cards, followed by a sequence-ordered event timeline. Text categories distinguish attempted and committed operations, tool events, approvals, recovery and verification. Event details expose only supported metadata. See [Audit Center](AUDIT_CENTER.md).
+
+## Settings and Help
+
+Settings presents role-aware identity, existing appearance choices, readiness and administrator runtime information in responsive panels. Help uses concise role-specific guidance and links only to available workspaces. The account menu and sidebar expose both routes. See [Settings and Help](SETTINGS_AND_HELP.md).
