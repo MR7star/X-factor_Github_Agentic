@@ -1,5 +1,7 @@
 # Proposed React Frontend Architecture
 
+F12 makes React the primary frontend. The old Streamlit container described in historical migration decisions below has been replaced by a Node build and Nginx static runtime; `app.py` and `frontend/` remain deprecated legacy test fixtures. See [Deployment](../DEPLOYMENT.md) for current commands and verification status.
+
 F11.2 regenerated typed audit and verification contracts. The evidence adapters render only supported public fields, including exact refund amount strings. See [Security Assessment](../SECURITY_ASSESSMENT.md).
 
 ## Decision: a separate `web/` application
@@ -139,7 +141,7 @@ There is no current CORS middleware. For Vite development, configure a proxy suc
 
 Use HTTPS in production; terminate TLS at a trusted proxy, set secure headers/CSP, do not expose secrets in static assets, and ensure proxy logs redact authorization headers and request bodies. FastAPI owns database, FAISS index, and provider secrets. Static frontend receives only public API base URL and display-safe runtime data.
 
-Docker migration proposal: build frontend in a Node builder stage, copy static output into an unprivileged static web server/reverse proxy, proxy API to preserved FastAPI service, persist SQLite and FAISS volumes separately, use `/health/ready` for backend readiness and static health for web, preserve non-root execution, and make startup ordering readiness-based. The present `Dockerfile.frontend` is Python Streamlit and must remain until parity gates pass. Docker and CI are planned; their actual runtime status is not verified here.
+The F12 Docker configuration builds React in a Node stage, copies static output into a non-root Nginx runtime, proxies API traffic to the preserved FastAPI service, persists SQLite and FAISS in separate volumes, and starts the frontend after backend readiness. Actual image and runtime validation is recorded in [Deployment](../DEPLOYMENT.md); this historical proposal is no longer the active Compose architecture.
 
 ## F3.3 interaction infrastructure
 

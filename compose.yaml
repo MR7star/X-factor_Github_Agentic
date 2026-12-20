@@ -4,17 +4,29 @@ services:
       context: .
       dockerfile: Dockerfile.backend
     environment:
-      APP_ENV: ${APP_ENV:-production}
+      APP_ENV: production
+      DEBUG: "false"
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: sqlite:////data/xfactor.db
       AUTH_SIGNING_KEY: ${AUTH_SIGNING_KEY:?Set a unique AUTH_SIGNING_KEY of at least 32 characters}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
       EXECUTION_MODE: ${EXECUTION_MODE:-DEMO}
+      AI_PROVIDER: ${AI_PROVIDER:-openai}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
       OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
+      GEMINI_EMBEDDING_DIMENSION: ${GEMINI_EMBEDDING_DIMENSION:-768}
+      GEMINI_MAX_OUTPUT_TOKENS: ${GEMINI_MAX_OUTPUT_TOKENS:-4096}
       POLICY_DOCUMENT_DIRECTORY: /app/backend/policies
       POLICY_INDEX_DIRECTORY: /indexes/policy-index
+      APPROVAL_EXPIRY_MINUTES: ${APPROVAL_EXPIRY_MINUTES:-60}
+      AGENT_MAX_RETRIES: ${AGENT_MAX_RETRIES:-2}
+      AGENT_MAX_RECOVERY_ATTEMPTS: ${AGENT_MAX_RECOVERY_ATTEMPTS:-4}
+      MAX_REQUEST_BODY_BYTES: ${MAX_REQUEST_BODY_BYTES:-1048576}
     volumes:
       - enterprise-data:/data
       - policy-index:/indexes
@@ -25,7 +37,7 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"]
       interval: 20s
       timeout: 3s
-      start_period: 20s
+      start_period: 90s
       retries: 3
     restart: unless-stopped
 
@@ -33,20 +45,19 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.frontend
-    environment:
-      API_BASE_URL: http://backend:8000
     ports:
-      - "127.0.0.1:${STREAMLIT_PORT:-8501}:8501"
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
     networks:
       - application
+      - outbound
     depends_on:
       backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=2)"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 20s
       timeout: 3s
-      start_period: 20s
+      start_period: 10s
       retries: 3
     restart: unless-stopped
 

@@ -8,8 +8,8 @@ The isolated full workflow, transaction effects and limitations are recorded in 
 
 ```mermaid
 flowchart TB
-    Browser[User browser] --> Streamlit[Streamlit pages]
-    Streamlit -->|HTTP only| FastAPI[FastAPI /api/v1]
+    Browser[User browser] --> Proxy[React assets and Nginx same-origin proxy]
+    Proxy -->|HTTP /api/v1| FastAPI[FastAPI /api/v1]
     FastAPI --> Authentication[JWT account and role resolution]
     Authentication --> Services[Agent, approval, resource, audit services]
     Services --> Graph[LangGraph bounded state machine]
@@ -31,7 +31,11 @@ flowchart TB
     Audit[Audit query service] --> SQLite
 ```
 
-`app.py` owns Streamlit page navigation and login presentation. `frontend/api.py` is a standard-library HTTP client; frontend modules do not import SQLAlchemy or agent internals. FastAPI route modules validate transport data, derive the caller from a signed token, apply role and tenant checks, and delegate work. Agent code only receives a `TrustedCustomerContext` built from the authenticated account. Tool schemas are strict and use an allowlist. Enterprise services own business rules and transaction boundaries. The audit and verification modules independently query persisted outcomes.
+`web/` owns the primary React role workspaces. Nginx serves its production bundle and proxies same-origin `/api/v1` and `/health` to FastAPI. The backend is not published to the host in Compose. The earlier `app.py` and `frontend/` Streamlit implementation is deprecated and retained for existing tests; it is not part of the primary runtime image. FastAPI route modules validate transport data, derive the caller from a signed token, apply role and tenant checks, and delegate work. Agent code only receives a `TrustedCustomerContext` built from the authenticated account. Tool schemas are strict and use an allowlist. Enterprise services own business rules and transaction boundaries. The audit and verification modules independently query persisted outcomes.
+
+## Release initialization and ownership
+
+The backend entrypoint applies Alembic revisions before serving requests. In DEMO mode it idempotently inserts missing fictional enterprise records and initializes a new fake-embedding policy corpus/index. On subsequent starts it validates an existing index against SQLite and refuses implicit repair of stale or incomplete policy data. Login accounts are provisioned separately with operator-entered passwords and explicit customer/approver scope. SQLite and FAISS use separate named volumes; the single backend process owns migrations, writes, checkpoint leases and the in-process login limiter. Compose publishes only the React proxy on a loopback host port. The isolated container runtime and packaged DEMO replacement were verified locally; see [deployment](DEPLOYMENT.md) for the tested configuration and remaining production limits.
 
 ## Execution and transaction boundaries
 
@@ -75,7 +79,7 @@ Policy documents and embeddings live in SQLite. FAISS generations are atomic and
 
 ## Legacy application boundary
 
-`main.py`, `agent/`, and `tools/` contain the original hackathon CLI implementation and its deterministic simulated workflow. They are kept intact as a separate demonstration. The current authenticated application lives under `backend/app/` and `frontend/`; the legacy CLI is not the web application's runtime path.
+`main.py`, `agent/`, and `tools/` contain the original hackathon CLI implementation and its deterministic simulated workflow. They are kept intact as a separate demonstration. The current authenticated application lives under `backend/app/` and `web/`; the legacy CLI is not the web application's runtime path.
 
 ## Operational limits
 

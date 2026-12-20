@@ -8,16 +8,17 @@ RUN addgroup --system xfactor && adduser --system --ingroup xfactor --home /app 
 WORKDIR /app
 
 COPY requirements-backend.lock ./requirements-backend.lock
-RUN python -m pip install --no-cache-dir --prefer-binary --require-hashes -r requirements-backend.lock
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -m pip install --prefer-binary --require-hashes -r requirements-backend.lock
 
 COPY alembic.ini ./alembic.ini
 COPY alembic ./alembic
 COPY backend ./backend
+COPY docker/backend-entrypoint.sh ./docker/backend-entrypoint.sh
 RUN mkdir -p /data /indexes && chown -R xfactor:xfactor /app /data /indexes
 
-VOLUME ["/data", "/indexes"]
 USER xfactor
 EXPOSE 8000
 HEALTHCHECK --interval=20s --timeout=3s --start-period=20s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"
-CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "/app/docker/backend-entrypoint.sh"]

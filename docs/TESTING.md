@@ -1,5 +1,11 @@
 # Testing and coverage
 
+## F12 packaged DEMO verification
+
+F12 added `backend/tests/test_release_policy_init.py` for first-run initialization, restart validation and refusal to overwrite incomplete policy data. The packaged smoke uses `node web/scripts/verify-packaged.mjs` against an **isolated** `xfactor-f12-<8 hex>` Compose project with a temporary environment file and fresh named volumes. It provisions random fictional credentials, exercises customer submission, assigned approval and explicit customer resume through the packaged React origin, then checks one persisted replacement, stock deltas, independent verification, audit evidence, role denials, headers, same-origin requests and logout. It writes ignored screenshots to `web/test-results/f12/`. Never point this script at an existing project containing data; account provisioning and the replacement are intentional mutations of its isolated DEMO volumes.
+
+The complete pre-F12 regression baseline was 262 backend, 251 frontend unit and 78 two-shard browser tests. F12 changed release infrastructure and policy initialization rather than the existing application workflows, so fresh F12 acceptance uses focused policy tests, frontend static checks, the packaged browser flow, Docker restart, and the existing CLI. The local container checks do not establish a passing GitHub-hosted CI run or genuine provider connectivity.
+
 F11.2 HTTP evidence-disclosure regressions use a migrated temporary database and assert serialized responses across authorized and denied scopes. See `backend/tests/test_evidence_transport.py` and [Security Assessment](SECURITY_ASSESSMENT.md).
 
 Run `cd web; npx playwright test e2e/zz-phase-b-workflow.spec.ts --workers=1` for the dedicated browser-driven replacement/refund and verifier-failure flow. It creates temporary migrated SQLite and FAISS files. The broader test results and scope are in [End-to-end Verification](END_TO_END_VERIFICATION.md).
@@ -43,7 +49,7 @@ No migration or database index is introduced. The recorded isolated SQLite query
 
 ## CI
 
-`.github/workflows/ci.yml` installs Python 3.12, checks dependency consistency and Python compilation, runs pytest with coverage reporting, verifies Alembic upgrades/check/downgrade/re-upgrade against `/tmp` SQLite, and builds both Docker images. The workflow requires no OpenAI API key. It has not been run on GitHub from this local task; a local YAML parse or image build is not a remote CI result.
+`.github/workflows/ci.yml` installs Python 3.12, checks dependency consistency and Python compilation, runs pytest with coverage reporting, verifies Alembic upgrades/check/downgrade/re-upgrade against `/tmp` SQLite, checks the React unit/build/contract gates, runs two serial Playwright shards, and builds both Docker images before an isolated packaged DEMO smoke. It uses fake embeddings and needs no OpenAI or Gemini API key. It has not been run on GitHub from this local task; a local YAML parse or image build is not a remote CI result.
 
 ## Development database protection
 

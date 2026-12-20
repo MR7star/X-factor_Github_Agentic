@@ -32,3 +32,11 @@ backend/tests/
 docs/
 README.md
 image-*
+web/node_modules/
+web/dist/
+web/coverage/
+web/test-results/
+web/playwright-report/
+web/.vite/
+web/.env*
+!web/.env.example

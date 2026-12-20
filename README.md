@@ -1,134 +1,84 @@
-# X-Factor — Autonomous Enterprise Resolution Agent
+# X-Factor
 
-X-Factor is a Python application that helps customer support teams resolve routine order, inventory, payment, and refund questions. A bounded agent can gather enterprise facts, search versioned policy, request trusted human approval for a simulated mutation, resume from a persisted checkpoint, and independently verify the recorded outcome.
+X-Factor is an autonomous enterprise resolution agent for customer order, inventory and payment issues. It brings investigation, policy retrieval, controlled enterprise tools, human approval and independent verification into one role-aware application. The React workspace is the primary frontend; FastAPI owns every business decision and data access check.
 
-> **Demonstration project:** refund and replacement operations update a local simulated ledger and inventory. The application does not move money, ship goods, or provide production-scale service guarantees.
+Customer support issues often cross several systems. A replacement needs an eligible order, policy support, available stock and approval before inventory changes. X-Factor records those steps and exposes the result to the customer, assigned approver and administrator. Financial actions in this repository are **simulated database operations**, not payment settlement.
 
-## The problem
+## What it does
 
-Support agents often need to combine customer and order records with policy guidance, approval workflows, and proof that an action actually completed. X-Factor demonstrates these boundaries in one inspectable application with durable execution history.
-
-## Capabilities
-
-- FastAPI API with bearer authentication and `CUSTOMER`, `APPROVER`, and `ADMIN` roles.
-- Streamlit dashboard that communicates with the API over HTTP.
-- LangGraph workflow with bounded iterations, tool calls, retries, and execution time.
-- Allowlisted enterprise read tools and narrowly scoped simulated refund/replacement tools.
-- Versioned policy ingestion and FAISS retrieval with stale/corrupt index detection.
-- Human approval bound to an immutable operation payload and policy references.
-- SQLite checkpoints, idempotency keys, recovery leases, and append-only audit events.
-- Independent verification against persisted payment, refund, inventory, and replacement rows.
-- Original hackathon command-line demonstration preserved as `python main.py`.
+- Customer resolution requests run through a bounded LangGraph workflow. DEMO mode uses deterministic reasoning; LIVE mode can select OpenAI or Gemini when separately configured and verified.
+- Policy ingestion stores source documents and embeddings in SQLite, then publishes a compatibility-checked FAISS index. Retrieval is evidence for the agent, never an authorization grant.
+- Enterprise tools read scoped records and propose replacement reservations or simulated refunds. The server validates identity, ownership, arguments, current state and approval payloads.
+- Human approval pauses a sensitive operation. An assigned approver or administrator decides; the owning customer explicitly resumes. Approval alone does not execute or verify an operation.
+- SQLite persists executions, checkpoints, leases, idempotency keys, audit events and independent verification attempts. Recovery avoids replaying committed effects under the tested single-node behavior.
+- React provides customer, approver and administrator dashboards, resource explorers, Execution History, Human Approval Center, Verification Center, Audit Center, Settings and Help.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    User[Customer or approver] --> UI[Streamlit dashboard]
-    UI -->|HTTP bearer token| API[FastAPI application]
-    API --> Auth[Authentication and scope checks]
-    API --> Agent[Bounded LangGraph execution]
-    Agent --> Model[Demo provider or OpenAI provider]
-    Agent --> Tools[Allowlisted enterprise tools]
-    Agent --> Policy[Policy search service]
-    Policy --> FAISS[Local FAISS index]
-    Policy --> DB[(SQLite: documents and embeddings)]
-    Tools --> Services[Order, payment, inventory services]
-    Services --> DB
-    Agent --> Approval[Trusted approval service]
-    Approval --> DB
-    Agent --> Verify[Independent verification]
-    Verify --> DB
-    API --> Audit[Audit and verification queries]
-    Audit --> DB
+    Browser[Browser] --> Nginx[React assets and same-origin proxy]
+    Nginx --> API[FastAPI]
+    API --> DB[(SQLite)]
+    API --> Agent[LangGraph]
+    Agent --> Tools[Enterprise tools]
+    Agent --> RAG[Policy retrieval]
+    RAG --> DB
+    RAG --> FAISS[(FAISS index)]
+    Agent --> Provider[DEMO or configured LIVE provider]
 ```
 
-The browser-facing application never opens the SQLite database. FastAPI builds trusted customer and approver contexts from the authenticated account; model output cannot set account identity, role, approval, or customer scope. See [Architecture](docs/ARCHITECTURE.md) for component responsibilities and the database relationship diagram.
+Only the React proxy is published to the host by Compose. The backend, database volume and policy index volume remain on the application network. See [architecture](docs/ARCHITECTURE.md) and [deployment](docs/DEPLOYMENT.md).
 
-## Agent workflow
+## Repository
 
-1. Validate the request and trusted customer context.
-2. Ask the configured provider for a decision using the allowlisted tool schemas.
-3. Validate each proposed call and enforce tool, time, iteration, and retry limits.
-4. For mutations, check machine-enforced eligibility and require applicable policy evidence.
-5. Persist an exact approval request; an authorized approver approves or rejects it.
-6. Resume through a lease, execute with a transaction and idempotency key, then verify in an independent database session.
-7. Persist the final state and audit timeline. Missing or contradictory evidence does not produce a verified success.
+| Path | Purpose |
+| --- | --- |
+| `backend/app/` | FastAPI, agent, enterprise services, authorization, policy and audit |
+| `backend/seed_demo.py`, `backend/policy_ingest.py` | Fictional data and explicit policy ingestion |
+| `alembic/` | Database migrations |
+| `web/` | React application and browser tests |
+| `docker/`, `Dockerfile.*`, `compose.yaml` | Local release packaging and proxy |
+| `agent/`, `tools/`, `main.py` | Preserved original hackathon CLI |
+| `frontend/`, `app.py` | Deprecated Streamlit interface retained for legacy tests |
 
-Retrieved policy is reference evidence, not authority. Prompt injection defenses reduce risk; they do not establish comprehensive prompt-injection immunity.
+## Prerequisites
 
-## Technology
+For Compose: Docker Desktop with a running Linux container engine and Docker Compose. For local development: Python 3.12, Node.js 22.22 or newer, npm and a Chromium browser for Playwright. F12 built and exercised both containers in an isolated local Compose project; this does not establish internet-facing production readiness.
 
-Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic, SQLite, LangGraph, OpenAI SDK, FAISS CPU, Streamlit, Pytest, and pytest-cov.
+## Quick start: local DEMO with Compose
 
-## Repository map
+From the repository root in PowerShell, supply a unique secret in your current session and use a distinct Compose project name. Do not place passwords or provider keys in this repository.
 
-```text
-backend/app/api/        HTTP routes, request schemas, authentication boundary
-backend/app/agent/      Agent graph, provider adapters, durable execution and approval
-backend/app/tools/      Allowlisted enterprise tool catalog
-backend/app/services/   Transactional order, payment, inventory and replacement services
-backend/app/policy/     Policy parsing, embeddings, ingestion and FAISS search
-backend/app/verification/ Independent persisted-outcome checks
-backend/app/audit/      Sanitized append-only event history
-backend/app/models/     SQLAlchemy entities and constraints
-frontend/               Streamlit pages and HTTP-only API client
-alembic/                Database migrations
-backend/tests/          Isolated SQLite unit, integration and application tests
-docs/                   Architecture, API, security, deployment, demo and test guides
-main.py                 Original standalone hackathon CLI
+```powershell
+$env:AUTH_SIGNING_KEY = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+$env:EXECUTION_MODE = "DEMO"
+docker compose -p xfactor-demo build
+docker compose -p xfactor-demo up -d
+docker compose -p xfactor-demo ps
 ```
 
-## Persistence
+The backend startup applies Alembic migrations, inserts missing fictional enterprise records and initializes a **fresh** DEMO policy index with fake embeddings. A restart validates an existing index; it refuses to overwrite an incomplete, stale or incompatible one. Startup never creates login accounts. Provision them interactively after the backend is healthy:
 
-The default local URL is `sqlite:///./data/xfactor.db`. SQLAlchemy enables SQLite foreign keys for every connection. Money is stored as integer minor units and converted through `Decimal`; timestamps are UTC. Alembic is the schema source of truth; the application does not call `metadata.create_all()` to install its schema.
+```powershell
+$customerIds = (docker compose -p xfactor-demo exec -T backend python -c "from backend.seed_demo import DEMO_CUSTOMER_IDS; print(*DEMO_CUSTOMER_IDS)") -split '\s+'
+$riverId, $averyId = $customerIds[0], $customerIds[1]
+docker compose -p xfactor-demo exec backend python -m backend.provision_account --email river@example.test --role CUSTOMER --customer-id $riverId
+docker compose -p xfactor-demo exec backend python -m backend.provision_account --email avery@example.test --role CUSTOMER --customer-id $averyId
+docker compose -p xfactor-demo exec backend python -m backend.provision_account --email reviewer@example.test --role APPROVER --scope-customer-id $riverId --scope-customer-id $averyId
+docker compose -p xfactor-demo exec backend python -m backend.provision_account --email admin@example.test --role ADMIN
+```
 
-The core business graph is `Customer → Order → OrderItem → Product`, with `Order → Payment → Refund`, and `Product + Warehouse → Inventory`. Durable executions own approvals, audit events, and verification results. See the [ER diagram](docs/ARCHITECTURE.md#database-relationships).
+The provisioner prompts for passwords without echoing them. The example identities are local fictional accounts, never production credentials. Open `http://127.0.0.1:8080`, then check `http://127.0.0.1:8080/health` and `/health/ready`. The host port can be changed with `WEB_PORT`. For an isolated release verification use a different project name and never attach an existing development volume. See [deployment](docs/DEPLOYMENT.md) for initialization, logs, shutdown and recovery.
 
-## Enterprise tools
-
-The model can propose these validated tools: `get_customer_details`, `get_customer_orders`, `get_order_details`, `get_order_status`, `get_order_payments`, `check_inventory`, `get_payment_details`, `get_refundable_amount`, `search_enterprise_policy`, `process_refund`, and `process_replacement`. Customer identity is injected by the API. The mutation tools require trusted approval and server-side eligibility checks. Internal inventory reserve/release helpers are not exposed to the model. Full API/tool details are in [API reference](docs/API.md).
-
-## Policy intelligence
-
-Markdown and text policies are parsed into versioned chunks, embedded in batches, stored with source metadata in SQLite, and published to an atomic FAISS index generation. Retrieval validates the index checksum, embedding model, chunk mapping, and source fingerprint before returning evidence. The deterministic fake embedding provider is for tests and demonstrations only. Live mode does not silently substitute it when an OpenAI provider or index is missing.
-
-## Approvals, recovery, verification, and audit
-
-An approval binds an execution, customer, operation, resource, quantity or amount, evidence references, and payload hash. Approval is single-use and does not itself execute the operation. Resume leases prevent two workers from claiming one checkpoint at once. Database transactions and business idempotency keys prevent duplicate refunds and replacement reservations on retries. Independent checks query persisted records after a mutation. Audit events use per-execution sequence numbers and omit request prompts, credentials, and raw provider reasoning.
-
-## Authentication and permissions
-
-Passwords use Argon2id. The API issues short-lived HS256 JWTs with required issuer, audience, subject, issued-at, expiry, and account token-version claims. Protected routes reload the active account and compare its token version. Logout increments that version, invalidating all existing sessions for the account. Login failures are throttled by client address and a hashed normalized account identifier. Customer records and approver assignments constrain data access; an approver cannot decide their own execution.
-
-Login throttling is process-local and therefore only appropriate for a single application process. Token invalidation uses a per-user version and is also account-wide. See the [security model and limitations](docs/SECURITY.md).
-
-## API overview
-
-| Area | Routes |
-|---|---|
-| Health | `GET /health`, `GET /health/ready` |
-| Authentication | `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` |
-| Executions | `POST /api/v1/executions`, `GET /api/v1/executions`, `GET /api/v1/executions/{id}`, `POST /api/v1/executions/{id}/resume`, `POST /api/v1/executions/{id}/cancel` |
-| Approvals | `GET /api/v1/approvals`, `GET /api/v1/approvals/{id}`, `POST /api/v1/approvals/{id}/approve`, `POST /api/v1/approvals/{id}/reject` |
-| Enterprise data | `/api/v1/resources/*` |
-| Policy | `/api/v1/policy/readiness`, `/documents`, `/search` |
-| Audit and verification | `GET /api/v1/audit/executions/{id}`, `GET /api/v1/verification/executions/{id}` |
-| Dashboard | `GET /api/v1/dashboard/summary` |
-
-Protected routes require `Authorization: Bearer <token>`. `POST /api/v1/executions` accepts `Idempotency-Key`; replaying the same request returns the original execution, while reusing the key for different content returns `409`. See [API usage examples](docs/API.md).
-
-## Local setup
-
-Use Python 3.12 and run commands from the repository root. The editable install config is explicit about the intended packages (including the legacy CLI modules).
+## Local development
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install --require-hashes -r requirements.lock
 python -m pip install --no-deps -e .
-Copy-Item .env.example .env
+npm --prefix web ci
 $env:EXECUTION_MODE = "DEMO"
 $env:AUTH_SIGNING_KEY = (python -c "import secrets; print(secrets.token_urlsafe(48))")
 python -m alembic upgrade head
@@ -136,99 +86,18 @@ python -m backend.seed_demo
 python -m backend.policy_ingest --provider fake
 ```
 
-Provision a customer and an approver using fictional seeded customer IDs. Provisioning prompts without echoing passwords when `--password` is omitted:
+Run `uvicorn backend.app.main:app --reload --port 8000` and `npm --prefix web run dev` in separate terminals. The Vite development proxy serves same-origin `/api` and `/health` requests. For the original CLI, run `python main.py`; it is independent of the React application.
 
-```powershell
-$riverId = python -c "from backend.seed_demo import DEMO_CUSTOMER_IDS; print(DEMO_CUSTOMER_IDS[0])"
-$averyId = python -c "from backend.seed_demo import DEMO_CUSTOMER_IDS; print(DEMO_CUSTOMER_IDS[1])"
-python -m backend.provision_account --email river@example.test --role CUSTOMER --customer-id $riverId
-python -m backend.provision_account --email reviewer@example.test --role APPROVER --scope-customer-id $riverId --scope-customer-id $averyId
-```
+## Demonstration
 
-Start the backend and dashboard in separate terminals, with the same database, signing key, and execution mode:
+Sign in as River, submit `A damaged product needs replacement on DEMO-ORDER-REPLACE.`, and inspect the paused execution. Sign in as the assigned reviewer, inspect and approve its exact recorded operation, then sign back in as River and explicitly resume. Confirm the replacement, inventory change, independent verification attempt, Execution History and Audit Center. The separate `DEMO-ORDER-OOS` scenario can follow the simulated refund path. Follow the [demonstration guide](docs/DEMO_GUIDE.md); policy and approval rules still determine actual outcomes.
 
-```powershell
-uvicorn backend.app.main:app --reload --port 8000
-```
+## DEMO and optional LIVE configuration
 
-```powershell
-$env:API_BASE_URL = "http://127.0.0.1:8000"
-streamlit run app.py
-```
+DEMO uses fictional records, fake embeddings and deterministic reasoning without an external AI key. LIVE requires a selected reasoning and embedding provider, valid credentials, a compatible separately initialized index and additional operational review. OpenAI and Gemini support are implemented, but genuine provider connectivity was **not** verified in F12. Neither mode performs real payment settlement. Use [`.env.example`](.env.example) and the [deployment guide](docs/DEPLOYMENT.md) for supported server variables. Keep credentials out of browser assets and Git.
 
-Open `http://localhost:8501`. Never commit `.env`, generated keys, account passwords, or real customer data.
+## Testing and security
 
-## Docker Compose
+The latest complete pre-F12 baseline was **262 backend tests**, **251 frontend unit tests** and **78 browser cases** across two serial shards. F12 additionally verified a packaged DEMO replacement through React and Compose with persisted inventory, verification and audit evidence; see [testing](docs/TESTING.md) and [deployment](docs/DEPLOYMENT.md). The application enforces server-side role scope, exact monetary storage and explicit approval. The proxy adds browser security headers, but local HTTP is not TLS. SQLite concurrency, in-process login throttling, prompt injection resistance, production monitoring, backup/restore and formal accessibility assessment need further validation. See [security assessment](docs/SECURITY_ASSESSMENT.md).
 
-Set a unique secret in the environment; Compose has no default password or privileged account:
-
-```powershell
-$env:AUTH_SIGNING_KEY = (python -c "import secrets; print(secrets.token_urlsafe(48))")
-$env:EXECUTION_MODE = "DEMO"
-docker compose build
-docker compose up -d
-docker compose exec backend python -m alembic upgrade head
-docker compose exec backend python -m backend.seed_demo
-docker compose exec backend python -m backend.policy_ingest --provider fake
-```
-
-Provision accounts interactively inside the backend container; replace the placeholder IDs with the seeded UUIDs printed by the helper commands in [deployment guide](docs/DEPLOYMENT.md):
-
-```powershell
-docker compose exec backend python -m backend.provision_account --email river@example.test --role CUSTOMER --customer-id <customer-uuid>
-docker compose exec backend python -m backend.provision_account --email reviewer@example.test --role APPROVER --scope-customer-id <customer-uuid>
-```
-
-The UI is published only on `127.0.0.1:8501`; the backend is reachable on the Compose network and has no published host port. SQLite and FAISS data use named persistent volumes. See [deployment and troubleshooting](docs/DEPLOYMENT.md).
-
-## Demo and live modes
-
-`EXECUTION_MODE=DEMO` selects deterministic reasoning and fake embeddings. In `LIVE`, `AI_PROVIDER` and `EMBEDDING_PROVIDER` independently select OpenAI or Gemini. Gemini uses the official `google-genai` SDK, manual tool calls, and configurable `GEMINI_MODEL`/`GEMINI_EMBEDDING_MODEL`. Verified defaults are `gemini-4-hydrogen` and `gemini-embedding-001` at 768 dimensions. See [Gemini setup](docs/DEPLOYMENT.md#gemini-configuration).
-
-For Gemini, use a separate `DATABASE_URL=sqlite:///./data/xfactor-gemini.db` and `POLICY_INDEX_DIRECTORY=./data/policy-index-gemini`, then run `python -m backend.policy_ingest --provider gemini`. Ingestion/rebuild reject incompatible embedding spaces. No automatic ingestion occurs at startup.
-
-No live OpenAI or Gemini requests were made during this integration. Mocked tests verify the Gemini adapter; genuine live connectivity remains pending an explicitly approved smoke run. The smoke command requires `--confirm-live`, enforces call/input budgets, and uses temporary fictional data. Google documents different data handling for Gemini Free-tier use; Free-tier content may be used to improve its products. Both modes mutate only the simulated enterprise database.
-
-## End-to-end demonstration
-
-With the local setup complete, sign in as the customer. In the resolution workspace, request a replacement for `DEMO-ORDER-REPLACE`; the run should pause for trusted approval. Sign out, sign in as the assigned approver, and decide the request. Sign back in as the customer, resume the approved operation, then open Verification & audit. Confirm the operation is completed, the independent result is verified, and the audit includes the approval, operation, and verification events. The `DEMO-ORDER-OOS` scenario exercises a separate refund approval path.
-
-## Tests and coverage
-
-Run the complete suite and a backend coverage report:
-
-```powershell
-python -m pytest
-python -m pytest --cov=backend.app --cov-report=term-missing --cov-report=html --cov-report=xml
-```
-
-The suite uses temporary SQLite databases and fake providers; it does not require OpenAI credentials or write to the configured development database. The verified Stage 9 run completed **178 tests with 89% backend application coverage**. See the [testing guide](docs/TESTING.md) for interpretation and the [release audit](docs/PROJECT_AUDIT.md) for measured timings and remaining unverified checks.
-
-## Security considerations
-
-Set `AUTH_SIGNING_KEY` to a unique random value of at least 32 characters. Production mode refuses a missing key; recognized placeholders and test-only key strings are rejected outside `APP_ENV=test`. Bind the Streamlit frontend to a trusted network and place a TLS-terminating reverse proxy in front of public deployments. The built-in login limiter and SQLite are single-node mechanisms. Do not treat retrieved policy text or model decisions as authorization. Review [trust boundaries](docs/SECURITY.md) before deployment.
-
-## Known limitations
-
-- SQLite serializes writers; this design is for local and single-node demonstrations, not multi-host production traffic.
-- Login rate limiting is in memory per process; multiple workers do not share counters.
-- Bearer tokens are stateless; logout/account invalidation increments the account-wide token version. There is no per-device session list or refresh-token flow.
-- Agent runs are synchronous from the API request; long provider latency occupies a request worker.
-- Simulated refund and inventory records do not integrate with real payment or shipping systems.
-- No live OpenAI smoke test was possible without configured credentials.
-- Docker is not installed in the current development environment; image and runtime validation remain pending. The CI workflow builds both images on GitHub-hosted runners.
-- Local benchmark measurements are for one machine and fake providers only; they are not production performance claims.
-
-## Future improvements
-
-Replace SQLite with a server database only when deployment scale requires it; add a shared job worker and distributed rate limiter; add managed secrets and session controls; test a live AI path under explicit cost limits; and deploy behind monitored TLS infrastructure. Any database change should retain tenant scopes, exact integer money, audit integrity, idempotency, and approval consumption boundaries.
-
-## Legacy command-line demo
-
-The original standalone example remains independent of the current authenticated FastAPI/Streamlit application:
-
-```powershell
-python main.py
-```
-
-It runs its original six-step mocked out-of-stock and refund-fallback demonstration.
+Streamlit remains only as deprecated legacy code because existing backend tests still exercise it. It is absent from the primary Compose runtime and the project’s core runtime dependency list. Future work may remove it after those tests are migrated; no new implementation stage is included here.

@@ -6,7 +6,7 @@ pydantic>=2.0
 pydantic-settings>=2.0
 python-dotenv
 fastapi>=0.115.0
-uvicorn[standard]>=0.30.0
+uvicorn>=0.30.0
 SQLAlchemy>=2.0.0,<3
 alembic>=1.13.0
 faiss-cpu>=1.11.0,<2

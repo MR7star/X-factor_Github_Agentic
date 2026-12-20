@@ -6,28 +6,7 @@
     <meta name="theme-color" content="#101318" />
     <meta name="description" content="X-Factor Enterprise Resolution Platform" />
     <title>X-Factor | Enterprise Resolution Platform</title>
-    <script>
-      (() => {
-        try {
-          const preference = localStorage.getItem("xfactor-theme");
-          const theme = ["light", "dark", "system"].includes(preference) ? preference : "dark";
-          const resolved =
-            theme === "system"
-              ? matchMedia("(prefers-color-scheme: dark)").matches
-                ? "dark"
-                : "light"
-              : theme;
-          document.documentElement.dataset.theme = resolved;
-          document.documentElement.dataset.themePreference = theme;
-          document
-            .querySelector('meta[name="theme-color"]')
-            ?.setAttribute("content", resolved === "dark" ? "#101318" : "#f5f7fa");
-        } catch {
-          document.documentElement.dataset.theme = "dark";
-          document.documentElement.dataset.themePreference = "dark";
-        }
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>
