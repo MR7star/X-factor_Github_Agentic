@@ -167,3 +167,7 @@ Run focused audit component tests and the isolated audit browser spec against th
 ## F10 settings and help tests
 
 Run focused Settings/Help component tests and the isolated regular-bundle browser spec. Verify local theme preference across reload and new login, role-specific help, admin-only runtime GET, readiness status, account switching, no settings business POST, and five responsive widths. See [Settings and Help](SETTINGS_AND_HELP.md); ignored captures are in `web/test-results/f10/`.
+
+## F11.1 visual acceptance
+
+Build the frontend and run `npx playwright test e2e/zz-visual-polish.spec.ts --workers=1` from `web`. This test starts an isolated migrated backend and regular release preview, performs a fictional approval/resume workflow, and captures 25 ignored screenshots across roles and mobile states. It checks that data has loaded before capture, verifies mobile breadcrumb treatment and horizontal overflow at five widths, and rejects unexpected external browser requests. The manifest, inspected states, bundle measurements and Windows tooling limits are in [Visual polish and responsiveness](VISUAL_POLISH_AND_RESPONSIVENESS.md).

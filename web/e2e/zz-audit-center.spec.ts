@@ -165,9 +165,9 @@ test("audit center reads real ordered records with role scope and no N+1 calls",
     );
   }
   expect(external).toEqual([]);
-  expect(
-    started.filter((entry) => entry.startsWith("POST ") && !entry.includes("/auth/")),
-  ).toEqual([]);
+  expect(started.filter((entry) => entry.startsWith("POST ") && !entry.includes("/auth/"))).toEqual(
+    [],
+  );
   console.log("F9.3 browser requests", {
     started: started.length,
     audit: started.filter((entry) => entry.includes("/audit/executions/")).length,

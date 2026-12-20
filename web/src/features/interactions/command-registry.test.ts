@@ -25,6 +25,7 @@ describe("interaction command registry", () => {
       "theme:system",
       "theme:light",
       "theme:dark",
+      "navigate:settings",
     ]);
   });
 

@@ -164,3 +164,7 @@ The Center uses the same responsive discovery table and mobile cards, followed b
 ## Settings and Help
 
 Settings presents role-aware identity, existing appearance choices, readiness and administrator runtime information in responsive panels. Help uses concise role-specific guidance and links only to available workspaces. The account menu and sidebar expose both routes. See [Settings and Help](SETTINGS_AND_HELP.md).
+
+## F11.1 consolidated visual review
+
+The 25-capture review spans all three role workspaces, both themes, mobile navigation, approval, verification and audit evidence. At 375 pixels, header breadcrumbs previously reduced to fragments; they now remain available to assistive technology while the visible header uses the page heading below it for context. Breadcrumbs display normally from 640 pixels upward. Shared cards, status tokens, responsive tables, controls and disclosures remained coherent without a component redesign. See [Visual polish and responsiveness](VISUAL_POLISH_AND_RESPONSIVENESS.md) for the capture manifest, viewport checks and limitations.

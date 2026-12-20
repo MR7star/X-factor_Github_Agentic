@@ -138,3 +138,7 @@ All three roles can inspect audit events for an execution within their backend-e
 ## F10 settings and help parity
 
 All roles can review authenticated identity, switch the existing local theme preference, check database readiness, sign out, and read role-aware help. Only administrators request the existing runtime metadata. Account edits, password changes, and server settings persistence remain unavailable. See [Settings and Help](SETTINGS_AND_HELP.md).
+
+## F11.1 visual parity
+
+All three roles retain their existing authorized routes and actions. The responsive header uses the same route breadcrumb data, visually hiding it at narrow phone widths where labels had become unreadable while keeping it accessible to assistive technology; each page retains its visible heading. No API, permission, or business capability changes were made. See [Visual polish and responsiveness](VISUAL_POLISH_AND_RESPONSIVENESS.md).

@@ -32,7 +32,7 @@ export function Breadcrumbs() {
       ? [{ ...crumbs[0], breadcrumb: roleOverview }, ...crumbs.slice(1)]
       : crumbs;
   return (
-    <nav aria-label="Breadcrumb" className="min-w-0">
+    <nav aria-label="Breadcrumb" className="min-w-0 max-sm:sr-only">
       <ol className="flex min-w-0 items-center gap-1.5 text-sm">
         {displayCrumbs.map(({ id, breadcrumb, destination, roleBreadcrumbs }, index) => {
           const current = index === displayCrumbs.length - 1;
