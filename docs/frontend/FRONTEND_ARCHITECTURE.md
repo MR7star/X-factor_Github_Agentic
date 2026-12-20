@@ -1,5 +1,7 @@
 # Proposed React Frontend Architecture
 
+F11.2 regenerated typed audit and verification contracts. The evidence adapters render only supported public fields, including exact refund amount strings. See [Security Assessment](../SECURITY_ASSESSMENT.md).
+
 ## Decision: a separate `web/` application
 
 Create React in `web/`, not `frontend/`. The existing `frontend/` is an imported Python package copied by `Dockerfile.frontend`; replacing or renaming it during the migration could break `app.py`, Docker build context, tests, and the current user experience. A separate root cleanly allows parallel operation and independent Node tooling. Stage F0 creates no React files or Node manifests.

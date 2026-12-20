@@ -1,5 +1,7 @@
 # X-Factor Web Client
 
+Phase B isolated browser verification is documented in [End-to-end Verification](../docs/END_TO_END_VERIFICATION.md). It uses temporary migrated SQLite and FAISS, DEMO reasoning and fake embeddings; no live provider calls are made.
+
 React client for the X-Factor Enterprise Resolution Platform. The existing Python `frontend/` and Streamlit application remain available; this client is being introduced in stages without changing the backend.
 
 ## Stack

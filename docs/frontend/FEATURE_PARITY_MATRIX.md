@@ -1,5 +1,7 @@
 # Streamlit to React Feature Parity Matrix
 
+Phase B verifies React's existing resolution, approval, history, verification and audit workspaces against actual isolated DEMO services. Streamlit remains in place until F12. See [End-to-end Verification](../END_TO_END_VERIFICATION.md).
+
 “Current” describes what the Streamlit pages do today. “API support” describes existing FastAPI capabilities. React status records the staged migration. Items marked as backend work must not be represented by frontend-only filtering or fabricated data.
 
 ## F3.2 role-aware shell

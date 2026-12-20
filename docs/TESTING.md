@@ -2,6 +2,8 @@
 
 F11.2 HTTP evidence-disclosure regressions use a migrated temporary database and assert serialized responses across authorized and denied scopes. See `backend/tests/test_evidence_transport.py` and [Security Assessment](SECURITY_ASSESSMENT.md).
 
+Run `cd web; npx playwright test e2e/zz-phase-b-workflow.spec.ts --workers=1` for the dedicated browser-driven replacement/refund and verifier-failure flow. It creates temporary migrated SQLite and FAISS files. The broader test results and scope are in [End-to-end Verification](END_TO_END_VERIFICATION.md).
+
 ## Commands
 
 Install the hash-locked runtime and development dependencies, then install the project in editable mode:

@@ -1,5 +1,7 @@
 # Human Approval Center
 
+Phase B's isolated replacement flow exercises browser approval and customer resume, while its refund flow uses an exact-payload operator approval before customer resume. Existing lost-response and conflict tests remain part of the complete suite; see [End-to-end Verification](../END_TO_END_VERIFICATION.md).
+
 Approvers open **Human Approval Center** from the sidebar, dashboard or command palette. The server restricts them to assigned customers. Administrators use the same workspace with their global approval scope. Customers use the approval section in their own execution detail. The paused execution metric can link to the queue and counts executions in `PAUSED_FOR_APPROVAL`.
 
 ## API inventory

@@ -2,6 +2,8 @@
 
 F11.2 transport findings and remaining risks are recorded in [Security Assessment](SECURITY_ASSESSMENT.md).
 
+The isolated Phase B lifecycle and role verification is recorded in [End-to-end Verification](END_TO_END_VERIFICATION.md).
+
 ## Trust boundaries
 
 ```mermaid

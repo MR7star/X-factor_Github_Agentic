@@ -69,7 +69,7 @@ function ShellFrame({ account, sessionId }: { account: AuthenticatedAccount; ses
   }, []);
 
   useEffect(() => {
-    if (previousPath.current !== pathname) mainRef.current?.focus();
+    if (previousPath.current !== pathname) mainRef.current?.focus({ preventScroll: true });
     previousPath.current = pathname;
   }, [pathname]);
 

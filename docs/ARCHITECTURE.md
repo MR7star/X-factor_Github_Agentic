@@ -2,6 +2,8 @@
 
 The audit query service retains persisted evidence for internal checks. F11.2 projects explicit public responses at the FastAPI boundary, leaving verifier and audit persistence unchanged. See [Security Assessment](SECURITY_ASSESSMENT.md).
 
+The isolated full workflow, transaction effects and limitations are recorded in [End-to-end Verification](END_TO_END_VERIFICATION.md).
+
 ## Runtime boundaries
 
 ```mermaid

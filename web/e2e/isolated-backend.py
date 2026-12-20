@@ -281,6 +281,21 @@ def main() -> None:
                 raise HTTPException(404)
         return Response(status_code=204)
 
+    @app.post("/__playwright_clear_refund_reservation", include_in_schema=False, status_code=204)
+    def clear_refund_reservation(x_fixture_identity: str = Header()) -> Response:
+        """Reject a fictional pre-existing reservation for the isolated full refund flow."""
+        if x_fixture_identity != os.environ["XF_E2E_IDENTITY"]:
+            raise HTTPException(404)
+        with app.state.database.session() as session, session.begin():
+            result = session.execute(
+                update(Refund)
+                .where(Refund.refund_reference == "e2e-refund-A-0-3", Refund.status == "APPROVED")
+                .values(status="REJECTED")
+            )
+            if result.rowcount != 1:
+                raise HTTPException(409)
+        return Response(status_code=204)
+
     @app.post("/__playwright_history_assignment/{scope}", include_in_schema=False, status_code=204)
     def history_assignment(scope: str, x_fixture_identity: str = Header()) -> Response:
         """Change test-only assignments without replacing the approver's token."""

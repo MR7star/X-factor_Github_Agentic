@@ -2,6 +2,8 @@
 
 F11.2 audit and verification reads use typed public evidence projections. Internal generic metadata, current-state snapshots, approval payloads and idempotency keys are deliberately omitted; refund evidence uses exact decimal strings. See [Security Assessment](SECURITY_ASSESSMENT.md).
 
+The Phase B browser workflow checks the retained public audit and verification fields against actual persisted DEMO operations; see [End-to-end Verification](END_TO_END_VERIFICATION.md).
+
 FastAPI serves interactive OpenAPI documentation at `/docs` when the API is running. The routes below use the `/api/v1` prefix unless shown otherwise. Protected requests require a bearer token.
 
 ## Authentication
