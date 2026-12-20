@@ -59,6 +59,31 @@ describe("execution-specific verification evidence", () => {
     );
   });
 
+  it("shows exact projected refund amounts while ignoring internal evidence fields", () => {
+    const result = normalizeVerification(
+      {
+        execution_id: id,
+        results: [
+          record({
+            evidence: [
+              {
+                refund_amount: "92233720368547758.07",
+                payment_amount: "56.78",
+                idempotency_key: "private",
+                amount_minor_units: Number("9223372036854775807"),
+              },
+            ],
+          }),
+        ],
+      },
+      id,
+    );
+    expect(safeVerificationChecks(result.results[0]!)).toEqual([
+      { label: "refund amount", value: "92233720368547758.07" },
+      { label: "payment amount", value: "56.78" },
+    ]);
+  });
+
   it("keeps a missing attempt number absent and rejects malformed verification identity", () => {
     const result = normalizeVerification(
       {

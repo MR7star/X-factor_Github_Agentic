@@ -1,5 +1,7 @@
 # Architecture and component responsibilities
 
+The audit query service retains persisted evidence for internal checks. F11.2 projects explicit public responses at the FastAPI boundary, leaving verifier and audit persistence unchanged. See [Security Assessment](SECURITY_ASSESSMENT.md).
+
 ## Runtime boundaries
 
 ```mermaid

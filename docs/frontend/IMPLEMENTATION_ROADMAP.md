@@ -1,5 +1,7 @@
 # Frontend Implementation Roadmap (F0–F12)
 
+F11.2 security and accessibility assessment is documented in [Security Assessment](../SECURITY_ASSESSMENT.md) and [Accessibility Assessment](ACCESSIBILITY_ASSESSMENT.md). Final acceptance results are recorded after consolidated Phase B verification.
+
 Each implementation stage should be independently verified, reviewed, and committed before proceeding. Each stage commit should contain only its scope and its tests/docs. Keep the Streamlit application available through all rollback windows.
 
 | Stage                                | Objective and scope                                                                                | Depends on           | Expected files                                                                         | Backend compatibility                           | Acceptance and tests                                                                                                                                                                                                         | Commit, risk, rollback                                                                                        |

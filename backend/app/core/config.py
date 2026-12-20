@@ -51,6 +51,8 @@ class Settings(BaseSettings):
         self.AI_PROVIDER = self.AI_PROVIDER.lower()
         self.EMBEDDING_PROVIDER = self.EMBEDDING_PROVIDER.lower()
         auth_key = self.AUTH_SIGNING_KEY.get_secret_value().strip() if self.AUTH_SIGNING_KEY else ""
+        if self.APP_ENV.lower() in {"production", "prod"} and self.DEBUG:
+            raise ValueError("DEBUG must be disabled in production.")
         if self.APP_ENV.lower() in {"production", "prod"} and len(auth_key) < 32:
             raise ValueError("AUTH_SIGNING_KEY must be configured in production.")
         insecure_keys = ("change-me", "changeme", "secret", "password", "your-secret-key", "replace-me")

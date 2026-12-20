@@ -83,7 +83,6 @@ export function eventLabel(type: string): string {
 
 const fields = [
   "tool",
-  "call_id",
   "evidence_id",
   "operation",
   "status",

@@ -1,5 +1,7 @@
 # Testing and coverage
 
+F11.2 HTTP evidence-disclosure regressions use a migrated temporary database and assert serialized responses across authorized and denied scopes. See `backend/tests/test_evidence_transport.py` and [Security Assessment](SECURITY_ASSESSMENT.md).
+
 ## Commands
 
 Install the hash-locked runtime and development dependencies, then install the project in editable mode:

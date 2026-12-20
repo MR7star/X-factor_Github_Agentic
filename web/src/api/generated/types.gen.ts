@@ -146,6 +146,143 @@ export type ApprovalQueueView = {
 };
 
 /**
+ * ApprovalReferencePublic
+ */
+export type ApprovalReferencePublic = {
+  /**
+   * Approval Id
+   */
+  approval_id: string;
+};
+
+/**
+ * AuditApprovalPublic
+ */
+export type AuditApprovalPublic = {
+  /**
+   * Approval Id
+   */
+  approval_id: string;
+  /**
+   * Operation
+   */
+  operation: string;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Decision At
+   */
+  decision_at: string | null;
+  /**
+   * Policy Evidence References
+   */
+  policy_evidence_references: Array<PolicyReferencePublic>;
+};
+
+/**
+ * AuditEventPublic
+ */
+export type AuditEventPublic = {
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Execution Id
+   */
+  execution_id: string;
+  /**
+   * Sequence Number
+   */
+  sequence_number: number;
+  /**
+   * Event Type
+   */
+  event_type: string;
+  /**
+   * Actor Category
+   */
+  actor_category: string;
+  metadata: AuditMetadataPublic;
+  /**
+   * Correlation Id
+   */
+  correlation_id: string | null;
+  /**
+   * Operation Id
+   */
+  operation_id: string | null;
+  /**
+   * Occurred At
+   */
+  occurred_at: string;
+};
+
+/**
+ * AuditMetadataPublic
+ */
+export type AuditMetadataPublic = {
+  /**
+   * Tool
+   */
+  tool?: string | null;
+  /**
+   * Evidence Id
+   */
+  evidence_id?: string | null;
+  /**
+   * Operation
+   */
+  operation?: string | null;
+  /**
+   * Status
+   */
+  status?: string | null;
+  /**
+   * Success
+   */
+  success?: boolean | null;
+  /**
+   * Error Code
+   */
+  error_code?: string | null;
+  /**
+   * Attempt
+   */
+  attempt?: number | null;
+  /**
+   * Mode
+   */
+  mode?: string | null;
+  /**
+   * Approval Id
+   */
+  approval_id?: string | null;
+  /**
+   * Verification Id
+   */
+  verification_id?: string | null;
+  /**
+   * Reason Code
+   */
+  reason_code?: string | null;
+  /**
+   * Policy References
+   */
+  policy_references?: Array<PolicyReferencePublic> | null;
+};
+
+/**
  * ConfigurationStatus
  */
 export type ConfigurationStatus = "configured" | "missing";
@@ -272,6 +409,41 @@ export type ExecutionApprovalView = {
 };
 
 /**
+ * ExecutionAuditPublic
+ */
+export type ExecutionAuditPublic = {
+  summary: ExecutionSummary;
+  /**
+   * Timeline
+   */
+  timeline: Array<AuditEventPublic>;
+  /**
+   * Tool Invocations
+   */
+  tool_invocations: Array<AuditEventPublic>;
+  /**
+   * Policy Evidence References
+   */
+  policy_evidence_references: Array<PolicyReferencePublic>;
+  /**
+   * Approvals
+   */
+  approvals: Array<AuditApprovalPublic>;
+  /**
+   * Recovery Attempts
+   */
+  recovery_attempts: Array<AuditEventPublic>;
+  /**
+   * Verification Results
+   */
+  verification_results: Array<VerificationResultPublic>;
+  /**
+   * Final Status
+   */
+  final_status: string;
+};
+
+/**
  * ExecutionCreate
  */
 export type ExecutionCreate = {
@@ -317,6 +489,48 @@ export type ExecutionStatusCount = {
    * Count
    */
   count: number;
+};
+
+/**
+ * ExecutionSummary
+ */
+export type ExecutionSummary = {
+  /**
+   * Execution Id
+   */
+  execution_id: string;
+  /**
+   * Customer Id
+   */
+  customer_id: string;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Current Step
+   */
+  current_step: string;
+  /**
+   * Iterations
+   */
+  iterations: number;
+  /**
+   * Tool Calls
+   */
+  tool_calls: number;
+  /**
+   * Retry Count
+   */
+  retry_count: number;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Updated At
+   */
+  updated_at: string;
 };
 
 /**
@@ -500,6 +714,28 @@ export type PolicyReadinessResponse = {
   embedding_dimension: number | null;
   embedding_configuration: ConfigurationStatus;
   embedding_connectivity: ConnectivityStatus;
+};
+
+/**
+ * PolicyReferencePublic
+ */
+export type PolicyReferencePublic = {
+  /**
+   * Policy Identifier
+   */
+  policy_identifier: string;
+  /**
+   * Version
+   */
+  version?: string | null;
+  /**
+   * Section Identifier
+   */
+  section_identifier?: string | null;
+  /**
+   * Chunk Identifier
+   */
+  chunk_identifier?: string | null;
 };
 
 /**
@@ -923,6 +1159,86 @@ export type ValidationError = {
 };
 
 /**
+ * VerificationEvidencePublic
+ */
+export type VerificationEvidencePublic = {
+  /**
+   * Refund Id
+   */
+  refund_id?: string | null;
+  /**
+   * Payment Id
+   */
+  payment_id?: string | null;
+  /**
+   * Replacement Id
+   */
+  replacement_id?: string | null;
+  /**
+   * Order Item Id
+   */
+  order_item_id?: string | null;
+  /**
+   * Historical Evidence Id
+   */
+  historical_evidence_id?: string | null;
+  /**
+   * Source
+   */
+  source?: string | null;
+  /**
+   * Status
+   */
+  status?: string | null;
+  /**
+   * Quantity
+   */
+  quantity?: number | null;
+  /**
+   * Allocated Quantity
+   */
+  allocated_quantity?: number | null;
+  /**
+   * Total Replaced For Item
+   */
+  total_replaced_for_item?: number | null;
+  /**
+   * Matching Rows
+   */
+  matching_rows?: number | null;
+  /**
+   * Refund Amount
+   */
+  refund_amount?: string | null;
+  /**
+   * Processed Refunds Amount
+   */
+  processed_refunds_amount?: string | null;
+  /**
+   * Applicable Refunds Amount
+   */
+  applicable_refunds_amount?: string | null;
+  /**
+   * Payment Amount
+   */
+  payment_amount?: string | null;
+};
+
+/**
+ * VerificationHistoryPublic
+ */
+export type VerificationHistoryPublic = {
+  /**
+   * Execution Id
+   */
+  execution_id: string;
+  /**
+   * Results
+   */
+  results: Array<VerificationResultPublic>;
+};
+
+/**
  * VerificationOutcome
  */
 export type VerificationOutcome = "VERIFIED" | "FAILED" | "INCONCLUSIVE" | "NOT_APPLICABLE";
@@ -936,6 +1252,56 @@ export type VerificationOutcomeCount = {
    * Count
    */
   count: number;
+};
+
+/**
+ * VerificationResultPublic
+ */
+export type VerificationResultPublic = {
+  /**
+   * Verification Id
+   */
+  verification_id: string;
+  /**
+   * Execution Id
+   */
+  execution_id: string;
+  /**
+   * Operation Id
+   */
+  operation_id: string | null;
+  /**
+   * Verification Type
+   */
+  verification_type: string;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Evidence
+   */
+  evidence: Array<VerificationEvidencePublic>;
+  /**
+   * Reason Code
+   */
+  reason_code: string | null;
+  /**
+   * Policy References
+   */
+  policy_references: Array<PolicyReferencePublic>;
+  /**
+   * Approval References
+   */
+  approval_references: Array<ApprovalReferencePublic>;
+  /**
+   * Attempt Number
+   */
+  attempt_number: number;
+  /**
+   * Verified At
+   */
+  verified_at: string;
 };
 
 export type HealthCheckHealthGetData = {
@@ -1690,13 +2056,9 @@ export type AuditHistoryApiV1AuditExecutionsExecutionIdGetError =
 
 export type AuditHistoryApiV1AuditExecutionsExecutionIdGetResponses = {
   /**
-   * Response Audit History Api V1 Audit Executions  Execution Id  Get
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: unknown;
-  };
+  200: ExecutionAuditPublic;
 };
 
 export type AuditHistoryApiV1AuditExecutionsExecutionIdGetResponse =
@@ -1726,13 +2088,9 @@ export type VerificationHistoryApiV1VerificationExecutionsExecutionIdGetError =
 
 export type VerificationHistoryApiV1VerificationExecutionsExecutionIdGetResponses = {
   /**
-   * Response Verification History Api V1 Verification Executions  Execution Id  Get
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: unknown;
-  };
+  200: VerificationHistoryPublic;
 };
 
 export type VerificationHistoryApiV1VerificationExecutionsExecutionIdGetResponse =

@@ -1,5 +1,7 @@
 # Verified FastAPI Contracts
 
+F11.2 regenerated types for the typed audit and verification transport. Deliberately removed internal fields are listed in [Security Assessment](../SECURITY_ASSESSMENT.md); React evidence views consume the remaining supported references and exact decimal strings.
+
 ## Audit method and conventions
 
 The inventory below comes from all registered FastAPI routers and an OpenAPI schema generated with an isolated `sqlite:///:memory:` setting and demo mode. There are **33 method/path operations**. No API request was sent during contract generation. `application/json` is used for JSON bodies and responses unless a route returns `204`.

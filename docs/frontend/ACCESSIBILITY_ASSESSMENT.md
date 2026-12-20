@@ -1,0 +1,7 @@
+# F11.2 accessibility assessment
+
+The enterprise React workspaces were reviewed for customer, approver and administrator routes. Existing browser tests exercise semantic roles and labels on login, resolution, approval, history, verification, audit, settings and help; keyboard Enter/Escape, focus return, mobile navigation, and 375–1920 CSS-pixel reflow are covered by isolated Playwright flows. The confirmation dialog uses a focus-managed Radix primitive. The F11.3 workflow report records the final browser results and captures.
+
+Theme-token contrast calculations against the card surface are: dark foreground 15.11:1, muted text 7.62:1 and primary-button text 8.72:1; light foreground 16.40:1, muted text 6.31:1 and primary-button text 7.90:1. Light status-badge combinations measured at least 5.13:1. These are calculations for selected token pairs, not a pixel-by-pixel audit of every UI state or a WCAG certification. Status text accompanies color. Reduced-motion handling and focus-visible rules are present in the shared styles.
+
+No screen reader or automated accessibility scanner is installed in this workspace. Native browser roles and keyboard assertions are useful but cannot establish screen-reader speech, non-text contrast across every control, all zoom levels or formal WCAG 2.2 AA conformance. These remain release assessment tasks. The public audit and verification projections remove internal fields while preserving meaningful identifiers, status, attempt and chronology text for the evidence UI.

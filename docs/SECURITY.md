@@ -1,5 +1,7 @@
 # Security model and trust boundaries
 
+F11.2 transport findings and remaining risks are recorded in [Security Assessment](SECURITY_ASSESSMENT.md).
+
 ## Trust boundaries
 
 ```mermaid

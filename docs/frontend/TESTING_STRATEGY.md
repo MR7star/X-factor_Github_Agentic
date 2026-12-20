@@ -1,5 +1,7 @@
 # React Frontend Testing Strategy
 
+F11.2 accessibility limits and keyboard/reflow coverage are described in [Accessibility Assessment](ACCESSIBILITY_ASSESSMENT.md). Evidence transport tests verify the actual HTTP body in addition to React presentation.
+
 ## Principles
 
 - All automated tests are deterministic and use fixtures, mocked HTTP, or an isolated `DEMO` backend/database/index.

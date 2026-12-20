@@ -136,6 +136,10 @@ const checkFields = [
   "allocated_quantity",
   "total_replaced_for_item",
   "matching_rows",
+  "refund_amount",
+  "processed_refunds_amount",
+  "applicable_refunds_amount",
+  "payment_amount",
 ] as const;
 
 export function safeVerificationChecks(
