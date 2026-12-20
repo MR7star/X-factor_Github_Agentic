@@ -47,6 +47,7 @@ def main() -> None:
         Product,
         Refund,
         Replacement,
+        ReplacementAllocation,
         VerificationRecord,
         Warehouse,
     )
@@ -292,6 +293,45 @@ def main() -> None:
                 for letter in scope if letter in "AB"
             ]
         return Response(status_code=204)
+
+    @app.post("/__playwright_verification_failure/{execution_id}", include_in_schema=False)
+    def verification_failure(execution_id: UUID, x_fixture_identity: str = Header()) -> dict:
+        """Recheck a deliberately broken replacement in the temporary history fixture only."""
+        if not history_fixture or x_fixture_identity != os.environ["XF_E2E_IDENTITY"]:
+            raise HTTPException(404)
+        from backend.app.verification.contracts import VerificationRequest, VerificationType
+        from backend.app.verification.service import VerificationService
+
+        with app.state.database.session() as session, session.begin():
+            verified = session.scalar(select(VerificationRecord).where(
+                VerificationRecord.execution_id == execution_id,
+                VerificationRecord.verification_type == "REPLACEMENT",
+                VerificationRecord.status == "VERIFIED",
+            ).order_by(VerificationRecord.verified_at.desc()))
+            replacement = session.get(Replacement, verified.operation_id) if verified else None
+            approval = session.scalar(select(ApprovalRequestRecord).where(
+                ApprovalRequestRecord.execution_id == execution_id,
+                ApprovalRequestRecord.status == "CONSUMED",
+            ))
+            allocations = list(session.scalars(select(ReplacementAllocation).where(
+                ReplacementAllocation.replacement_id == replacement.id,
+            ))) if replacement else []
+            if verified is None or replacement is None or approval is None or not allocations:
+                raise HTTPException(404)
+            request = VerificationRequest(
+                execution_id=execution_id, customer_id=verified.customer_id,
+                verification_type=VerificationType.REPLACEMENT,
+                operation_id=replacement.id, operation="process_replacement",
+                resource_id=replacement.order_item_id, expected_quantity=replacement.quantity,
+                idempotency_key=replacement.idempotency_key, approval_id=approval.id,
+            )
+            for allocation in allocations:
+                session.delete(allocation)
+        outcome = VerificationService(app.state.database).verify([request])[0]
+        if outcome.status.value != "FAILED":
+            raise RuntimeError("The isolated verifier did not detect the broken allocation.")
+        return {"verification_id": str(outcome.verification_id), "status": outcome.status.value,
+                "reason_code": outcome.reason_code}
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))

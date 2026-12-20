@@ -152,3 +152,7 @@ The operator queue uses the existing responsive record table and cards. Detail a
 ## Execution History Center
 
 The shared record table and mobile cards present loaded and scoped counts, text statuses, UTC times, safe request previews and distinct loading, empty, error and access loss states. See [Execution History](EXECUTION_HISTORY.md).
+
+## Independent Verification Center
+
+The Center reuses the responsive record table and mobile cards for execution discovery. It shows the selected execution, loaded attempt counts, local filters, and the existing read-only verification disclosure. Text identifies each outcome and unavailable evidence. The 22 numbered visual states, including actual and controlled outcomes, are described in [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md).

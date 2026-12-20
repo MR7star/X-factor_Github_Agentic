@@ -151,3 +151,7 @@ Approvers and administrators open Human Approval Center to inspect current pendi
 ## Execution History Center (F9.1)
 
 Customers open My Execution History at /requests. Approvers and administrators open their scoped Execution History at /executions. See [the history guide](../docs/frontend/EXECUTION_HISTORY.md) for paging, filters and authorization.
+
+## Independent Verification Center (F9.2)
+
+All three roles can open `/verification` and select an execution from their authorized list. The Center reads only the selected execution's persisted verifier attempts. Counts and filters cover those loaded attempts only; no global verification list exists. Execution History and Execution Detail offer direct links. See [the verification guide](../docs/frontend/INDEPENDENT_VERIFICATION_CENTER.md) for outcome meaning, evidence limits, role scope and isolated testing.

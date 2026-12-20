@@ -15,3 +15,5 @@ In the isolated browser scenario, one history GET started on opening, none for l
 ## Verification and limits
 
 Run `npm run test -- src/features/execution-history` and serial Playwright with the isolated backend fixture. Browser captures are Git-ignored under `web/test-results/f9.1/`. The temporary fixture uses migrated SQLite, a temporary FAISS index, DEMO agent and fake embedding providers with blank genuine keys. The API has no server text, status, date or customer filter. Search cannot cover unloaded pages. Equal creation times lack a tie break. Assignment changes require another successful authoritative read before client state reflects them. No formal accessibility certification or multi-host authorization guarantee is claimed.
+
+F9.2 adds an execution-specific Verification Center link to each loaded history row. The history list itself still makes no verification requests and does not infer a verified status from an execution's completion. See [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md).

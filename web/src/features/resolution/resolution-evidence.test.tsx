@@ -11,7 +11,7 @@ const verification = normalizeVerification(
     execution_id: id,
     results: [
       {
-        verification_id: "first",
+        verification_id: "11111111-1111-4111-8111-111111111111",
         execution_id: id,
         operation_id: null,
         verification_type: "REFUND",
@@ -23,7 +23,7 @@ const verification = normalizeVerification(
         policy_references: [],
       },
       {
-        verification_id: "second",
+        verification_id: "22222222-2222-4222-8222-222222222222",
         execution_id: id,
         operation_id: "operation-2",
         verification_type: "REFUND",

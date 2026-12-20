@@ -10,7 +10,7 @@ const test = base.extend<object, { approvalSession: Session }>({
     // Playwright requires object destructuring for fixtures without dependencies.
     // eslint-disable-next-line no-empty-pattern
     async ({}, provide) => {
-      const { session, cleanup } = await startIsolatedSession();
+      const { session, cleanup } = await startIsolatedSession({ production: true });
       approvalSession = session as Session;
       try {
         await provide(approvalSession);

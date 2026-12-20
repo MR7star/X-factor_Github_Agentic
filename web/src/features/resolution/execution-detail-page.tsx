@@ -118,6 +118,11 @@ function Detail({
                 <Link to={history.route}>{history.label}</Link>
               </Button>
             )}
+            {!concealed && !scopePending && query.isSuccess && (
+              <Button asChild variant="outline">
+                <Link to={`/verification?execution=${id}`}>Verification Center</Link>
+              </Button>
+            )}
             <Button asChild variant="outline">
               <Link to={customer ? "/resolution" : "/"}>
                 {customer ? "Resolution workspace" : "Back to overview"}

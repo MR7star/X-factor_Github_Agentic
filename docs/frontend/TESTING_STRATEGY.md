@@ -155,3 +155,7 @@ During verification, the isolated Windows Vite process exited with code `3221226
 ## F9.1 history verification
 
 Run focused Vitest history tests and serial Playwright against temporary migrated SQLite and FAISS fixtures. The visual capture manifest is under web/test-results/f9.1/. See [Execution History](EXECUTION_HISTORY.md).
+
+## F9.2 verification tests
+
+Run the verification component tests and the complete serial Playwright suite against the isolated migrated fixture. The worker test covers an actual approved replacement and persisted verifier record, a genuine verifier failure after deliberately deleting one **temporary** allocation, seeded multiple attempts, backend authorization, assignment removal, read-only requests, and controlled presentation outcomes. Isolated workers use guarded release previews; the main fixture retains development-only routes. See [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md); ignored captures are in `web/test-results/f9.2/`.

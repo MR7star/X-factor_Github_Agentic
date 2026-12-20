@@ -10,7 +10,10 @@ const test = base.extend<object, { historySession: Session }>({
     // Playwright requires object destructuring for fixtures without dependencies.
     // eslint-disable-next-line no-empty-pattern
     async ({}, provide) => {
-      const { session, cleanup } = await startIsolatedSession({ executionHistory: true });
+      const { session, cleanup } = await startIsolatedSession({
+        executionHistory: true,
+        production: true,
+      });
       fixture = session as Session;
       try {
         await provide(fixture);

@@ -126,3 +126,7 @@ The dashboard's paused execution count and the queue's loaded approval count hav
 ## F9.1 execution history parity
 
 Customer, assigned approver and administrator history routes are active. Server pagination and scoped totals are supported. Search and filters cover the loaded page. See [Execution History](EXECUTION_HISTORY.md).
+
+## F9.2 independent verification parity
+
+Customer, assigned approver and administrator users can now open the Verification Center. It discovers authorized executions through the existing paged list and reads verifier attempts only for a selected execution. Global verification listing, per-check results and verification actions remain unavailable. See [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md).

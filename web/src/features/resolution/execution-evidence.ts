@@ -1,5 +1,6 @@
 import { ApiError, apiRequest } from "@/api/client";
 import type { AuditEvent, ExecutionTrace } from "./execution-trace";
+import { isExecutionId } from "./execution-api";
 
 export type VerificationRecord = {
   verification_id: string;
@@ -7,7 +8,7 @@ export type VerificationRecord = {
   verification_type: string;
   status: string;
   reason_code: string | null;
-  attempt_number: number;
+  attempt_number: number | null;
   verified_at: string | null;
   evidence: Record<string, unknown>[];
   policy_references: Record<string, unknown>[];
@@ -30,11 +31,12 @@ export function normalizeVerification(value: unknown, executionId: string): Veri
     if (
       !row ||
       typeof row.verification_id !== "string" ||
+      !isExecutionId(row.verification_id) ||
       row.execution_id !== executionId ||
       typeof row.verification_type !== "string" ||
       typeof row.status !== "string" ||
-      !Number.isSafeInteger(row.attempt_number) ||
-      (row.attempt_number as number) < 1
+      (row.attempt_number != null &&
+        (!Number.isSafeInteger(row.attempt_number) || (row.attempt_number as number) < 1))
     ) {
       throw new ApiError("invalid_response", "A verification record is invalid.");
     }
@@ -44,7 +46,7 @@ export function normalizeVerification(value: unknown, executionId: string): Veri
       verification_type: row.verification_type,
       status: row.status,
       reason_code: typeof row.reason_code === "string" ? row.reason_code : null,
-      attempt_number: row.attempt_number as number,
+      attempt_number: (row.attempt_number as number | null | undefined) ?? null,
       verified_at: typeof row.verified_at === "string" ? row.verified_at : null,
       evidence: Array.isArray(row.evidence)
         ? row.evidence.map(object).filter((item): item is Record<string, unknown> => item !== null)

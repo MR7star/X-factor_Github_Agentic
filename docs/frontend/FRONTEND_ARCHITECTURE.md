@@ -210,3 +210,7 @@ The navigation registry exposes lazy queue and detail routes to approvers and ad
 ## F9.1 execution history
 
 The lazy customer and operator history routes share a session scoped list query with the resolution recent read. Mutation paths invalidate the list family. Approver entry revalidates scope. See [Execution History](EXECUTION_HISTORY.md).
+
+## F9.2 verification center
+
+The lazy `/verification` route reuses the execution page query for discovery and the F7.3 session-scoped verification query for one selected execution. A validated UUID deep link can select an execution; the backend independently checks scope. Filters and evidence disclosures are local. A denied read conceals evidence and evicts protected execution queries. See [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md).

@@ -11,10 +11,10 @@ import {
 import type { ExecutionTrace } from "./execution-trace";
 
 function utc(value: string | null): string {
-  if (!value) return "Timestamp unavailable";
+  if (!value) return "Timestamp not recorded";
   const date = new Date(value);
   return Number.isNaN(date.valueOf())
-    ? "Timestamp unavailable"
+    ? "Invalid timestamp"
     : `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(date)} UTC`;
 }
 
@@ -216,7 +216,8 @@ export function VerificationEvidence({
     <Panel title="Independent verification">
       <p className="text-sm text-muted-foreground">
         These are persisted independent verification attempts, separate from agent completion and
-        operation events. Earlier attempts remain visible.
+        operation events. Earlier attempts remain visible. Individual verifier check outcomes are
+        not returned by this API.
       </p>
       {history.results.length ? (
         <ol className="space-y-4">
@@ -235,7 +236,8 @@ export function VerificationEvidence({
                   {statusLabels[record.status] ?? "Unknown verification outcome"}
                 </h3>
                 <p>
-                  Type: {record.verification_type} · Attempt {record.attempt_number}
+                  Type: {record.verification_type} · Attempt{" "}
+                  {record.attempt_number ?? "not recorded"}
                 </p>
                 <p>Recorded at: {utc(record.verified_at)}</p>
                 <p className="font-mono text-xs wrap-anywhere">
@@ -263,7 +265,7 @@ export function VerificationEvidence({
                   </details>
                 ) : (
                   <p className="mt-2 text-muted-foreground">
-                    No supported check details were returned.
+                    No supported evidence fields were returned.
                   </p>
                 )}
                 {paymentId && (

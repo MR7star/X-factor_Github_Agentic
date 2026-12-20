@@ -45,3 +45,7 @@ The F7.3 evidence panels remain read-only. F8.0 preserves the separate approval,
 ## Evidence after a human decision
 
 The approval detail links to the existing scoped execution. The customer detail can use recorded approval events when the active reference has cleared and uses persisted verifier results for verification. A decision receipt, execution outcome and independent verifier result are displayed separately. See the [workspace guide](HUMAN_APPROVAL_CENTER.md).
+
+## F9.2 verification navigation
+
+Execution detail keeps the F7.3 evidence panel and now links to the Center for execution-scoped discovery and local attempt filtering. Both views share the same session-specific verification query and allow-listed evidence adapter. The Center adds no verifier action. See [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md).

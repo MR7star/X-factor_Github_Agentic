@@ -336,6 +336,12 @@ export function AnalyticsSection({
               <h3 id="verification-outcomes-title" className="font-semibold">
                 Verification attempts
               </h3>
+              <Link
+                className="mt-1 inline-block text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-ring"
+                to="/verification"
+              >
+                Open Verification Center
+              </Link>
               <p className="mt-1 text-sm text-muted-foreground">
                 {data.verification_attempts} persisted attempt records verified during this period.
                 Multiple attempts for one execution count separately.

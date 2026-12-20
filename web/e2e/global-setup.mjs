@@ -67,7 +67,10 @@ async function stopChild(child) {
   });
 }
 
-export async function startIsolatedSession({ executionHistory = false } = {}) {
+export async function startIsolatedSession({
+  executionHistory = false,
+  production = process.env.XF_E2E_PRODUCTION === "1",
+} = {}) {
   const directory = mkdtempSync(path.join(temporaryRoot, prefix));
   const portFile = path.join(directory, "backend-port");
   const identity = randomUUID();
@@ -146,6 +149,7 @@ export async function startIsolatedSession({ executionHistory = false } = {}) {
       XF_E2E_BACKEND: backendOrigin,
       XF_E2E_IDENTITY: identity,
       XF_E2E_WEB_BUILD: path.join(directory, "web-build"),
+      XF_E2E_PRODUCTION: production ? "1" : "0",
     };
     delete viteEnv.XF_E2E_SESSION;
     vite = fork(path.join(e2eDirectory, "isolated-vite.mjs"), [], {

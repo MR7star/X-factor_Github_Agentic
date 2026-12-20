@@ -146,6 +146,12 @@ function History({
               View related approval<span className="sr-only"> {approval_id}</span>
             </Link>
           )}
+          <Link
+            className="inline-block text-xs text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+            to={`/verification?execution=${execution_id}`}
+          >
+            View verification<span className="sr-only"> for {execution_id}</span>
+          </Link>
         </div>
       ),
     },

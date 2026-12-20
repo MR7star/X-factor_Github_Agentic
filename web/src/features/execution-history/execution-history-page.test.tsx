@@ -99,7 +99,9 @@ describe("execution history", () => {
     const links = Array.from(table.querySelectorAll("a"));
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       `/resolution/executions/${first.execution_id}`,
+      `/verification?execution=${first.execution_id}`,
       `/resolution/executions/${second.execution_id}`,
+      `/verification?execution=${second.execution_id}`,
     ]);
     expect(container.querySelector("script")).toBeNull();
     expect(visibleText(/<script>alert/)).toBe(true);

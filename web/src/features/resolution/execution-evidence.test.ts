@@ -59,6 +59,38 @@ describe("execution-specific verification evidence", () => {
     );
   });
 
+  it("keeps a missing attempt number absent and rejects malformed verification identity", () => {
+    const result = normalizeVerification(
+      {
+        execution_id: id,
+        results: [
+          record({
+            attempt_number: null,
+            status: "UNRECOGNIZED",
+            verified_at: "invalid",
+            reason_code: null,
+          }),
+        ],
+      },
+      id,
+    );
+    expect(result.results[0]).toMatchObject({
+      attempt_number: null,
+      status: "UNRECOGNIZED",
+      verified_at: "invalid",
+      reason_code: null,
+    });
+    expect(() =>
+      normalizeVerification(
+        { execution_id: id, results: [record({ verification_id: "not-a-uuid" })] },
+        id,
+      ),
+    ).toThrow();
+    expect(() =>
+      normalizeVerification({ execution_id: id, results: [record({ attempt_number: -1 })] }, id),
+    ).toThrow();
+  });
+
   it("preserves historical retrieval order and enriches only matching persisted references", () => {
     const ref = {
       policy_identifier: "TEST-POLICY",

@@ -67,6 +67,9 @@ const ExecutionDetailPage = lazy(() => import("@/features/resolution/execution-d
 const ExecutionHistoryPage = lazy(
   () => import("@/features/execution-history/execution-history-page"),
 );
+const VerificationCenterPage = lazy(
+  () => import("@/features/verification/verification-center-page"),
+);
 const ApprovalQueuePage = lazy(() => import("@/features/approvals/approval-queue-page"));
 const ApprovalDetailPage = lazy(() => import("@/features/approvals/approval-detail-page"));
 const FeatureUnavailablePage = lazy(() =>
@@ -234,6 +237,17 @@ export const appRoutes: RouteObject[] = [
               children: [{ index: true, element: <ExecutionHistoryPage /> }],
             };
           }),
+          {
+            path: "verification",
+            element: <RequireRole roles={["CUSTOMER", "APPROVER", "ADMIN"]} />,
+            children: [
+              {
+                index: true,
+                element: <VerificationCenterPage />,
+                handle: { breadcrumb: "Verification Center" },
+              },
+            ],
+          },
           {
             path: approvalsPath.replace(/^\//, ""),
             element: <RequireRole roles={["APPROVER", "ADMIN"]} />,

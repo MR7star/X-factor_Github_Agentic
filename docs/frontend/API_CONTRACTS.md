@@ -221,3 +221,7 @@ The client validates returned approval and execution references, discriminated o
 ## F9.1 execution history
 
 The existing GET /api/v1/executions accepts limit 1–100 and nonnegative offset and returns an authorized ExecutionPage. Search and status, date and customer filters apply only to loaded rows. No API operation was added. See [Execution History](EXECUTION_HISTORY.md).
+
+## F9.2 verification reads
+
+`GET /api/v1/verification/executions/{execution_id}` remains the only verification-specific operation. It returns all attempts for one authorized execution in recorded time and attempt order, with no global list, server filters or pagination. Customer, assigned approver and administrator scope follows the execution's customer. The generic response is validated and projected by the frontend. See [Independent Verification Center](INDEPENDENT_VERIFICATION_CENTER.md).
