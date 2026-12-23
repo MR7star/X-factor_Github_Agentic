@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowRight, Eye, EyeOff, LockKeyhole, ShieldCheck } from "lucide-react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { ApiError } from "@/api/client";
 import { BrandMark } from "@/components/shared/brand-mark";
@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/features/auth/auth-context";
-import { safeInternalDestination } from "@/features/auth/safe-destination";
+import { loginDestination } from "@/features/auth/login-destination";
 
 type LoginNavigationState = { from?: unknown; expired?: unknown };
 
@@ -28,7 +28,6 @@ export function LoginPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const navigationState = readNavigationState(location.state);
-  const destination = safeInternalDestination(navigationState.from) ?? "/";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -52,8 +51,12 @@ export function LoginPage() {
     if (isSubmitting || retrySeconds > 0) return;
     setSubmitError(null);
     try {
-      await login(email, password);
-      navigate(destination, { replace: true });
+      const account = await login(email, password);
+      if (account)
+        navigate(loginDestination(navigationState.from, account.role), {
+          replace: true,
+          state: null,
+        });
     } catch (reason) {
       const normalized =
         reason instanceof ApiError
@@ -80,47 +83,20 @@ export function LoginPage() {
         <ThemeSwitcher />
       </header>
 
-      <section className="mx-auto grid min-h-[calc(100vh-6rem)] w-full max-w-7xl items-center gap-12 py-12 lg:grid-cols-[minmax(0,1.1fr)_minmax(21rem,.9fr)] lg:gap-20">
-        <div className="max-w-2xl">
-          <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground">
-            <ShieldCheck aria-hidden="true" className="size-3.5 text-primary" />
-            Account-secured workspace
+      <section className="mx-auto flex min-h-[calc(100dvh-9rem)] w-full max-w-md flex-col justify-center gap-5 py-8">
+        <div className="text-center">
+          <h1 className="text-3xl font-semibold tracking-tight">Enterprise resolution</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Policy-guided assistance for your organization.
           </p>
-          <h1 className="max-w-xl text-4xl font-semibold tracking-[-0.04em] sm:text-5xl lg:text-6xl">
-            Move complex work forward with confidence.
-          </h1>
-          <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">
-            Sign in to access your X-Factor workspace for policy-guided enterprise resolution.
-          </p>
-          <div className="mt-10 hidden max-w-lg grid-cols-2 gap-3 sm:grid">
-            <div className="rounded-xl border border-border bg-card/70 p-4">
-              <span className="mb-3 grid size-9 place-items-center rounded-lg bg-primary/10 text-primary">
-                <LockKeyhole aria-hidden="true" className="size-4" />
-              </span>
-              <p className="text-sm font-medium">Private by design</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Your session stays in this browser tab.
-              </p>
-            </div>
-            <div className="rounded-xl border border-border bg-card/70 p-4">
-              <span className="mb-3 grid size-9 place-items-center rounded-lg bg-primary/10 text-primary">
-                <ShieldCheck aria-hidden="true" className="size-4" />
-              </span>
-              <p className="text-sm font-medium">Verified access</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Your account permissions are confirmed by the service.
-              </p>
-            </div>
-          </div>
         </div>
-
         <Card className="mx-auto w-full max-w-md">
           <CardHeader className="space-y-2 p-6 sm:p-7">
             <CardTitle className="text-2xl tracking-tight">Welcome back</CardTitle>
             <CardDescription>Enter your account details to continue.</CardDescription>
           </CardHeader>
           <CardContent className="px-6 pb-6 sm:px-7 sm:pb-7">
-            {navigationState.expired === true && (
+            {(navigationState.expired === true || state.status === "session-expired") && (
               <p
                 className="mb-5 rounded-lg border border-border bg-muted px-3.5 py-3 text-sm text-muted-foreground"
                 role="status"

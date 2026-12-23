@@ -1,6 +1,7 @@
 import type { ExecutionView } from "@/api/generated";
 import { Link } from "react-router";
 import { CopyButton } from "@/components/shared/copy-button";
+import { IdentifierText } from "@/components/shared/identifier";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 
@@ -80,11 +81,19 @@ export function ExecutionOutcome({
           intermediate operation occurred.
         </p>
       )}
+      {execution.final_response && (
+        <div className="rounded-lg border border-border bg-muted/40 p-4">
+          <h3 className="text-sm font-medium">Agent response</h3>
+          <p className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm">
+            {execution.final_response}
+          </p>
+        </div>
+      )}
       <dl className="grid gap-4 text-sm sm:grid-cols-2">
         <div className="min-w-0">
           <dt className="text-muted-foreground">Execution ID</dt>
           <dd className="flex flex-wrap items-center gap-2 font-mono wrap-anywhere">
-            {execution.execution_id}
+            <IdentifierText value={execution.execution_id} label="execution ID" />
             <CopyButton label="execution ID" value={execution.execution_id} sessionId={sessionId} />
           </dd>
         </div>
@@ -103,7 +112,9 @@ export function ExecutionOutcome({
         {execution.approval_id && (
           <div className="min-w-0">
             <dt className="text-muted-foreground">Approval reference</dt>
-            <dd className="font-mono wrap-anywhere">{execution.approval_id}</dd>
+            <dd>
+              <IdentifierText value={execution.approval_id} label="approval ID" />
+            </dd>
           </div>
         )}
       </dl>
@@ -111,14 +122,6 @@ export function ExecutionOutcome({
         <h3 className="text-sm font-medium">Submitted request</h3>
         <p className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm">{execution.request}</p>
       </div>
-      {execution.final_response && (
-        <div>
-          <h3 className="text-sm font-medium">Agent response</h3>
-          <p className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm">
-            {execution.final_response}
-          </p>
-        </div>
-      )}
       <div className="flex flex-wrap gap-2">
         {!detail && (
           <Button variant="outline" asChild>

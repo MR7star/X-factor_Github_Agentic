@@ -123,6 +123,7 @@ describe("policy intelligence workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search policies" }));
     const results = await screen.findByRole("region", { name: "Policy search results" });
     expect(within(results).getByText(evidence.excerpt)).toBeVisible();
+    fireEvent.click(within(results).getByText("Source details"));
     expect(within(results).getByText("Similarity 0.7131")).toBeVisible();
     expect(results.querySelector("script")).toBeNull();
     expect(

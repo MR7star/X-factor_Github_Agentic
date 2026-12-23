@@ -224,6 +224,9 @@ describe("authenticated application shell", () => {
   it("denies a direct customer-mutation route for an administrator without requesting business APIs", async () => {
     const { user, router, fetchMock } = renderWorkspace("/resolution", "ADMIN");
     await signIn(user);
+    expect(router.state.location.pathname).toBe("/");
+    fetchMock.mockClear();
+    await router.navigate("/resolution");
     expect(await screen.findByRole("heading", { name: "Access denied" })).toBeVisible();
     expect(router.state.location.pathname).toBe("/resolution");
     expect(
@@ -234,8 +237,11 @@ describe("authenticated application shell", () => {
   });
 
   it("denies an administrator-only route for an approver without requesting business APIs", async () => {
-    const { user, fetchMock } = renderWorkspace("/runtime", "APPROVER");
+    const { user, router, fetchMock } = renderWorkspace("/runtime", "APPROVER");
     await signIn(user);
+    expect(router.state.location.pathname).toBe("/");
+    fetchMock.mockClear();
+    await router.navigate("/runtime");
     expect(await screen.findByRole("heading", { name: "Access denied" })).toBeVisible();
     expect(
       fetchMock.mock.calls
@@ -269,8 +275,11 @@ describe("authenticated application shell", () => {
   ] as const)(
     "renders the role-specific unavailable customer route for %s",
     async (role, title, copy) => {
-      const { user, fetchMock } = renderWorkspace("/enterprise/customers", role);
+      const { user, router, fetchMock } = renderWorkspace("/enterprise/customers", role);
       await signIn(user);
+      expect(router.state.location.pathname).toBe("/");
+      fetchMock.mockClear();
+      await router.navigate("/enterprise/customers");
       expect(await screen.findByRole("heading", { name: title })).toBeVisible();
       expect(screen.getByText(copy)).toBeVisible();
       expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(title);

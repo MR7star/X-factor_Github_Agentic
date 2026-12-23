@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiRequest } from "@/api/client";
+import { InteractionProvider } from "@/features/interactions/interaction-provider";
 import { useAuth } from "@/features/auth/auth-context";
 import AuditCenterPage from "./audit-center-page";
 import { eventCategory, matchesAudit } from "./audit-filters";
@@ -61,7 +62,9 @@ function mount(
     ...render(
       <MemoryRouter initialEntries={[path]}>
         <QueryClientProvider client={client}>
-          <AuditCenterPage />
+          <InteractionProvider>
+            <AuditCenterPage />
+          </InteractionProvider>
         </QueryClientProvider>
       </MemoryRouter>,
     ),
@@ -151,7 +154,9 @@ describe("execution audit center", () => {
     view.rerender(
       <MemoryRouter initialEntries={[`/audit?execution=${execution}`]}>
         <QueryClientProvider client={view.client}>
-          <AuditCenterPage />
+          <InteractionProvider>
+            <AuditCenterPage />
+          </InteractionProvider>
         </QueryClientProvider>
       </MemoryRouter>,
     );

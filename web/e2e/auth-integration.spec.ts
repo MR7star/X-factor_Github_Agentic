@@ -160,6 +160,11 @@ test("isolated FastAPI confirms customer, approver and administrator identities"
       await page.getByLabel("Email address").fill(accounts[testCase.role].email);
       await page.getByRole("textbox", { name: "Password" }).fill(accounts[testCase.role].password);
       await page.getByRole("textbox", { name: "Password" }).press("Enter");
+      await expect(page.getByRole("heading", { name: testCase.heading })).toBeVisible();
+      await page.evaluate((path) => {
+        window.history.pushState(null, "", path);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }, testCase.deniedPath);
       await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
     }
     if (testCase.allowedPath) {

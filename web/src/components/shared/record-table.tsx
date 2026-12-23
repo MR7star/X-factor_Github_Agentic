@@ -27,7 +27,7 @@ export function RecordTable<Row>({
 }) {
   return (
     <>
-      <div className="hidden min-w-0 lg:block">
+      <div className="hidden min-w-0 rounded-lg border border-border lg:block">
         <Table className="table-fixed bg-card">
           <caption className="sr-only">{caption}</caption>
           <TableHeader>
@@ -61,10 +61,10 @@ export function RecordTable<Row>({
           </TableBody>
         </Table>
       </div>
-      <ul aria-label={caption} className="grid min-w-0 gap-3 sm:grid-cols-2 lg:hidden">
+      <ul aria-label={caption} className="grid min-w-0 gap-2.5 sm:grid-cols-2 lg:hidden">
         {rows.map((row) => (
-          <li key={rowId(row)} className="min-w-0 rounded-lg border border-border bg-card p-4">
-            <dl className="grid gap-3 text-sm">
+          <li key={rowId(row)} className="min-w-0 rounded-lg border border-border bg-card p-3.5">
+            <dl className="grid gap-2.5 text-sm">
               {columns.map((column) => (
                 <div
                   key={column.label}

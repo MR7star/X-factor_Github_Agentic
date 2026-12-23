@@ -3,40 +3,40 @@
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --background: #101318;
-  --foreground: #edf0f5;
-  --card: #171b22;
-  --card-foreground: #edf0f5;
-  --popover: #1b2029;
-  --popover-foreground: #edf0f5;
+  --background: #0b0f17;
+  --foreground: #f1f5f9;
+  --card: #121925;
+  --card-foreground: #f1f5f9;
+  --popover: #1a2332;
+  --popover-foreground: #f1f5f9;
   --primary: #a5b4fc;
   --primary-foreground: #171638;
-  --secondary: #202631;
+  --secondary: #1a2332;
   --secondary-foreground: #d9e1ee;
-  --muted: #232a35;
-  --muted-foreground: #a4adbb;
+  --muted: #1a2332;
+  --muted-foreground: #a3b1c6;
   --accent: #252d3b;
   --accent-foreground: #f4f6fa;
-  --border: #333b48;
-  --input: #3b4452;
+  --border: #263244;
+  --input: #465469;
   --ring: #a5b4fc;
-  --destructive: #fca5a5;
+  --destructive: #fb7185;
   --destructive-foreground: #341313;
-  --success: #86efac;
+  --success: #34d399;
   --success-foreground: #13351f;
-  --warning: #fcd34d;
+  --warning: #fbbf24;
   --warning-foreground: #392900;
   --information: #7dd3fc;
   --information-foreground: #082c40;
   --brand-highlight: #67e8f9;
-  --sidebar: #141820;
-  --shell-header: #161a21;
-  --nav-active: #252b43;
+  --sidebar: #101622;
+  --shell-header: #0b0f17;
+  --nav-active: #242d48;
   --workspace-intro: #1b2030;
   --chart-1: #a5b4fc;
   --chart-2: #67e8f9;
-  --chart-3: #86efac;
-  --chart-4: #fcd34d;
+  --chart-3: #34d399;
+  --chart-4: #fbbf24;
   --chart-5: #f9a8d4;
   --elevation-card: 0 1px 1px rgb(0 0 0 / 0.18);
   --elevation-overlay: 0 18px 60px rgb(0 0 0 / 0.32);
@@ -44,40 +44,40 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --background: #f5f7fa;
-  --foreground: #18202b;
+  --background: #f8fafc;
+  --foreground: #111827;
   --card: #ffffff;
-  --card-foreground: #18202b;
+  --card-foreground: #111827;
   --popover: #ffffff;
-  --popover-foreground: #18202b;
-  --primary: #4338ca;
+  --popover-foreground: #111827;
+  --primary: #4f46e5;
   --primary-foreground: #ffffff;
-  --secondary: #edf0f5;
+  --secondary: #f1f5f9;
   --secondary-foreground: #313b4b;
-  --muted: #edf0f5;
-  --muted-foreground: #536174;
+  --muted: #f1f5f9;
+  --muted-foreground: #56667b;
   --accent: #e7ebf4;
   --accent-foreground: #1c2432;
-  --border: #d3d9e3;
-  --input: #c4cdd9;
-  --ring: #4338ca;
-  --destructive: #b42318;
+  --border: #e2e8f0;
+  --input: #a5b2c4;
+  --ring: #4f46e5;
+  --destructive: #b91c1c;
   --destructive-foreground: #ffffff;
-  --success: #16733b;
+  --success: #047857;
   --success-foreground: #ffffff;
-  --warning: #8a4b08;
+  --warning: #b45309;
   --warning-foreground: #ffffff;
   --information: #075985;
   --information-foreground: #ffffff;
   --brand-highlight: #0891b2;
-  --sidebar: #eef1f6;
+  --sidebar: #fff;
   --shell-header: #ffffff;
-  --nav-active: #e2e5fc;
+  --nav-active: #eef2ff;
   --workspace-intro: #eef0fd;
-  --chart-1: #4338ca;
+  --chart-1: #4f46e5;
   --chart-2: #0e7490;
-  --chart-3: #16733b;
-  --chart-4: #8a4b08;
+  --chart-3: #047857;
+  --chart-4: #b45309;
   --chart-5: #a21caf;
   --elevation-card: 0 1px 2px rgb(16 24 40 / 0.04);
   --elevation-overlay: 0 18px 60px rgb(16 24 40 / 0.18);
@@ -153,7 +153,7 @@ body {
   height: 2.25rem;
   flex: none;
   place-items: center;
-  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  border: 1px solid var(--border);
   border-radius: 0.5rem;
   background: var(--nav-active);
   color: var(--primary);
@@ -169,7 +169,7 @@ body {
 }
 
 .shell-nav-item[aria-current="page"] {
-  border-color: color-mix(in srgb, var(--primary) 26%, var(--border));
+  border-color: transparent;
   background: var(--nav-active);
   color: var(--primary);
 }
@@ -188,19 +188,6 @@ body {
   background-color: var(--workspace-intro);
 }
 
-.workspace-intro::after {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background-image: radial-gradient(
-    color-mix(in srgb, var(--primary) 44%, transparent) 1px,
-    transparent 1px
-  );
-  background-size: 1rem 1rem;
-  mask-image: radial-gradient(ellipse at 100% 0%, black 0%, transparent 53%);
-  pointer-events: none;
-  content: "";
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

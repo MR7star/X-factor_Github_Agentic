@@ -6,6 +6,7 @@ import { historyDestination } from "@/components/layout/navigation";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { RecordTable, type RecordColumn } from "@/components/shared/record-table";
+import { IdentifierText, IdentifierWithCopy } from "@/components/shared/identifier";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -140,7 +141,7 @@ function Center({
   const columns: RecordColumn<ExecutionListItem>[] = [
     {
       label: "Execution",
-      render: (row) => <span className="font-mono text-xs wrap-anywhere">{row.execution_id}</span>,
+      render: (row) => <IdentifierText value={row.execution_id} label="execution ID" />,
     },
     { label: "Status", render: (row) => row.status },
     {
@@ -293,7 +294,10 @@ function Center({
               />
             ) : (
               <div className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
-                <p className="font-mono text-sm wrap-anywhere">Execution ID: {selected}</p>
+                <p className="min-w-0">
+                  Execution ID:{" "}
+                  <IdentifierWithCopy value={selected} label="execution ID" sessionId={sessionId} />
+                </p>
                 <div className="flex flex-wrap gap-2">
                   <Button asChild variant="outline" size="sm">
                     <Link to={`/resolution/executions/${selected}`}>Open execution detail</Link>

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { resourceDestination, resourcePaths } from "@/components/layout/navigation";
 import { CopyButton } from "@/components/shared/copy-button";
+import { IdentifierText } from "@/components/shared/identifier";
 import { Button } from "@/components/ui/button";
 import { AdminResource, RecordField, ResourceExplorer } from "./resource-explorer";
 import { useResourceReference } from "./resource-location";
@@ -51,7 +52,7 @@ function Warehouses({ sessionId }: { sessionId: string }) {
       inspect={(row) => (
         <>
           <RecordField label="Warehouse ID">
-            <span className="font-mono">{row.id}</span>
+            <IdentifierText value={row.id} label="warehouse ID" />
             <div className="mt-2">
               <CopyButton label="warehouse ID" sessionId={sessionId} value={row.id} />
             </div>

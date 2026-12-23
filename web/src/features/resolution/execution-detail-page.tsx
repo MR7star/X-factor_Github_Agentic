@@ -5,6 +5,7 @@ import { ApiError } from "@/api/client";
 import { PageContainer, PageHeader } from "@/components/layout/page-layout";
 import { historyDestination } from "@/components/layout/navigation";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-context";
 import { CustomerApprovalPanel } from "@/features/approvals/customer-approval-panel";
@@ -17,8 +18,8 @@ import {
   executionTraceQuery,
   executionVerificationQuery,
 } from "./execution-queries";
-import { ExecutionTimeline } from "./execution-timeline";
-import { getExecutionTrace } from "./execution-trace";
+import { ExecutionTimeline, RecordedStages } from "./execution-timeline";
+import { eventLabel, getExecutionTrace } from "./execution-trace";
 import { ResolutionEvidence, VerificationEvidence } from "./resolution-evidence";
 
 function isAccessDenied(error: unknown): boolean {
@@ -105,6 +106,9 @@ function Detail({
     accessLost ||
     [query.error, trace.error, verification.error].some(isAccessDenied);
   const scopePending = recheckScope && !scopeChecked;
+  const approvalEvent = trace.isSuccess
+    ? trace.data.timeline.filter((event) => event.event_type.startsWith("APPROVAL_")).at(-1)
+    : undefined;
   return (
     <PageContainer>
       <PageHeader
@@ -161,6 +165,47 @@ function Detail({
           refreshing={query.isFetching || trace.isFetching || verification.isFetching}
         />
       )}
+      {query.isSuccess && !concealed && !scopePending && (
+        <section aria-label="Resolution checkpoints" className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border border-border bg-card p-4">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Execution</p>
+            <StatusBadge kind="execution" status={query.data.status} />
+          </div>
+          <div className="rounded-lg border border-border bg-card p-4">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Human approval</p>
+            <p className="text-sm font-medium">
+              {approvalEvent
+                ? `Recorded: ${eventLabel(approvalEvent.event_type)}`
+                : query.data.status === "PAUSED_FOR_APPROVAL"
+                  ? "Awaiting decision or resume"
+                  : query.data.approval_id
+                    ? "Approval reference recorded"
+                    : "No approval reference recorded"}
+            </p>
+          </div>
+          <div className="rounded-lg border border-border bg-card p-4">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">
+              Independent verification
+            </p>
+            {verification.isSuccess && verification.data.results.length ? (
+              <p className="text-sm font-medium">
+                Recorded outcomes:{" "}
+                {[...new Set(verification.data.results.map((record) => record.status))]
+                  .map((status) => status.toLowerCase().replaceAll("_", " "))
+                  .join(", ")}
+              </p>
+            ) : (
+              <p className="text-sm font-medium">
+                {verification.isPending
+                  ? "Loading..."
+                  : verification.isError
+                    ? "Unavailable"
+                    : "No recorded attempts"}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
       {query.isSuccess && !concealed && !scopePending && customer && customerId && (
         <CustomerApprovalPanel
           execution={query.data}
@@ -169,6 +214,29 @@ function Detail({
           trace={trace.isSuccess ? trace.data : null}
           onAccessLost={() => setAccessLost(true)}
         />
+      )}
+      {query.isSuccess && !concealed && !scopePending && (
+        <div className="mt-6">
+          {verification.isPending ? (
+            <LoadingState label="Loading independent verification" />
+          ) : verification.isError ? (
+            <div className="space-y-3">
+              <ErrorState
+                title="Independent verification unavailable"
+                description="Recorded verification results could not be loaded. The execution and activity evidence remain available."
+              />
+              <Button type="button" variant="outline" onClick={() => void verification.refetch()}>
+                Retry verification read
+              </Button>
+            </div>
+          ) : (
+            <VerificationEvidence
+              history={verification.data}
+              onRetry={() => void verification.refetch()}
+              refreshing={verification.isFetching}
+            />
+          )}
+        </div>
       )}
       {query.isSuccess && !concealed && !scopePending && (
         <div className="mt-6 space-y-6">
@@ -181,7 +249,18 @@ function Detail({
             />
           ) : (
             <>
-              <ExecutionTimeline events={trace.data.timeline} />
+              <RecordedStages events={trace.data.timeline} />
+              <details
+                className="rounded-lg border border-border bg-card p-3"
+                open={trace.data.timeline.length <= 6}
+              >
+                <summary className="cursor-pointer text-sm font-medium">
+                  Agent activity and technical log
+                </summary>
+                <div className="mt-3">
+                  <ExecutionTimeline events={trace.data.timeline} />
+                </div>
+              </details>
               <ResolutionEvidence
                 trace={trace.data}
                 verification={verification.isSuccess ? verification.data : null}
@@ -206,29 +285,6 @@ function Detail({
                 </p>
               )}
             </>
-          )}
-        </div>
-      )}
-      {query.isSuccess && !concealed && !scopePending && (
-        <div className="mt-6">
-          {verification.isPending ? (
-            <LoadingState label="Loading independent verification" />
-          ) : verification.isError ? (
-            <div className="space-y-3">
-              <ErrorState
-                title="Independent verification unavailable"
-                description="Recorded verification results could not be loaded. The execution and activity evidence remain available."
-              />
-              <Button type="button" variant="outline" onClick={() => void verification.refetch()}>
-                Retry verification read
-              </Button>
-            </div>
-          ) : (
-            <VerificationEvidence
-              history={verification.data}
-              onRetry={() => void verification.refetch()}
-              refreshing={verification.isFetching}
-            />
           )}
         </div>
       )}

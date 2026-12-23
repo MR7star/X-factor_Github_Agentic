@@ -51,7 +51,7 @@ function account(
       },
     },
     logout,
-    login: vi.fn(async () => {}),
+    login: vi.fn(async () => null),
   } as ReturnType<typeof useAuth>);
 }
 

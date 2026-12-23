@@ -11,6 +11,7 @@ import {
   Undo2,
   Workflow,
 } from "lucide-react";
+import { CustomerInbox, ApproverInbox } from "@/features/dashboard/role-inbox";
 import { MetricCard } from "@/features/dashboard/metric-card";
 import { RuntimeInfoPanel } from "@/features/dashboard/runtime-info-panel";
 import {
@@ -28,7 +29,7 @@ import type {
   ReadinessResponse,
   RuntimeInfoResponse,
 } from "@/api/generated";
-import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
+import { PageContainer, PageHeader } from "@/components/layout/page-layout";
 import {
   approvalDestination,
   financialDestination,
@@ -171,15 +172,14 @@ function Dashboard({
           </Button>
         }
       />
-      {account.role === "CUSTOMER" && (
-        <div className="mb-5">
-          <Button asChild>
-            <Link to="/resolution">New Resolution Request</Link>
-          </Button>
-        </div>
-      )}
+      {account.role === "CUSTOMER" && <CustomerInbox sessionId={sessionId} />}
+      {account.role === "APPROVER" && <ApproverInbox sessionId={sessionId} />}
       <div
-        className="mb-5 flex flex-wrap items-center justify-between gap-2 text-sm"
+        className={
+          account.role === "ADMIN"
+            ? "mb-3 flex flex-wrap items-center justify-between gap-2 text-sm"
+            : "sr-only"
+        }
         role="status"
         aria-live="polite"
       >
@@ -231,16 +231,22 @@ function Dashboard({
           );
         })}
       </div>
-      <Suspense
-        fallback={
-          <div className="mt-6">
-            <div className="h-5 w-48 animate-pulse rounded bg-muted motion-reduce:animate-none" />
-            <div className="mt-3 h-64 animate-pulse rounded-xl border border-border bg-card motion-reduce:animate-none" />
-          </div>
-        }
+      <details
+        open={account.role === "ADMIN" ? true : undefined}
+        className="mt-5 rounded-lg border border-border bg-card px-4 py-3"
       >
-        <AnalyticsSection account={account} sessionId={sessionId} />
-      </Suspense>
+        <summary className="cursor-pointer text-sm font-medium">Execution analytics</summary>
+        <Suspense
+          fallback={
+            <div className="mt-6">
+              <div className="h-5 w-48 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+              <div className="mt-3 h-64 animate-pulse rounded-xl border border-border bg-card motion-reduce:animate-none" />
+            </div>
+          }
+        >
+          <AnalyticsSection account={account} sessionId={sessionId} />
+        </Suspense>
+      </details>
       {summary.isSuccess && Object.values(summary.data).every((n) => n === 0) && (
         <div className="mt-4">
           <EmptyState
@@ -249,43 +255,6 @@ function Dashboard({
           />
         </div>
       )}
-      <PageSection
-        title={
-          account.role === "CUSTOMER"
-            ? "Resolution workspace"
-            : account.role === "APPROVER"
-              ? "Approval workspace"
-              : "Operational status"
-        }
-        description={
-          account.role === "CUSTOMER"
-            ? "Submit a resolution request or inspect a recorded execution. Enterprise changes are simulated."
-            : account.role === "APPROVER"
-              ? "Open the Human Approval Center to inspect pending requests within your assigned customer scope."
-              : "Counts reflect persisted records. Open the Human Approval Center for authorized decisions; enterprise payment effects remain simulated."
-        }
-        className="mt-8"
-      >
-        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-          {account.role === "CUSTOMER" ? (
-            "Open My Orders to review the orders and line items linked to your account."
-          ) : account.role === "APPROVER" ? (
-            <>
-              <span>Counts are limited to assigned customer scope. </span>
-              <Link className="text-primary underline" to="/approvals">
-                Open Human Approval Center
-              </Link>
-            </>
-          ) : (
-            <>
-              <span>Operational counters reflect authorized persisted records. </span>
-              <Link className="text-primary underline" to="/approvals">
-                Open Human Approval Center
-              </Link>
-            </>
-          )}
-        </p>
-      </PageSection>
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <Info title="Your account">
           <p className="break-all font-medium text-foreground">{account.email}</p>
@@ -298,41 +267,47 @@ function Dashboard({
           </p>
         </Info>
       </div>
-      <div className="mt-5 grid gap-4 lg:grid-cols-3">
-        {account.role === "ADMIN" && (
-          <Info title="AI runtime">
-            <Bot aria-hidden="true" className="inline size-4 mr-2" />
-            <RuntimeInfoPanel
-              loading={runtime.isLoading}
-              error={runtime.isError}
-              data={runtime.data}
-            />
+      <details
+        open={account.role === "ADMIN" ? true : undefined}
+        className="mt-5 rounded-lg border border-border bg-card px-4 py-3"
+      >
+        <summary className="cursor-pointer text-sm font-medium">System information</summary>
+        <div className="mt-5 grid gap-4 lg:grid-cols-3">
+          {account.role === "ADMIN" && (
+            <Info title="AI runtime">
+              <Bot aria-hidden="true" className="inline size-4 mr-2" />
+              <RuntimeInfoPanel
+                loading={runtime.isLoading}
+                error={runtime.isError}
+                data={runtime.data}
+              />
+            </Info>
+          )}
+          <Info title="Policy availability">
+            <p>
+              {policy.isLoading
+                ? "Checking availability"
+                : policy.isError
+                  ? "Status unavailable"
+                  : policy.data?.index_ready
+                    ? "Available for retrieval"
+                    : `Unavailable · ${policy.data?.index_status}`}
+            </p>
+            <p>An available index does not guarantee a result for every query.</p>
+            <Link
+              className="inline-flex min-h-10 items-center font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              to="/policies"
+            >
+              Open Policy Intelligence
+            </Link>
           </Info>
-        )}
-        <Info title="Policy availability">
-          <p>
-            {policy.isLoading
-              ? "Checking availability"
-              : policy.isError
-                ? "Status unavailable"
-                : policy.data?.index_ready
-                  ? "Available for retrieval"
-                  : `Unavailable · ${policy.data?.index_status}`}
-          </p>
-          <p>An available index does not guarantee a result for every query.</p>
-          <Link
-            className="inline-flex min-h-10 items-center font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-            to="/policies"
-          >
-            Open Policy Intelligence
-          </Link>
-        </Info>
-        <Info title="Service health">
-          <p>Backend: {backendHealthLabel(health)}</p>
-          <p>Database readiness: {databaseReadinessLabel(ready)}</p>
-          <p>Health and database readiness do not test AI providers.</p>
-        </Info>
-      </div>
+          <Info title="Service health">
+            <p>Backend: {backendHealthLabel(health)}</p>
+            <p>Database readiness: {databaseReadinessLabel(ready)}</p>
+            <p>Health and database readiness do not test AI providers.</p>
+          </Info>
+        </div>
+      </details>
     </PageContainer>
   );
 }

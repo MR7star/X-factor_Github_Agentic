@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { ApiError } from "@/api/client";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
 import { RecordTable } from "@/components/shared/record-table";
+import { IdentifierText } from "@/components/shared/identifier";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,10 +61,11 @@ function Queue({ sessionId }: { sessionId: string }) {
       label: "Approval",
       render: (row: ApprovalRecord) => (
         <Link
+          aria-label={row.approval_id}
           className="font-mono text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           to={`/approvals/${row.approval_id}`}
         >
-          {row.approval_id}
+          <IdentifierText value={row.approval_id} label="approval ID" />
         </Link>
       ),
     },
@@ -73,7 +75,9 @@ function Queue({ sessionId }: { sessionId: string }) {
     },
     {
       label: "Customer",
-      render: (row: ApprovalRecord) => <span className="font-mono text-xs">{row.customer_id}</span>,
+      render: (row: ApprovalRecord) => (
+        <IdentifierText value={row.customer_id} label="customer ID" />
+      ),
     },
     { label: "Status", render: (row: ApprovalRecord) => <ApprovalStatus status={row.status} /> },
     {

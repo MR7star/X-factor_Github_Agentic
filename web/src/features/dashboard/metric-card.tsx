@@ -21,7 +21,7 @@ export function MetricCard({
 }) {
   return (
     <article
-      className="min-w-0 rounded-xl border border-border bg-card p-4 shadow-card sm:p-5"
+      className="min-w-0 rounded-lg border border-border bg-card p-3.5 shadow-card sm:p-4"
       aria-label={`${label} metric`}
     >
       <div className="flex items-center justify-between gap-2">
@@ -35,11 +35,11 @@ export function MetricCard({
           role="status"
         />
       ) : (
-        <p className="mt-3 text-3xl font-semibold tabular-nums">
+        <p className="mt-2 text-2xl font-semibold tabular-nums">
           {error || value === undefined ? "—" : value}
         </p>
       )}
-      <p className="mt-2 text-xs leading-5 text-muted-foreground">
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">
         {error ? "Count unavailable" : hint}
       </p>
       {destination && (

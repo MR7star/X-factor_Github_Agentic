@@ -1,0 +1,216 @@
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowUpRight, Inbox, Plus } from "lucide-react";
+import { Link } from "react-router";
+import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { IdentifierText } from "@/components/shared/identifier";
+import { approvalQueueQuery } from "@/features/approvals/approval-queries";
+import { ApprovalTime, OperationSummary } from "@/features/approvals/approval-presentation";
+import { recentExecutionsQuery } from "@/features/resolution/execution-queries";
+import { orderListQuery } from "@/features/orders/order-queries";
+import { formatExactMoney } from "@/lib/money";
+
+function Panel({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="min-w-0 rounded-lg border border-border bg-card" aria-label={title}>
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <h2 className="font-semibold tracking-tight">{title}</h2>
+        {action}
+      </header>
+      <div className="divide-y divide-border">{children}</div>
+    </section>
+  );
+}
+
+function Message({ loading, error, empty }: { loading: boolean; error: boolean; empty: string }) {
+  return (
+    <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
+      <Inbox aria-hidden="true" className="size-4" />
+      {loading
+        ? "Loading records…"
+        : error
+          ? "Records unavailable. Open the workspace to retry."
+          : empty}
+    </p>
+  );
+}
+
+export function CustomerInbox({ sessionId }: { sessionId: string }) {
+  const requests = useQuery(recentExecutionsQuery(sessionId));
+  const orders = useQuery(orderListQuery(sessionId, 5));
+  const rows = requests.isSuccess ? requests.data.items : [];
+  const attention = rows.filter((row) =>
+    [
+      "PAUSED_FOR_APPROVAL",
+      "REQUIRES_APPROVAL",
+      "NEEDS_CLARIFICATION",
+      "FAILED",
+      "UNRESOLVED",
+      "ESCALATED",
+      "LIMIT_REACHED",
+    ].includes(row.status),
+  );
+  const recentOrders = orders.isSuccess && Array.isArray(orders.data) ? orders.data : [];
+  return (
+    <div className="mb-5 space-y-4">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-card p-5">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">How can we help?</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Resolve an order, payment or product issue with your resolution agent.
+          </p>
+        </div>
+        <Button asChild>
+          <Link to="/resolution">
+            <Plus aria-hidden="true" /> New Resolution Request
+          </Link>
+        </Button>
+      </section>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <Panel
+          title="Recent requests"
+          action={
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/requests">
+                History <ArrowUpRight aria-hidden="true" />
+              </Link>
+            </Button>
+          }
+        >
+          {attention.length > 0 && (
+            <p className="px-4 py-2 text-xs font-medium text-warning">
+              {attention.length} of your recent requests may need attention
+            </p>
+          )}
+          {rows.length ? (
+            [...attention, ...rows.filter((row) => !attention.includes(row))]
+              .slice(0, 5)
+              .map((row) => (
+                <Link
+                  key={row.execution_id}
+                  to={`/resolution/executions/${row.execution_id}`}
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-muted/50"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{row.request}</span>
+                    <IdentifierText
+                      value={row.execution_id}
+                      label="execution ID"
+                      className="text-muted-foreground"
+                    />
+                  </span>
+                  <StatusBadge kind="execution" status={row.status} />
+                </Link>
+              ))
+          ) : (
+            <Message
+              loading={requests.isPending}
+              error={requests.isError}
+              empty="No requests yet."
+            />
+          )}
+        </Panel>
+        <Panel
+          title="Recent orders"
+          action={
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/enterprise/orders">
+                Orders <ArrowUpRight aria-hidden="true" />
+              </Link>
+            </Button>
+          }
+        >
+          {recentOrders.length ? (
+            recentOrders.map((row) => (
+              <Link
+                key={row.id}
+                to={`/enterprise/orders/${row.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-muted/50"
+              >
+                <div>
+                  <p className="text-sm font-medium">{row.order_number}</p>
+                  <StatusBadge kind="order" status={row.status} />
+                </div>
+                <span className="text-sm font-medium tabular-nums">
+                  {formatExactMoney(row.total_amount_exact)}
+                </span>
+              </Link>
+            ))
+          ) : (
+            <Message loading={orders.isPending} error={orders.isError} empty="No orders yet." />
+          )}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+export function ApproverInbox({ sessionId }: { sessionId: string }) {
+  const queue = useQuery({ ...approvalQueueQuery(sessionId), refetchOnMount: "always" });
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const rows =
+    queue.isSuccess && !queue.isFetching
+      ? queue.data
+          .filter((row) => row.status === "PENDING" && Date.parse(row.expires_at) > now)
+          .sort((a, b) => Date.parse(a.expires_at) - Date.parse(b.expires_at))
+      : [];
+  return (
+    <div className="mb-5">
+      <Panel
+        title="Approval inbox"
+        action={
+          <Button size="sm" asChild>
+            <Link to="/approvals">
+              Open Human Approval Center <ArrowUpRight aria-hidden="true" />
+            </Link>
+          </Button>
+        }
+      >
+        {rows.length ? (
+          rows.slice(0, 5).map((row) => (
+            <div
+              key={row.approval_id}
+              className="grid min-w-0 gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center"
+            >
+              <OperationSummary approval={row} compact />
+              <div className="min-w-0 text-xs text-muted-foreground">
+                <p>
+                  Customer <IdentifierText value={row.customer_id} label="customer ID" />
+                </p>
+                <p
+                  className={
+                    Date.parse(row.expires_at) - now < 3600000 ? "text-warning font-medium" : ""
+                  }
+                >
+                  Expires <ApprovalTime value={row.expires_at} />
+                </p>
+              </div>
+              <Button variant="outline" size="sm" asChild>
+                <Link to={`/approvals/${row.approval_id}`}>Review</Link>
+              </Button>
+            </div>
+          ))
+        ) : (
+          <Message
+            loading={queue.isFetching}
+            error={queue.isError}
+            empty="No actionable approvals in your assigned scope."
+          />
+        )}
+      </Panel>
+    </div>
+  );
+}

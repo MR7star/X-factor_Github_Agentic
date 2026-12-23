@@ -50,7 +50,9 @@ describe("copy-to-clipboard control", () => {
     await user.click(screen.getByRole("button", { name: "Copy email address" }));
     expect(writeText).toHaveBeenCalledWith("member@example.invalid");
     expect(await screen.findByRole("status")).toHaveTextContent("email address copied");
-    expect(screen.getByRole("button", { name: "Copy email address" })).toHaveTextContent("Copied");
+    expect(screen.getByRole("button", { name: "email address copied" })).toHaveTextContent(
+      "Copied",
+    );
   });
 
   it("reports a safe failure without claiming that the value was copied", async () => {

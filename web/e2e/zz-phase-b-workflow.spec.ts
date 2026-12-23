@@ -111,6 +111,11 @@ test("browser replacement and simulated refund preserve exact effects and indepe
   await expect(page.getByRole("button", { name: "Resume execution" })).toBeEnabled();
   const denied = await context.newPage();
   await login(denied, "CUSTOMER_B", "/enterprise/inventory");
+  await expect(denied.getByRole("heading", { name: "My Overview" })).toBeVisible();
+  await denied.evaluate(() => {
+    window.history.pushState(null, "", "/enterprise/inventory");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
   await expect(denied.getByText("Access denied", { exact: true })).toBeVisible();
   await capture(denied, "07-authorization-denied");
   await denied.close();
@@ -118,6 +123,9 @@ test("browser replacement and simulated refund preserve exact effects and indepe
   await capture(page, "08-customer-resume");
   await page.getByRole("button", { name: "Confirm resume" }).click();
   await expect(page.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resolution checkpoints" })).toContainText(
+    "Recorded: Approval granted",
+  );
   await capture(page, "09-verified-replacement");
   const afterReplacement = await state(request);
   expect(afterReplacement).toMatchObject({

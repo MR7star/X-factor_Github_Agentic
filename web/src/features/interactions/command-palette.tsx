@@ -17,6 +17,7 @@ import {
   searchCommands,
   type CommandDefinition,
 } from "./command-registry";
+import { commandShortcutLabel } from "./keyboard-shortcuts";
 
 const themeIcons = { Sun, Moon, Monitor };
 
@@ -93,7 +94,7 @@ export function CommandPalette({
     groups.set(command.category, items);
     return groups;
   }, new Map());
-  const platformShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+  const platformShortcut = commandShortcutLabel();
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>

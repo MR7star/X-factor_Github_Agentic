@@ -5,6 +5,7 @@ import { ApiError, getSessionGeneration, StaleSessionError } from "@/api/client"
 import { queryKeys } from "@/api/query-keys";
 import { PageSection } from "@/components/layout/page-layout";
 import { AsyncButton } from "@/components/shared/async-button";
+import { IdentifierText } from "@/components/shared/identifier";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -499,7 +500,9 @@ export function CustomerApprovalPanel({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 rounded-lg border border-border p-4 text-sm">
-            <p className="font-mono wrap-anywhere">Execution: {id}</p>
+            <p>
+              Execution: <IdentifierText value={id} label="execution ID" />
+            </p>
             <p className="font-mono wrap-anywhere">
               Approval: {review?.approvalId ?? "Unavailable"}
             </p>

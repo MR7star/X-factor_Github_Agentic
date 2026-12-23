@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
+import { IdentifierText } from "@/components/shared/identifier";
 import { financialListLocation } from "@/features/financial-records/financial-location";
 import {
   historicalPolicyReferences,
@@ -143,7 +144,9 @@ export function ResolutionEvidence({
                   <p>Type: {event.metadata.operation}</p>
                 )}
                 {event.operation_id && (
-                  <p className="font-mono wrap-anywhere">Operation ID: {event.operation_id}</p>
+                  <p>
+                    Operation ID: <IdentifierText value={event.operation_id} label="operation ID" />
+                  </p>
                 )}
               </li>
             ))}
@@ -240,12 +243,14 @@ export function VerificationEvidence({
                   {record.attempt_number ?? "not recorded"}
                 </p>
                 <p>Recorded at: {utc(record.verified_at)}</p>
-                <p className="font-mono text-xs wrap-anywhere">
-                  Verification ID: {record.verification_id}
+                <p>
+                  Verification ID:{" "}
+                  <IdentifierText value={record.verification_id} label="verification ID" />
                 </p>
                 {record.operation_id && (
-                  <p className="font-mono text-xs wrap-anywhere">
-                    Operation ID: {record.operation_id}
+                  <p>
+                    Operation ID:{" "}
+                    <IdentifierText value={record.operation_id} label="operation ID" />
                   </p>
                 )}
                 {record.reason_code && <p>Recorded reason code: {record.reason_code}</p>}

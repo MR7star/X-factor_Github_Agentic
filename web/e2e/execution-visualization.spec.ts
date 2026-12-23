@@ -72,6 +72,10 @@ test("actual audit history is sequenced, scoped and read only in the execution w
   });
   await login(page, accounts.CUSTOMER);
   await navigate(page, `/resolution/executions/${completed.execution_id}`);
+  await expect(page.getByLabel(`execution ID: ${completed.execution_id}`)).toBeVisible();
+  await expect(page.getByText("Agent activity and technical log", { exact: true })).toBeVisible();
+  if (!(await page.getByRole("heading", { name: "Recorded activity" }).isVisible()))
+    await page.getByText("Agent activity and technical log", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Recorded activity" })).toBeVisible();
   await capture(page, "01-customer-overview-dark");
   await capture(page, "03-completed-timeline");
@@ -79,6 +83,10 @@ test("actual audit history is sequenced, scoped and read only in the execution w
   await page.getByRole("option", { name: "Light" }).click();
   await capture(page, "02-customer-overview-light");
   await navigate(page, `/resolution/executions/${paused.execution_id}`);
+  await expect(page.getByLabel(`execution ID: ${paused.execution_id}`)).toBeVisible();
+  await expect(page.getByText("Agent activity and technical log", { exact: true })).toBeVisible();
+  if (!(await page.getByRole("heading", { name: "Recorded activity" }).isVisible()))
+    await page.getByText("Agent activity and technical log", { exact: true }).click();
   await expect(page.getByText("Approval requested", { exact: true })).toBeVisible();
   await capture(page, "04-approval-paused-timeline");
   await capture(page, "05-recorded-tool-activity");
@@ -141,6 +149,8 @@ test("scoped operator views and controlled incomplete metadata states stay safe"
   };
   await login(page, accounts.CUSTOMER);
   await navigate(page, path);
+  if (!(await page.getByRole("heading", { name: "Recorded activity" }).isVisible()))
+    await page.getByText("Agent activity and technical log", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Recorded activity" })).toBeVisible();
   const audit = await (
     await request.get(`/api/v1/audit/executions/${id}`, { headers: owner })
@@ -213,11 +223,15 @@ test("scoped operator views and controlled incomplete metadata states stay safe"
   await signOut();
   await login(page, accounts.APPROVER);
   await navigate(page, path);
+  if (!(await page.getByRole("heading", { name: "Recorded activity" }).isVisible()))
+    await page.getByText("Agent activity and technical log", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Recorded activity" })).toBeVisible();
   await capture(page, "15-assigned-approver");
   await signOut();
   await login(page, accounts.ADMIN);
   await navigate(page, path);
+  if (!(await page.getByRole("heading", { name: "Recorded activity" }).isVisible()))
+    await page.getByText("Agent activity and technical log", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Recorded activity" })).toBeVisible();
   await capture(page, "16-administrator");
 });

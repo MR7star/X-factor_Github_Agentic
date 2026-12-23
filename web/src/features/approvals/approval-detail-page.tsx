@@ -6,6 +6,7 @@ import { queryKeys } from "@/api/query-keys";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { AsyncButton } from "@/components/shared/async-button";
+import { IdentifierText, IdentifierWithCopy } from "@/components/shared/identifier";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -371,11 +372,23 @@ function Detail({ id, sessionId, actorId }: { id: string; sessionId: string; act
                 <dl className="space-y-3 min-w-0">
                   <div>
                     <dt className="text-muted-foreground">Approval ID</dt>
-                    <dd className="font-mono wrap-anywhere">{record.approval_id}</dd>
+                    <dd>
+                      <IdentifierWithCopy
+                        value={record.approval_id}
+                        label="approval ID"
+                        sessionId={sessionId}
+                      />
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Customer ID</dt>
-                    <dd className="font-mono wrap-anywhere">{record.customer_id}</dd>
+                    <dd>
+                      <IdentifierWithCopy
+                        value={record.customer_id}
+                        label="customer ID"
+                        sessionId={sessionId}
+                      />
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Execution</dt>
@@ -384,7 +397,7 @@ function Detail({ id, sessionId, actorId }: { id: string; sessionId: string; act
                         className="font-mono wrap-anywhere text-primary underline"
                         to={`/resolution/executions/${record.execution_id}`}
                       >
-                        {record.execution_id}
+                        <IdentifierText value={record.execution_id} label="execution ID" />
                       </Link>
                     </dd>
                   </div>
@@ -496,7 +509,9 @@ function Detail({ id, sessionId, actorId }: { id: string; sessionId: string; act
           </DialogHeader>
           {review && (
             <div className="space-y-3 rounded-lg border border-border p-4 text-sm">
-              <p className="font-mono wrap-anywhere">Approval: {review.approval.approval_id}</p>
+              <p>
+                Approval: <IdentifierText value={review.approval.approval_id} label="approval ID" />
+              </p>
               <OperationSummary approval={review.approval} compact />
               <p>Decision: {review.action === "approve" ? "Approve" : "Reject"}</p>
             </div>

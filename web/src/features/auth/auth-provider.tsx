@@ -6,7 +6,7 @@ import {
   setMemoryAccessToken,
   setUnauthorizedHandler,
 } from "@/api/client";
-import { authApi, parseAuthenticatedAccount } from "@/api/auth";
+import { authApi, parseAuthenticatedAccount, type AuthenticatedAccount } from "@/api/auth";
 import { AuthContext } from "@/features/auth/auth-context";
 import type { AuthState, LogoutResult } from "@/features/auth/auth-types";
 const MAX_TIMER_MS = 2_147_000_000;
@@ -36,7 +36,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const stateRef = useRef(state);
   const activeTokenRef = useRef<string | null>(null);
   const operationRef = useRef(0);
-  const loginPromiseRef = useRef<Promise<void> | null>(null);
+  const loginPromiseRef = useRef<Promise<AuthenticatedAccount | null> | null>(null);
   const loginControllerRef = useRef<AbortController | null>(null);
   const expiryTimerRef = useRef<number | null>(null);
   const logoutPromiseRef = useRef<Promise<LogoutResult> | null>(null);
@@ -79,7 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [expireSession]);
 
   const login = useCallback(
-    (email: string, password: string): Promise<void> => {
+    (email: string, password: string): Promise<AuthenticatedAccount | null> => {
       if (loginPromiseRef.current) return loginPromiseRef.current;
       const pending = (async () => {
         if (logoutPromiseRef.current) await logoutPromiseRef.current;
@@ -95,7 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             { email: email.trim().toLowerCase(), password },
             controller.signal,
           );
-          if (operation !== operationRef.current) return;
+          if (operation !== operationRef.current) return null;
           if (
             typeof response.access_token !== "string" ||
             !response.access_token.trim() ||
@@ -118,7 +118,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (expiry <= Date.now()) {
             clearLocalSession();
             transition({ status: "session-expired" });
-            return;
+            return null;
           }
 
           setMemoryAccessToken(response.access_token);
@@ -132,7 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             Date.parse(response.expires_at) <= Date.now()
           ) {
             if (activeTokenRef.current === response.access_token) clearLocalSession();
-            return;
+            return null;
           }
 
           const authenticated: AuthState = {
@@ -154,8 +154,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             );
           };
           scheduleExpiry();
+          return account;
         } catch (error) {
-          if (operation !== operationRef.current || controller.signal.aborted) return;
+          if (operation !== operationRef.current || controller.signal.aborted) return null;
           clearLocalSession();
           const normalized = genericAuthenticationError(error);
           transition({ status: "authentication-error", error: normalized });
@@ -180,7 +181,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loginPromiseRef.current = null;
     loginControllerRef.current?.abort();
     clearLocalSession();
-    transition({ status: "unauthenticated" });
+    transition({ status: "unauthenticated", signedOut: true });
     if (!token) return Promise.resolve({ serverRevoked: false });
 
     const pending = (async (): Promise<LogoutResult> => {
@@ -189,7 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { serverRevoked: true };
       } catch {
         if (stateRef.current.status === "unauthenticated") {
-          transition({ status: "unauthenticated", logoutUnconfirmed: true });
+          transition({ status: "unauthenticated", signedOut: true, logoutUnconfirmed: true });
         }
         return { serverRevoked: false };
       } finally {

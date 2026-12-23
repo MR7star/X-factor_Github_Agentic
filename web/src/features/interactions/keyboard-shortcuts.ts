@@ -1,5 +1,9 @@
 import { useEffect } from "react";
 
+export function commandShortcutLabel(): string {
+  return /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+}
+
 const editableTarget = (target: EventTarget | null) => {
   if (!(target instanceof HTMLElement)) return false;
   return (

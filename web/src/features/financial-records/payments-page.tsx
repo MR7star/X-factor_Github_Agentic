@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { ResourcePayment } from "@/api/generated";
 import type { NavigationEntry } from "@/components/layout/navigation";
 import { CopyButton } from "@/components/shared/copy-button";
+import { IdentifierText } from "@/components/shared/identifier";
 import type { RecordColumn } from "@/components/shared/record-table";
 import { Button } from "@/components/ui/button";
 import { RecordField } from "@/features/resources/resource-explorer";
@@ -59,7 +60,7 @@ function Payments({ sessionId, destination }: { sessionId: string; destination: 
       inspect={(row) => (
         <>
           <RecordField label="Payment ID">
-            <span className="font-mono">{row.id}</span>
+            <IdentifierText value={row.id} label="payment ID" />
             <div className="mt-2">
               <CopyButton label="payment ID" value={row.id} sessionId={sessionId} />
             </div>

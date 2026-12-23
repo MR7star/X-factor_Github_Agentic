@@ -19,7 +19,12 @@ vi.mock("@/components/shared/copy-button", () => ({
 const customerId = "12345678-1234-4234-8234-123456789abc";
 const orderId = "00112233-4455-4677-8899-aabbccddeeff";
 const executionId = "abcdefab-1234-4234-8234-123456789abc";
-const order = { id: orderId, order_number: "DEMO-ORDER-REPLACE", total_amount_exact: "79.80" };
+const order = {
+  id: orderId,
+  order_number: "DEMO-ORDER-REPLACE",
+  status: "DELIVERED",
+  total_amount_exact: "79.80",
+};
 const outcome = {
   execution_id: executionId,
   customer_id: customerId,

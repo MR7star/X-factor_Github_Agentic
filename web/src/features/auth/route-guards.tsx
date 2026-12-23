@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router";
 import { LoadingState } from "@/components/shared/states";
 import type { AuthenticatedRole } from "@/api/auth";
 import { useAuth } from "@/features/auth/auth-context";
-import { safeInternalDestination } from "@/features/auth/safe-destination";
+import { loginDestination } from "@/features/auth/login-destination";
 
 const AccessDeniedPage = lazy(() =>
   import("@/features/auth/access-denied-page").then(({ AccessDeniedPage }) => ({
@@ -30,7 +30,13 @@ export function RequireAuth() {
       <Navigate
         to="/login"
         replace
-        state={{ from: currentDestination(location), expired: state.status === "session-expired" }}
+        state={{
+          from:
+            state.status === "unauthenticated" && !state.signedOut
+              ? currentDestination(location)
+              : undefined,
+          expired: state.status === "session-expired",
+        }}
       />
     );
   }
@@ -57,7 +63,14 @@ export function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
     location.state && typeof location.state === "object"
       ? (location.state as { from?: unknown })
       : undefined;
-  const destination = safeInternalDestination(navigationState?.from) ?? "/";
-  if (state.status === "authenticated") return <Navigate to={destination} replace />;
+  if (state.status === "authenticated") {
+    return (
+      <Navigate
+        to={loginDestination(navigationState?.from, state.account.role)}
+        replace
+        state={null}
+      />
+    );
+  }
   return children;
 }

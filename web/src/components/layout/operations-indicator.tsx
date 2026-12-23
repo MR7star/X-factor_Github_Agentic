@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Activity } from "lucide-react";
-import { publicStatusRequest } from "@/api/client";
+import { apiRequest, publicStatusRequest } from "@/api/client";
 import { queryKeys } from "@/api/query-keys";
-import type { HealthResponse, ReadinessResponse } from "@/api/generated";
+import type { HealthResponse, ReadinessResponse, RuntimeInfoResponse } from "@/api/generated";
 import type { AuthenticatedAccount } from "@/api/auth";
 import { overallServiceStatus, serviceStatusDetail } from "@/features/dashboard/service-status";
 
@@ -25,6 +25,12 @@ export function OperationsIndicator({
   });
   const state = overallServiceStatus(health, ready);
   const detail = serviceStatusDetail(state);
+  const runtime = useQuery({
+    queryKey: queryKeys.authenticated(sessionId, "runtime"),
+    queryFn: ({ signal }) => apiRequest<RuntimeInfoResponse>("/api/v1/runtime", { signal }),
+    staleTime: 30_000,
+    retry: false,
+  });
   return (
     <span
       className="hidden items-center gap-2 rounded-full border border-border px-2.5 py-1 text-xs sm:inline-flex"
@@ -34,6 +40,11 @@ export function OperationsIndicator({
     >
       <Activity aria-hidden="true" className="size-3.5" />
       {state}
+      {runtime.data?.execution_mode && (
+        <span className="border-l border-border pl-2 font-medium text-muted-foreground">
+          {runtime.data.execution_mode}
+        </span>
+      )}
       <span className="sr-only">. {detail}</span>
     </span>
   );

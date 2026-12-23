@@ -99,6 +99,7 @@ test("real FastAPI analytics are scoped per role, bounded by range, and session 
       expect(payload.verification_outcomes).toContainEqual({ status: "VERIFIED", count: 1 });
       expect(payload.verification_outcomes).toContainEqual({ status: "INCONCLUSIVE", count: 1 });
     }
+    if (role !== "ADMIN") await page.getByText("Execution analytics", { exact: true }).click();
     await expect(page.getByRole("region", { name: "Recent execution activity" })).toBeVisible();
     await signOut(page);
   }
@@ -106,6 +107,7 @@ test("real FastAPI analytics are scoped per role, bounded by range, and session 
 
   await login(page, accounts.CUSTOMER_B);
   await expect.poll(() => analyticsResponses.length).toBe(5);
+  await page.getByText("Execution analytics", { exact: true }).click();
   await expect(page.getByText("2 in the selected 30-day window · UTC dates")).toBeVisible();
   const sevenDayResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -145,6 +147,8 @@ test("captures real role dashboards in both themes", async ({ page }) => {
         : role === "approver"
           ? "Scoped execution activity"
           : "Execution activity";
+    if (role !== "administrator")
+      await rolePage.getByText("Execution analytics", { exact: true }).click();
     await expect(rolePage.getByRole("region", { name: analyticsTitle, exact: true })).toBeVisible();
     for (const theme of ["dark", "light"] as const) {
       await rolePage.getByRole("combobox", { name: "Color theme" }).click();

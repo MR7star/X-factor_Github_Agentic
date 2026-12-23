@@ -1,4 +1,4 @@
-import { Command, Menu, PanelLeftOpen, Search } from "lucide-react";
+import { Menu, PanelLeftOpen, Search } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import type { AuthenticatedAccount } from "@/api/auth";
@@ -15,7 +15,10 @@ import {
 } from "@/components/ui/sheet";
 import { useAuth } from "@/features/auth/auth-context";
 import { CommandPalette } from "@/features/interactions/command-palette";
-import { useCommandPaletteShortcut } from "@/features/interactions/keyboard-shortcuts";
+import {
+  commandShortcutLabel,
+  useCommandPaletteShortcut,
+} from "@/features/interactions/keyboard-shortcuts";
 import { cn } from "@/lib/utils";
 import { AccountMenu } from "./account-menu";
 import { AppSidebar } from "./app-sidebar";
@@ -102,7 +105,7 @@ function ShellFrame({ account, sessionId }: { account: AuthenticatedAccount; ses
         id="desktop-sidebar"
         className={cn(
           "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-200 lg:flex",
-          collapsed ? "w-[4.5rem]" : "w-[15.5rem]",
+          collapsed ? "w-[4.5rem]" : "w-[14.5rem]",
         )}
       >
         <AppSidebar
@@ -113,7 +116,7 @@ function ShellFrame({ account, sessionId }: { account: AuthenticatedAccount; ses
         />
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-border bg-shell-header px-3 sm:gap-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-shell-header px-3 sm:gap-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
               <SheetTrigger asChild>
@@ -179,14 +182,14 @@ function ShellFrame({ account, sessionId }: { account: AuthenticatedAccount; ses
               variant="outline"
               aria-label="Search actions and navigation"
               aria-keyshortcuts="Control+K Meta+K"
-              title="Search actions and navigation (Ctrl/Cmd+K)"
+              title={`Search actions and navigation (${commandShortcutLabel()})`}
               onClick={showCommandPalette}
               className="size-10 shrink-0 gap-2 px-0 sm:w-auto sm:px-3"
             >
               <Search aria-hidden="true" className="size-4" />
               <span className="hidden text-sm text-muted-foreground sm:inline">Search</span>
               <kbd className="hidden rounded border border-border bg-background px-1 py-0.5 text-[0.625rem] text-muted-foreground md:inline-flex">
-                <Command aria-hidden="true" className="mr-0.5 size-3" />K
+                {commandShortcutLabel()}
               </kbd>
             </Button>
             <NotificationCenter />

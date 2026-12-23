@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest, getMemoryAccessToken } from "@/api/client";
 import { queryKeys } from "@/api/query-keys";
@@ -126,6 +126,7 @@ function AuthTestControls() {
   return (
     <div>
       <button onClick={() => void logout()}>Reset test session</button>
+      <Link to="/approvals">Approval route</Link>
       <button
         onClick={() => {
           void apiRequest("/api/v1/test/first").catch(() => undefined);
@@ -159,6 +160,9 @@ function AuthTestRoutes() {
           <Route path="/" element={<HomePage />} />
           <Route element={<RequireRole roles={["ADMIN"]} />}>
             <Route path="/admin" element={<h1>Admin-only area</h1>} />
+          </Route>
+          <Route element={<RequireRole roles={["APPROVER", "ADMIN"]} />}>
+            <Route path="/approvals" element={<h1>Approval workspace</h1>} />
           </Route>
         </Route>
         <Route path="*" element={<NotFoundPage />} />
@@ -452,16 +456,46 @@ describe("authentication lifecycle and protected routing", () => {
     expect(getMemoryAccessToken()).toBeNull();
   });
 
-  it("redirects unauthenticated access and denies a role not returned by the backend", async () => {
+  it("falls back to the role dashboard when a deep link is not authorized", async () => {
     const user = userEvent.setup();
-    renderRoutes("/admin");
+    renderRoutes("/approvals");
     expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeVisible();
     await user.type(screen.getByLabelText("Email address"), "customer@example.com");
     await user.type(screen.getByLabelText("Password"), testPassword());
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
+    expect(await screen.findByRole("heading", { name: "My Overview" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Approval workspace" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Approval route" }));
     expect(await screen.findByRole("heading", { name: "Access denied" })).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Admin-only area" })).not.toBeInTheDocument();
+  });
+
+  it("preserves an authorized approver deep link", async () => {
+    vi.stubGlobal("fetch", vi.fn(responseForAuth({ role: "APPROVER" })));
+    const user = userEvent.setup();
+    renderRoutes("/approvals");
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeVisible();
+    setCredentials("reviewer@example.com");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { name: "Approval workspace" })).toBeVisible();
+  });
+
+  it("does not carry the previous account's route into the next login", async () => {
+    const user = userEvent.setup();
+    renderRoutes();
+    setCredentials("river@example.com");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByRole("heading", { name: "My Overview" });
+    await user.click(screen.getByRole("link", { name: "Approval route" }));
+    await screen.findByRole("heading", { name: "Access denied" });
+    await user.click(screen.getByRole("button", { name: "Account menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    await screen.findByRole("heading", { name: "Welcome back" });
+    vi.stubGlobal("fetch", vi.fn(responseForAuth({ role: "APPROVER" })));
+    setCredentials("reviewer@example.com");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { name: "Approval Overview" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Access denied" })).not.toBeInTheDocument();
   });
 
   it("keeps account caches isolated across logout and a second account login", async () => {

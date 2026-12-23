@@ -1,5 +1,6 @@
 import type { ApprovalRecord } from "./approval-api";
 import { formatExactMoney } from "@/lib/money";
+import { IdentifierText } from "@/components/shared/identifier";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { operationLabel } from "./approval-format";
 
@@ -30,7 +31,8 @@ export function OperationSummary({
     <div className="min-w-0 space-y-2 text-sm">
       <p className="font-medium">{operationLabel(approval)}</p>
       <p className="wrap-anywhere font-mono text-xs text-muted-foreground">
-        {payload.operation === "process_refund" ? "Payment" : "Order item"}: {payload.resource_id}
+        {payload.operation === "process_refund" ? "Payment" : "Order item"}:{" "}
+        <IdentifierText value={payload.resource_id} label="resource ID" />
       </p>
       <p>
         {payload.operation === "process_refund" ? (

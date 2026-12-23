@@ -60,7 +60,7 @@ test("captures the three actual role dashboards in both themes", async ({ page }
     await signOut(page);
   }
   expect(successfulResponses.get("/api/v1/dashboard/summary")).toBe(3);
-  expect(successfulResponses.get("/api/v1/runtime")).toBe(1);
+  expect(successfulResponses.get("/api/v1/runtime")).toBe(3);
   expect(successfulResponses.get("/api/v1/policy/readiness")).toBe(3);
   expect(successfulResponses.get("/health")).toBe(3);
   expect(successfulResponses.get("/health/ready")).toBe(3);

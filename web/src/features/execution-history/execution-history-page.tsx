@@ -6,6 +6,7 @@ import { ApiError } from "@/api/client";
 import { approvalsPath, historyDestination } from "@/components/layout/navigation";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
 import { RecordTable, type RecordColumn } from "@/components/shared/record-table";
+import { IdentifierText } from "@/components/shared/identifier";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -135,9 +136,13 @@ function History({
             to={`/resolution/executions/${execution_id}`}
           >
             <span className="sr-only">View execution </span>
-            {execution_id}
+            <IdentifierText value={execution_id} label="execution ID" />
           </Link>
-          {operator && <p className="text-xs text-muted-foreground">Customer {customer_id}</p>}
+          {operator && (
+            <p className="text-xs text-muted-foreground">
+              Customer <IdentifierText value={customer_id} label="customer ID" />
+            </p>
+          )}
           {operator && approval_id && (
             <Link
               className="inline-block text-xs text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"

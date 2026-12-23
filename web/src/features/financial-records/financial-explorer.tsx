@@ -7,6 +7,7 @@ import {
   type FinancialKind,
 } from "@/components/layout/navigation";
 import type { RecordColumn } from "@/components/shared/record-table";
+import { IdentifierText } from "@/components/shared/identifier";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-context";
@@ -156,7 +157,9 @@ export function RelatedOrder({ id, label = id }: { id: string; label?: string })
   return (
     <RecordField label="Related order">
       <span className="font-mono">{label}</span>
-      {label !== id && <span className="block font-mono text-xs text-muted-foreground">{id}</span>}
+      {label !== id && (
+        <IdentifierText value={id} label="order ID" className="text-muted-foreground" />
+      )}
       {isOrderId(id) && (
         <div className="mt-2">
           <Button asChild variant="outline" size="sm">

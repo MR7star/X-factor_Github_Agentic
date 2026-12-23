@@ -7,10 +7,12 @@ export function CopyButton({
   value,
   label,
   sessionId,
+  compact = false,
 }: {
   value: string;
   label: string;
   sessionId: string;
+  compact?: boolean;
 }) {
   const [pending, setPending] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -48,13 +50,21 @@ export function CopyButton({
       type="button"
       variant="outline"
       size="sm"
-      aria-label={`Copy ${label.toLowerCase()}`}
+      aria-label={copied ? `${label} copied` : `Copy ${label.toLowerCase()}`}
+      title={copied ? `${label} copied` : `Copy full ${label.toLowerCase()}`}
+      className={compact ? "size-8 shrink-0 p-0" : undefined}
       pending={pending}
       pendingLabel="Copying…"
       onClick={() => void copy()}
     >
       {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-      {copied ? "Copied" : "Copy"}
+      {compact ? (
+        <span className="sr-only">{copied ? "Copied" : "Copy"}</span>
+      ) : copied ? (
+        "Copied"
+      ) : (
+        "Copy"
+      )}
     </AsyncButton>
   );
 }

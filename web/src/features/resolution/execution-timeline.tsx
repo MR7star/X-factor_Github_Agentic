@@ -16,7 +16,7 @@ export function ExecutionTimeline({ events }: { events: AuditEvent[] }) {
   return (
     <section
       aria-labelledby="execution-timeline-title"
-      className="space-y-4 rounded-xl border border-border bg-card p-5"
+      className="space-y-3 rounded-lg border border-border bg-card p-4"
     >
       <div>
         <h2 id="execution-timeline-title" className="text-lg font-semibold">
@@ -33,7 +33,7 @@ export function ExecutionTimeline({ events }: { events: AuditEvent[] }) {
             return (
               <li
                 key={event.event_id}
-                className="relative border-s-2 border-border pb-5 ps-5 last:pb-0"
+                className="relative border-s-2 border-border pb-3 ps-4 last:pb-0"
               >
                 <span
                   className="absolute -start-[5px] top-1 size-2 rounded-full bg-primary"
@@ -47,7 +47,7 @@ export function ExecutionTimeline({ events }: { events: AuditEvent[] }) {
                   Sequence {event.sequence_number} · {event.actor_category}
                 </p>
                 {metadata.length > 0 && (
-                  <details className="mt-2 rounded-md border border-border p-3 text-sm">
+                  <details className="mt-1 rounded-md border border-border p-2 text-sm">
                     <summary className="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-ring">
                       Inspect recorded event metadata
                     </summary>
@@ -71,6 +71,57 @@ export function ExecutionTimeline({ events }: { events: AuditEvent[] }) {
           occurred.
         </p>
       )}
+    </section>
+  );
+}
+
+// The first recorded occurrence establishes each displayed stage's sequence.
+const stageByEvent: Readonly<Record<string, string>> = {
+  EXECUTION_STARTED: "Request started",
+  TOOL_PROPOSED: "Investigation",
+  POLICY_EVIDENCE_RETRIEVED: "Policy evidence",
+  APPROVAL_REQUESTED: "Approval request",
+  APPROVAL_GRANTED: "Approval decision: granted",
+  APPROVAL_REJECTED: "Approval decision: rejected",
+  APPROVAL_EXPIRED: "Approval expiry",
+  APPROVAL_CANCELLED: "Approval cancellation",
+  OPERATION_ATTEMPTED: "Operation attempt",
+  OPERATION_COMMITTED: "Committed operation",
+  VERIFICATION_PERFORMED: "Verification event",
+  EXECUTION_COMPLETED: "Completed execution",
+};
+
+export function RecordedStages({ events }: { events: AuditEvent[] }) {
+  const stages = [
+    ...new Set(
+      events.flatMap((event) => {
+        if (!Object.hasOwn(stageByEvent, event.event_type)) return [];
+        const stage = stageByEvent[event.event_type];
+        return stage ? [stage] : [];
+      }),
+    ),
+  ];
+  if (!stages.length) return null;
+  return (
+    <section
+      aria-label="Recorded workflow stages"
+      className="rounded-lg border border-border bg-card p-4"
+    >
+      <h2 className="mb-3 text-sm font-semibold">Recorded workflow</h2>
+      <ol className="flex flex-wrap gap-2">
+        {stages.map((stage) => (
+          <li
+            key={stage}
+            className="rounded-md border border-border bg-muted/50 px-2.5 py-1.5 text-xs font-medium"
+          >
+            {stage}
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Stages reflect recorded events. Expand the technical log for every event and its exact
+        sequence.
+      </p>
     </section>
   );
 }

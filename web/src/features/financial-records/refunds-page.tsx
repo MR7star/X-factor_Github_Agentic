@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { ResourceRefund } from "@/api/generated";
 import type { NavigationEntry } from "@/components/layout/navigation";
 import { CopyButton } from "@/components/shared/copy-button";
+import { IdentifierText } from "@/components/shared/identifier";
 import type { RecordColumn } from "@/components/shared/record-table";
 import { Button } from "@/components/ui/button";
 import { RecordField } from "@/features/resources/resource-explorer";
@@ -58,7 +59,7 @@ function Refunds({ sessionId, destination }: { sessionId: string; destination: N
       inspect={(row) => (
         <>
           <RecordField label="Refund ID">
-            <span className="font-mono">{row.id}</span>
+            <IdentifierText value={row.id} label="refund ID" />
             <div className="mt-2">
               <CopyButton label="refund ID" value={row.id} sessionId={sessionId} />
             </div>
@@ -75,7 +76,7 @@ function Refunds({ sessionId, destination }: { sessionId: string; destination: N
           </RecordField>
           <RelatedOrder id={row.order_id} />
           <RecordField label="Related payment">
-            <span className="font-mono">{row.payment_id}</span>
+            <IdentifierText value={row.payment_id} label="payment ID" />
             <div className="mt-2">
               <Button asChild variant="outline" size="sm">
                 <Link to={financialListLocation("payments", { payment: row.payment_id })}>

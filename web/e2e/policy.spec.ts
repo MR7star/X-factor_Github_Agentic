@@ -93,7 +93,10 @@ test("policy workspace shows real evidence, source inspection, role access, and 
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await login(page, accounts.CUSTOMER);
-  await page.getByRole("link", { name: "Open Policy Intelligence" }).click();
+  await page
+    .getByRole("navigation", { name: "Application" })
+    .getByRole("link", { name: "Policy Intelligence" })
+    .click();
   await expect(page.getByRole("heading", { name: "Policy Intelligence" })).toBeVisible();
   await expect(page.getByText("Index available for retrieval.")).toBeVisible();
   await expect(page.getByText("Fictional refund guidance")).toBeVisible();
@@ -119,6 +122,7 @@ test("policy workspace shows real evidence, source inspection, role access, and 
   await expect(page.getByRole("region", { name: "Policy search results" })).toContainText(
     "Fictional refund guidance",
   );
+  await page.getByText("Source details").first().click();
   await expect(page.getByText(/Similarity 0\./).first()).toBeVisible();
   expect(searches).toHaveLength(1);
   await capture(page, "search-results");
@@ -154,14 +158,20 @@ test("policy workspace shows real evidence, source inspection, role access, and 
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await login(page, accounts.APPROVER);
-  await page.getByRole("link", { name: "Open Policy Intelligence" }).click();
+  await page
+    .getByRole("navigation", { name: "Application" })
+    .getByRole("link", { name: "Policy Intelligence" })
+    .click();
   await expect(page.getByText("Fictional refund guidance")).toBeVisible();
   expect(page.getByText("Results for “partial refund captured payment”")).toHaveCount(0);
   await capture(page, "approver");
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await login(page, accounts.ADMIN);
-  await page.getByRole("link", { name: "Open Policy Intelligence" }).click();
+  await page
+    .getByRole("navigation", { name: "Application" })
+    .getByRole("link", { name: "Policy Intelligence" })
+    .click();
   await expect(page.getByText("Fictional refund guidance")).toBeVisible();
   await capture(page, "administrator");
   expect(completedLibraryReads).toBe(3);
@@ -178,7 +188,10 @@ test("controlled policy failure states remain safe and never trigger automatic r
   mkdirSync("test-results/f6", { recursive: true });
   const { accounts } = isolatedSession();
   await login(page, accounts.ADMIN);
-  await page.getByRole("link", { name: "Open Policy Intelligence" }).click();
+  await page
+    .getByRole("navigation", { name: "Application" })
+    .getByRole("link", { name: "Policy Intelligence" })
+    .click();
   await expect(page.getByText("Fictional refund guidance")).toBeVisible();
   await page.route("**/api/v1/policy/search", async (route) => {
     await route.fulfill({

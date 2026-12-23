@@ -6,6 +6,7 @@ import type { ResourceOrderItem } from "@/api/generated";
 import { ordersPath } from "@/components/layout/navigation";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
 import { CopyButton } from "@/components/shared/copy-button";
+import { IdentifierText } from "@/components/shared/identifier";
 import { RecordTable, type RecordColumn } from "@/components/shared/record-table";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -32,7 +33,7 @@ const items: RecordColumn<ResourceOrderItem>[] = [
   },
   {
     label: "Product ID",
-    render: (item) => <span className="font-mono text-xs">{item.product_id}</span>,
+    render: (item) => <IdentifierText value={item.product_id} label="product ID" />,
   },
   { label: "Quantity", align: "end", render: (item) => item.quantity },
   {
@@ -119,7 +120,7 @@ function OrderDetail({
                 <div className="min-w-0">
                   <dt className="mb-1 text-muted-foreground">Order ID</dt>
                   <dd className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono wrap-anywhere">{order.id}</span>
+                    <IdentifierText value={order.id} label="order ID" />
                     <CopyButton label="order ID" value={order.id} sessionId={sessionId} />
                   </dd>
                 </div>
@@ -147,7 +148,7 @@ function OrderDetail({
                   <div className="min-w-0">
                     <dt className="mb-1 text-muted-foreground">Customer ID</dt>
                     <dd className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono wrap-anywhere">{order.customer_id}</span>
+                      <IdentifierText value={order.customer_id} label="customer ID" />
                       <CopyButton
                         label="customer ID"
                         value={order.customer_id}

@@ -8,6 +8,7 @@ import type {
 import { queryKeys } from "@/api/query-keys";
 import { PageContainer, PageHeader } from "@/components/layout/page-layout";
 import { CopyButton } from "@/components/shared/copy-button";
+import { IdentifierText } from "@/components/shared/identifier";
 import { ErrorState, LoadingState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-context";
@@ -92,7 +93,7 @@ function Profile({ sessionId }: { sessionId: string }) {
             <div className="min-w-0 sm:col-span-2">
               <dt className="mb-1 text-muted-foreground">Customer ID</dt>
               <dd className="flex flex-wrap items-center gap-2">
-                <span className="font-mono wrap-anywhere">{profile.data.id}</span>
+                <IdentifierText value={profile.data.id} label="customer ID" />
                 <CopyButton label="customer ID" value={profile.data.id} sessionId={sessionId} />
               </dd>
             </div>

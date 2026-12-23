@@ -30,7 +30,7 @@ export function AppSidebar({
     <div className="flex min-h-0 flex-1 flex-col">
       <div
         className={cn(
-          "flex h-16 shrink-0 items-center border-b border-border",
+          "flex h-14 shrink-0 items-center border-b border-border",
           collapsed ? "justify-center" : "justify-between px-4",
         )}
       >
@@ -74,7 +74,7 @@ export function AppSidebar({
 
       <nav
         aria-label="Application"
-        className={cn("flex-1 space-y-6 overflow-auto py-6", collapsed ? "px-2" : "px-3")}
+        className={cn("flex-1 space-y-4 overflow-auto py-4", collapsed ? "px-2" : "px-3")}
       >
         {groups.map((group) => (
           <div key={group}>
@@ -98,7 +98,7 @@ export function AppSidebar({
                       aria-label={collapsed ? label : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        "shell-nav-item relative flex min-h-11 min-w-0 items-center gap-3 overflow-hidden rounded-md border border-transparent text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2",
+                        "shell-nav-item relative flex min-h-10 min-w-0 items-center gap-3 overflow-hidden rounded-md border border-transparent text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2",
                         collapsed ? "justify-center" : "px-3",
                       )}
                     >
@@ -132,7 +132,7 @@ export function AppSidebar({
               onClick={onNavigate}
               aria-label={`Signed in as ${account.email}, ${roleLabels[account.role]}. View account details`}
               className={cn(
-                "flex min-h-11 items-center gap-2.5 rounded-md hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2",
+                "flex min-h-10 items-center gap-2.5 rounded-md hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2",
                 collapsed ? "justify-center" : "px-2",
               )}
             >

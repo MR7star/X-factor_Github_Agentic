@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiRequest } from "@/api/client";
+import { InteractionProvider } from "@/features/interactions/interaction-provider";
 import { useAuth } from "@/features/auth/auth-context";
 import {
   executionVerificationQuery,
@@ -62,7 +63,9 @@ function mount(
     ...render(
       <MemoryRouter initialEntries={[path]}>
         <QueryClientProvider client={client}>
-          <VerificationCenterPage />
+          <InteractionProvider>
+            <VerificationCenterPage />
+          </InteractionProvider>
         </QueryClientProvider>
       </MemoryRouter>,
     ),
@@ -184,7 +187,9 @@ describe("verification center", () => {
     view.rerender(
       <MemoryRouter initialEntries={[`/verification?execution=${execution}`]}>
         <QueryClientProvider client={view.client}>
-          <VerificationCenterPage />
+          <InteractionProvider>
+            <VerificationCenterPage />
+          </InteractionProvider>
         </QueryClientProvider>
       </MemoryRouter>,
     );

@@ -9,6 +9,7 @@ import type {
 } from "@/api/generated";
 import { queryKeys } from "@/api/query-keys";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
+import { IdentifierText } from "@/components/shared/identifier";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -290,6 +291,30 @@ function Workspace({
                         </p>
                       )}
                     </div>
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium">What do you need help with?</p>
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          "Damaged or defective item",
+                          "Missing delivery",
+                          "Refund or payment issue",
+                          "Order information",
+                        ].map((category) => (
+                          <Button
+                            key={category}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setIssue((current) => (current.trim() ? current : category + ": "));
+                              setError(null);
+                            }}
+                          >
+                            {category}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
                     <div>
                       <label htmlFor="resolution-order" className="block text-sm font-medium">
                         Related order (optional)
@@ -316,6 +341,15 @@ function Workspace({
                         The 50 most recent authorized orders are loaded. An order opened from Order
                         Details is checked through its authorized detail endpoint.
                       </p>
+                      {selected && !orderInvalid && (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+                          <span className="font-medium">{selected.order_number}</span>
+                          <span>
+                            {selected.status.replaceAll("_", " ")} /{" "}
+                            {formatExactMoney(selected.total_amount_exact)}
+                          </span>
+                        </div>
+                      )}
                       {orderInvalid && (
                         <p role="alert" className="mt-1 text-sm text-destructive">
                           This order is unavailable in your account. Clear the selection to
@@ -344,7 +378,7 @@ function Workspace({
                         aria-describedby={
                           error ? "resolution-issue-error" : "resolution-issue-help"
                         }
-                        rows={7}
+                        rows={5}
                         className="mt-2 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
                         placeholder="Describe what happened and what help you need."
                       />
@@ -407,7 +441,7 @@ function Workspace({
                             className="wrap-anywhere underline"
                             to={`/resolution/executions/${row.execution_id}`}
                           >
-                            {row.execution_id}
+                            <IdentifierText value={row.execution_id} label="execution ID" />
                           </Link>{" "}
                           · {row.status}
                         </li>
