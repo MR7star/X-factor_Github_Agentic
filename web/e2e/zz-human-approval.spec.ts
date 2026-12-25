@@ -213,6 +213,12 @@ test("operator and customer complete an authorized replacement with a lost resum
   await capture(page, "20-resume-response-lost");
   await page.getByRole("button", { name: "Refresh approval and execution" }).click();
   await expect(page.getByText("Verified", { exact: true })).toBeVisible();
+  const log = page.getByText("Agent activity and technical log", { exact: true });
+  await expect(log).toBeVisible();
+  if (!(await page.getByRole("heading", { name: "Recorded activity" }).isVisible())) {
+    await log.press("Enter");
+  }
+  await expect(page.getByRole("heading", { name: "Recorded activity" })).toBeVisible();
   await expect(page.getByText("Operation committed", { exact: true }).first()).toBeVisible();
   await capture(page, "21-independently-verified");
   const after = await state(request);
@@ -500,6 +506,13 @@ test("a lost cancellation reconciles and account replacement conceals the prior 
   await expect(page.getByRole("button", { name: "Cancel execution" })).toHaveCount(0);
   const approvalReads = observe(page);
   await login(page, "CUSTOMER_B", path.detail);
+  // A sign-in to a restricted destination first lands on the customer's overview.
+  await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
+  expect(approvalReads.started.some((entry) => entry.includes(path.approval))).toBe(false);
+  await page.evaluate((destination) => {
+    window.history.pushState(null, "", destination);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, path.detail);
   await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
   expect(approvalReads.started.some((entry) => entry.includes(path.approval))).toBe(false);
 });

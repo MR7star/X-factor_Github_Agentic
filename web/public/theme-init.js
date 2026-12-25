@@ -12,7 +12,7 @@
     globalThis.document.documentElement.dataset.themePreference = theme;
     globalThis.document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", resolved === "dark" ? "#101318" : "#f5f7fa");
+      ?.setAttribute("content", resolved === "dark" ? "#09090b" : "#fafafa");
   } catch {
     globalThis.document.documentElement.dataset.theme = "dark";
     globalThis.document.documentElement.dataset.themePreference = "dark";

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link } from "react-router";
 import {
   Area,
@@ -73,6 +73,7 @@ export function AnalyticsSection({
     staleTime: 30_000,
     retry: false,
   });
+  const chartId = useId().replaceAll(":", "");
   const data = analytics.data;
   const heading =
     account.role === "CUSTOMER"
@@ -82,14 +83,14 @@ export function AnalyticsSection({
         : "Execution activity";
 
   return (
-    <section aria-labelledby="analytics-title" className="mt-6 space-y-4">
+    <section aria-labelledby="analytics-title" className="mt-4 space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="analytics-title" className="text-lg font-semibold tracking-tight">
             {heading}
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Persisted executions created by UTC date. Status shows each record’s current state.
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            Creation dates use UTC. Status counts reflect the latest recorded state.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -99,7 +100,7 @@ export function AnalyticsSection({
             </label>
             <select
               id="analytics-range"
-              className="h-10 min-w-36 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-10 min-w-32 rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={rangeDays}
               onChange={(event) => setRangeDays(Number(event.target.value) as RangeDays)}
             >
@@ -147,15 +148,15 @@ export function AnalyticsSection({
 
       {data && (
         <>
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(18rem,1fr)]">
+          <div className="grid items-start gap-7 @4xl:grid-cols-[minmax(0,1.65fr)_minmax(16rem,1fr)] @4xl:gap-10">
             <section
               aria-labelledby="activity-chart-title"
-              className="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5"
+              className="min-w-0 border-t border-border pt-5"
             >
-              <h3 id="activity-chart-title" className="font-semibold">
+              <h3 id="activity-chart-title" className="text-sm font-semibold">
                 Executions created over time
               </h3>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
                 {data.total_executions} in the selected {data.range_days}-day window · UTC dates
               </p>
               {data.total_executions === 0 && (
@@ -164,7 +165,7 @@ export function AnalyticsSection({
                 </p>
               )}
               <div
-                className="mt-4 h-64 min-w-0 overflow-x-clip"
+                className="mt-4 h-52 min-w-0 overflow-x-clip sm:h-56"
                 role="img"
                 aria-label={`Execution creation activity, ${data.total_executions} total over ${data.range_days} UTC days`}
               >
@@ -174,15 +175,25 @@ export function AnalyticsSection({
                     margin={{ top: 8, right: 8, bottom: 0, left: -16 }}
                     accessibilityLayer
                   >
-                    <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
+                    <defs>
+                      <linearGradient id={chartId} x1="0" x2="0" y1="0" y2="1">
+                        <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.14} />
+                        <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />
                     <XAxis
                       dataKey="date"
                       tickFormatter={formatDay}
                       minTickGap={24}
+                      axisLine={false}
+                      tickLine={false}
                       tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
                     />
                     <YAxis
                       allowDecimals={false}
+                      axisLine={false}
+                      tickLine={false}
                       width={36}
                       tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
                     />
@@ -201,9 +212,8 @@ export function AnalyticsSection({
                       dataKey="created_count"
                       name="Executions created"
                       stroke="var(--chart-1)"
-                      fill="var(--chart-1)"
-                      fillOpacity={0.16}
-                      strokeWidth={2}
+                      fill={`url(#${chartId})`}
+                      strokeWidth={1.8}
                       isAnimationActive={false}
                     />
                   </AreaChart>
@@ -247,19 +257,27 @@ export function AnalyticsSection({
 
             <section
               aria-labelledby="status-distribution-title"
-              className="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5"
+              className="min-w-0 border-t border-border pt-5"
             >
-              <h3 id="status-distribution-title" className="font-semibold">
+              <h3 id="status-distribution-title" className="text-sm font-semibold">
                 Current status distribution
               </h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Counts by persisted status at query time.
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                Share of executions in the selected period.
               </p>
-              <ul className="mt-4 space-y-3" aria-label="Execution counts by current status">
+              <ul
+                className="mt-4 grid gap-x-6 gap-y-2 @2xl:grid-cols-2 @4xl:grid-cols-1"
+                aria-label="Execution counts by current status"
+              >
                 {data.status_distribution.map(({ status, count }, index) => (
-                  <li key={status} className="min-w-0">
-                    <div className="flex min-w-0 items-baseline justify-between gap-2 text-sm">
-                      <span className="min-w-0 break-words">{humanizeStatus(status)}</span>
+                  <li
+                    key={status}
+                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_22%] items-center gap-3"
+                  >
+                    <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 text-xs">
+                      <span className="min-w-0 break-words text-[0.8125rem]">
+                        {humanizeStatus(status)}
+                      </span>
                       <span className="shrink-0 tabular-nums text-muted-foreground">
                         {count} ·{" "}
                         {data.total_executions
@@ -269,7 +287,7 @@ export function AnalyticsSection({
                       </span>
                     </div>
                     <div
-                      className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
+                      className="h-1.5 overflow-hidden rounded-full bg-muted"
                       role="presentation"
                     >
                       <div
@@ -289,12 +307,12 @@ export function AnalyticsSection({
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)]">
             <section
               aria-labelledby="recent-activity-title"
-              className="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5"
+              className="min-w-0 border-t border-border pt-5"
             >
-              <h3 id="recent-activity-title" className="font-semibold">
+              <h3 id="recent-activity-title" className="text-sm font-semibold">
                 Recent execution activity
               </h3>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
                 Up to 10 records in this date range, newest first. Times are UTC.
               </p>
               {data.recent_executions.length === 0 ? (
@@ -331,13 +349,13 @@ export function AnalyticsSection({
 
             <section
               aria-labelledby="verification-outcomes-title"
-              className="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5"
+              className="min-w-0 border-t border-border pt-5"
             >
-              <h3 id="verification-outcomes-title" className="font-semibold">
+              <h3 id="verification-outcomes-title" className="text-sm font-semibold">
                 Verification attempts
               </h3>
               <Link
-                className="mt-1 inline-block text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-ring"
+                className="mt-2 inline-block text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
                 to="/verification"
               >
                 Open Verification Center
@@ -348,7 +366,7 @@ export function AnalyticsSection({
               >
                 Open Audit Center
               </Link>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
                 {data.verification_attempts} persisted attempt records verified during this period.
                 Multiple attempts for one execution count separately.
               </p>

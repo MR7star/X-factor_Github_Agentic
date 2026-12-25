@@ -91,7 +91,7 @@ export function FinancialExplorer<Row extends FinancialRow>({
           <label className="grid min-w-0 flex-[1_1_11rem] gap-1.5 text-sm font-medium">
             {noun} status
             <select
-              className="h-10 min-w-0 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+              className="h-10 min-w-0 w-full rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
               value={status}
               onChange={(event) => filterStatus(event.target.value)}
             >

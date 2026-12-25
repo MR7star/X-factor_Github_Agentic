@@ -19,7 +19,7 @@ describe("theme foundation", () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.dataset.theme = "dark";
-    document.head.innerHTML = '<meta name="theme-color" content="#101318" />';
+    document.head.innerHTML = '<meta name="theme-color" content="#09090b" />';
   });
 
   it("defaults to dark and persists only the non-sensitive theme preference", () => {
@@ -32,7 +32,7 @@ describe("theme foundation", () => {
     expect(document.documentElement).toHaveAttribute("data-theme", "dark");
     expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute(
       "content",
-      "#101318",
+      "#09090b",
     );
     expect(localStorage.getItem("xfactor-theme")).toBeNull();
   });
@@ -49,7 +49,7 @@ describe("theme foundation", () => {
     await waitFor(() => expect(document.documentElement).toHaveAttribute("data-theme", "light"));
     expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute(
       "content",
-      "#f5f7fa",
+      "#fafafa",
     );
     expect(localStorage.getItem("xfactor-theme")).toBe("light");
   });
@@ -83,7 +83,7 @@ describe("theme foundation", () => {
     await waitFor(() => expect(document.documentElement).toHaveAttribute("data-theme", "dark"));
     expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute(
       "content",
-      "#101318",
+      "#09090b",
     );
     expect(localStorage.getItem("xfactor-theme")).toBe("system");
   });

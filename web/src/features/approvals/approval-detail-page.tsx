@@ -368,7 +368,7 @@ function Detail({ id, sessionId, actorId }: { id: string; sessionId: string; act
               title="Recorded request"
               description="The approved operation parameters are fixed by the backend approval record."
             >
-              <div className="grid gap-5 rounded-xl border border-border bg-card p-5 text-sm lg:grid-cols-2">
+              <div className="grid gap-6 rounded-xl border border-border bg-card p-4 text-sm shadow-card sm:p-6 lg:grid-cols-2">
                 <dl className="space-y-3 min-w-0">
                   <div>
                     <dt className="text-muted-foreground">Approval ID</dt>
@@ -422,7 +422,7 @@ function Detail({ id, sessionId, actorId }: { id: string; sessionId: string; act
               className="mt-7"
               description="A human decision is separate from execution and independent verification."
             >
-              <div className="rounded-xl border border-border bg-card p-5 text-sm">
+              <div className="border-y border-border py-4 text-sm">
                 <p>
                   Status: <ApprovalStatus status={record.status} />
                 </p>

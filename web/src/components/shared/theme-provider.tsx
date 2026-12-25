@@ -43,7 +43,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.style.colorScheme = resolvedTheme;
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", resolvedTheme === "dark" ? "#101318" : "#f5f7fa");
+      ?.setAttribute("content", resolvedTheme === "dark" ? "#09090b" : "#fafafa");
   }, [theme, resolvedTheme]);
 
   const setTheme = (next: ThemePreference) => {

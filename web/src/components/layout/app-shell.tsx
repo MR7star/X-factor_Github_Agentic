@@ -19,7 +19,6 @@ import {
   commandShortcutLabel,
   useCommandPaletteShortcut,
 } from "@/features/interactions/keyboard-shortcuts";
-import { cn } from "@/lib/utils";
 import { AccountMenu } from "./account-menu";
 import { AppSidebar } from "./app-sidebar";
 import { Breadcrumbs } from "./breadcrumbs";
@@ -94,7 +93,10 @@ function ShellFrame({ account, sessionId }: { account: AuthenticatedAccount; ses
   }
 
   return (
-    <div className="flex min-h-dvh bg-background">
+    <div
+      className="workspace-shell bg-background"
+      data-sidebar={collapsed ? "collapsed" : "expanded"}
+    >
       <a
         href="#main-content"
         className="sr-only z-60 rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
@@ -103,10 +105,7 @@ function ShellFrame({ account, sessionId }: { account: AuthenticatedAccount; ses
       </a>
       <aside
         id="desktop-sidebar"
-        className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-200 lg:flex",
-          collapsed ? "w-[4.5rem]" : "w-[14.5rem]",
-        )}
+        className="sticky top-0 hidden h-dvh min-w-0 flex-col border-r border-border bg-sidebar lg:flex"
       >
         <AppSidebar
           account={account}
@@ -115,94 +114,96 @@ function ShellFrame({ account, sessionId }: { account: AuthenticatedAccount; ses
           onCollapse={() => changeSidebar(true)}
         />
       </aside>
-      <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-shell-header px-3 sm:gap-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-              <SheetTrigger asChild>
+      <div className="min-w-0">
+        <header className="sticky top-0 z-20 border-b border-border bg-shell-header">
+          <div className="workspace-toolbar workspace-frame">
+            <div className="workspace-toolbar-navigation">
+              <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+                <SheetTrigger asChild>
+                  <Button
+                    ref={mobileTrigger}
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Open navigation"
+                    className="shrink-0 lg:hidden"
+                  >
+                    <Menu aria-hidden="true" />
+                  </Button>
+                </SheetTrigger>
+                <SheetContent
+                  side="left"
+                  className="flex w-[min(19rem,88vw)] flex-col border-l-0 bg-sidebar p-0 lg:hidden"
+                  closeClassName="top-3 grid size-10 place-items-center"
+                  onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    const target =
+                      navigatedInDrawer.current || window.matchMedia(desktopViewport).matches
+                        ? mainRef.current
+                        : mobileTrigger.current;
+                    target?.focus();
+                    navigatedInDrawer.current = false;
+                  }}
+                >
+                  <SheetTitle className="sr-only">Workspace navigation</SheetTitle>
+                  <SheetDescription className="sr-only">
+                    Choose a destination in X-Factor.
+                  </SheetDescription>
+                  <AppSidebar
+                    account={account}
+                    onNavigate={() => {
+                      navigatedInDrawer.current = true;
+                      setDrawerOpen(false);
+                    }}
+                  />
+                </SheetContent>
+              </Sheet>
+              {collapsed && (
                 <Button
-                  ref={mobileTrigger}
+                  ref={collapsedFocus}
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label="Open navigation"
-                  className="shrink-0 lg:hidden"
+                  aria-label="Expand sidebar"
+                  aria-expanded="false"
+                  aria-controls="desktop-sidebar"
+                  onClick={() => changeSidebar(false)}
+                  className="hidden shrink-0 text-muted-foreground lg:inline-flex"
                 >
-                  <Menu aria-hidden="true" />
+                  <PanelLeftOpen aria-hidden="true" />
                 </Button>
-              </SheetTrigger>
-              <SheetContent
-                side="left"
-                className="flex w-[min(19rem,88vw)] flex-col border-l-0 bg-sidebar p-0 lg:hidden"
-                closeClassName="top-3 grid size-10 place-items-center"
-                onCloseAutoFocus={(event) => {
-                  event.preventDefault();
-                  const target =
-                    navigatedInDrawer.current || window.matchMedia(desktopViewport).matches
-                      ? mainRef.current
-                      : mobileTrigger.current;
-                  target?.focus();
-                  navigatedInDrawer.current = false;
-                }}
-              >
-                <SheetTitle className="sr-only">Workspace navigation</SheetTitle>
-                <SheetDescription className="sr-only">
-                  Choose a destination in X-Factor.
-                </SheetDescription>
-                <AppSidebar
-                  account={account}
-                  onNavigate={() => {
-                    navigatedInDrawer.current = true;
-                    setDrawerOpen(false);
-                  }}
-                />
-              </SheetContent>
-            </Sheet>
-            {collapsed && (
+              )}
+            </div>
+            <Breadcrumbs />
+            <div className="workspace-toolbar-actions flex shrink-0 items-center justify-end gap-1 sm:gap-2">
               <Button
-                ref={collapsedFocus}
+                ref={commandTriggerRef}
                 type="button"
                 variant="ghost"
-                size="icon"
-                aria-label="Expand sidebar"
-                aria-expanded="false"
-                aria-controls="desktop-sidebar"
-                onClick={() => changeSidebar(false)}
-                className="hidden shrink-0 text-muted-foreground lg:inline-flex"
+                aria-label="Search actions and navigation"
+                aria-keyshortcuts="Control+K Meta+K"
+                title={`Search actions and navigation (${commandShortcutLabel()})`}
+                onClick={showCommandPalette}
+                className="size-10 shrink-0 gap-2 px-0 text-muted-foreground sm:min-h-8 sm:h-8 sm:w-auto sm:rounded-lg sm:border sm:border-border sm:bg-muted/50 sm:px-2.5"
               >
-                <PanelLeftOpen aria-hidden="true" />
+                <Search aria-hidden="true" className="size-4" />
+                <span className="hidden text-xs text-muted-foreground sm:inline">Search</span>
+                <kbd className="hidden rounded border border-border bg-background px-1 py-0.5 text-[0.625rem] text-muted-foreground md:inline-flex">
+                  {commandShortcutLabel()}
+                </kbd>
               </Button>
-            )}
-            <Breadcrumbs />
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
-            <Button
-              ref={commandTriggerRef}
-              type="button"
-              variant="outline"
-              aria-label="Search actions and navigation"
-              aria-keyshortcuts="Control+K Meta+K"
-              title={`Search actions and navigation (${commandShortcutLabel()})`}
-              onClick={showCommandPalette}
-              className="size-10 shrink-0 gap-2 px-0 sm:w-auto sm:px-3"
-            >
-              <Search aria-hidden="true" className="size-4" />
-              <span className="hidden text-sm text-muted-foreground sm:inline">Search</span>
-              <kbd className="hidden rounded border border-border bg-background px-1 py-0.5 text-[0.625rem] text-muted-foreground md:inline-flex">
-                {commandShortcutLabel()}
-              </kbd>
-            </Button>
-            <NotificationCenter />
-            <OperationsIndicator sessionId={sessionId} />
-            <ThemeSwitcher compact />
-            <span aria-hidden="true" className="hidden h-6 border-l border-border sm:block" />
-            <AccountMenu account={account} />
+              <NotificationCenter />
+              <OperationsIndicator sessionId={sessionId} />
+              <ThemeSwitcher compact />
+              <span aria-hidden="true" className="hidden h-6 border-l border-border sm:block" />
+              <AccountMenu account={account} />
+            </div>
           </div>
         </header>
         <main id="main-content" ref={mainRef} tabIndex={-1} className="min-w-0 focus:outline-none">
           <Suspense
             fallback={
-              <div className="p-8">
+              <div className="workspace-frame py-8">
                 <LoadingState label="Loading workspace page" />
               </div>
             }

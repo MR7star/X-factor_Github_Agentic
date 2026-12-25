@@ -53,7 +53,7 @@ export function NotificationCenter() {
       </SheetTrigger>
       <SheetContent
         side="right"
-        className="flex h-dvh max-h-dvh w-[min(27rem,94vw)] flex-col gap-0 overflow-hidden p-0 motion-safe:animate-in motion-safe:slide-in-from-right motion-reduce:animate-none"
+        className="flex h-dvh max-h-dvh w-[min(25rem,94vw)] flex-col gap-0 overflow-hidden rounded-none border-y-0 p-0 motion-safe:animate-in motion-safe:slide-in-from-right motion-reduce:animate-none"
       >
         <SheetTitle className="sr-only">Notifications</SheetTitle>
         <SheetDescription className="sr-only">
@@ -109,14 +109,14 @@ export function NotificationCenter() {
           >
             {notifications.map((item) => (
               <li key={item.id} className="flex items-start gap-3 px-5 py-4">
-                <span className="mt-1 grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground">
+                <span className="mt-1 grid size-7 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground">
                   <span aria-hidden="true" className="text-[0.625rem] font-bold">
                     {severityLabel[item.severity].slice(0, 1)}
                   </span>
                   <span className="sr-only">{severityLabel[item.severity]}</span>
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="mb-1 text-xs font-medium tracking-tight text-muted-foreground">
                     {severityLabel[item.severity]}
                   </p>
                   <div className="flex items-start gap-2">

@@ -11,16 +11,16 @@ export function PolicyEvidenceList({
   onInspect: (id: string) => void;
 }) {
   return (
-    <ol className="space-y-4" aria-label="Retrieved policy passages">
+    <ol
+      className="divide-y divide-border rounded-lg border border-border bg-card px-4 sm:px-5"
+      aria-label="Retrieved policy passages"
+    >
       {results.map((item) => {
         const document = documents.find(
           (row) => row.policy_identifier === item.policy_identifier && row.version === item.version,
         );
         return (
-          <li
-            key={item.chunk_identifier}
-            className="min-w-0 rounded-lg border border-border bg-card p-4 shadow-card"
-          >
+          <li key={item.chunk_identifier} className="min-w-0 py-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="mt-1 wrap-anywhere text-base font-semibold">{item.title}</h3>
@@ -29,7 +29,7 @@ export function PolicyEvidenceList({
                 </p>
               </div>
             </div>
-            <p className="mt-4 whitespace-pre-wrap wrap-anywhere border-l-2 border-primary/60 pl-4 text-sm leading-6">
+            <p className="mt-4 max-w-[78ch] whitespace-pre-wrap wrap-anywhere border-l-2 border-input ps-4 text-sm leading-7">
               {item.excerpt}
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">

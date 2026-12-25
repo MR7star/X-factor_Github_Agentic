@@ -16,7 +16,7 @@ export function AccountIcon() {
   return (
     <span
       aria-hidden="true"
-      className="grid size-8 shrink-0 place-items-center rounded-md border border-primary/20 bg-primary/10 text-primary"
+      className="grid size-8 shrink-0 place-items-center rounded-full border border-border bg-card text-foreground"
     >
       <UserRound className="size-4" />
     </span>

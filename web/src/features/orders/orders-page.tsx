@@ -19,7 +19,7 @@ import { orderListQuery } from "./order-queries";
 const limitOptions = [25, 50, 100] as const;
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const selectClass =
-  "h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+  "h-10 w-full rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 export function OrdersPage() {
   const { state } = useAuth();
@@ -104,8 +104,8 @@ function Orders({ sessionId, role }: { sessionId: string; role: AuthenticatedRol
           </Button>
         }
       />
-      <div className="mb-4 grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        <label className="grid gap-1.5 text-sm font-medium">
+      <div className="mb-5 grid min-w-0 gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <label className="grid min-w-0 gap-1.5 text-sm font-medium">
           Search loaded orders
           <Input
             value={search}
@@ -113,7 +113,7 @@ function Orders({ sessionId, role }: { sessionId: string; role: AuthenticatedRol
             placeholder={operator ? "Order reference or customer ID" : "Order reference or ID"}
           />
         </label>
-        <label className="grid gap-1.5 text-sm font-medium">
+        <label className="grid min-w-0 gap-1.5 text-sm font-medium">
           Status of loaded orders
           <select
             className={selectClass}
@@ -128,7 +128,7 @@ function Orders({ sessionId, role }: { sessionId: string; role: AuthenticatedRol
             ))}
           </select>
         </label>
-        <label className="grid gap-1.5 text-sm font-medium">
+        <label className="grid min-w-0 gap-1.5 text-sm font-medium">
           Recent order limit
           <select
             className={selectClass}

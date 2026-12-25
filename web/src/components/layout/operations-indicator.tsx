@@ -33,12 +33,15 @@ export function OperationsIndicator({
   });
   return (
     <span
-      className="hidden items-center gap-2 rounded-full border border-border px-2.5 py-1 text-xs sm:inline-flex"
+      className="hidden items-center gap-2 px-1.5 py-1 text-xs text-muted-foreground sm:inline-flex"
       role="status"
       aria-label={`Application status: ${state}`}
       title={detail}
     >
-      <Activity aria-hidden="true" className="size-3.5" />
+      <Activity
+        aria-hidden="true"
+        className={state === "Ready" ? "size-3.5 text-success" : "size-3.5"}
+      />
       {state}
       {runtime.data?.execution_mode && (
         <span className="border-l border-border pl-2 font-medium text-muted-foreground">

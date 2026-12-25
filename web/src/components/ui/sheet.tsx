@@ -24,7 +24,7 @@ export function SheetContent({
   }[side];
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/55" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 motion-safe:data-[state=open]:animate-[reveal_140ms_ease-out]" />
       <DialogPrimitive.Content
         className={cn(
           "fixed z-50 overflow-auto border border-border bg-popover p-6 text-popover-foreground shadow-overlay focus:outline-none",

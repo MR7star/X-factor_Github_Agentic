@@ -62,7 +62,7 @@ function Queue({ sessionId }: { sessionId: string }) {
       render: (row: ApprovalRecord) => (
         <Link
           aria-label={row.approval_id}
-          className="font-mono text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          className="font-mono text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           to={`/approvals/${row.approval_id}`}
         >
           <IdentifierText value={row.approval_id} label="approval ID" />
@@ -94,7 +94,7 @@ function Queue({ sessionId }: { sessionId: string }) {
       <PageHeader
         section="Management"
         title="Human Approval Center"
-        description="Pending approvals within your current authorized scope. The server determines which records you may inspect and decide."
+        description="Review sensitive operations assigned to you and decide whether they can proceed."
         actions={
           <Button
             variant="outline"
@@ -125,9 +125,9 @@ function Queue({ sessionId }: { sessionId: string }) {
       ) : (
         <PageSection
           title="Actionable requests"
-          description="Only unexpired pending approvals returned by the server are loaded. This is not a historical approval inventory."
+          description="Review pending decisions before they expire. This queue excludes past decisions."
         >
-          <div className="mb-4 grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
+          <div className="mb-5 grid min-w-0 gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
             <div className="min-w-0">
               <Label htmlFor="approval-search">Search loaded approvals</Label>
               <Input
@@ -162,7 +162,7 @@ function Queue({ sessionId }: { sessionId: string }) {
               Reset
             </Button>
           </div>
-          <p role="status" className="mb-4 text-sm text-muted-foreground">
+          <p role="status" className="mb-3 text-xs text-muted-foreground">
             {rows.length} displayed · {query.data.length} loaded authorized pending approvals
           </p>
           {query.data.length === 0 ? (

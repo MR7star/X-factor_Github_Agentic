@@ -45,12 +45,20 @@ export function ExecutionOutcome({
   return (
     <section
       aria-label="Execution outcome"
-      className="min-w-0 space-y-5 rounded-xl border border-border bg-card p-5 sm:p-6"
+      className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 text-sm leading-6 shadow-card sm:p-6 [&_dt]:mb-1.5 [&_dt]:text-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Execution outcome</h2>
         <StatusBadge kind="execution" status={execution.status} />
       </div>
+      {execution.final_response && (
+        <div className="rounded-lg bg-muted/65 p-4 sm:p-5">
+          <h3 className="text-xs font-medium text-muted-foreground">Agent response</h3>
+          <p className="mt-2 max-w-[78ch] whitespace-pre-wrap wrap-anywhere text-base leading-7">
+            {execution.final_response}
+          </p>
+        </div>
+      )}
       {!known.has(execution.status) && (
         <p className="text-sm">
           The service returned an unrecognized status. Inspect the record before taking another
@@ -81,15 +89,7 @@ export function ExecutionOutcome({
           intermediate operation occurred.
         </p>
       )}
-      {execution.final_response && (
-        <div className="rounded-lg border border-border bg-muted/40 p-4">
-          <h3 className="text-sm font-medium">Agent response</h3>
-          <p className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm">
-            {execution.final_response}
-          </p>
-        </div>
-      )}
-      <dl className="grid gap-4 text-sm sm:grid-cols-2">
+      <dl className="grid gap-4 border-t border-border pt-4 text-sm sm:grid-cols-2 xl:grid-cols-4 [&_dt]:mb-1 [&_dt]:text-xs">
         <div className="min-w-0">
           <dt className="text-muted-foreground">Execution ID</dt>
           <dd className="flex flex-wrap items-center gap-2 font-mono wrap-anywhere">

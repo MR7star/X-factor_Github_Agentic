@@ -1,5 +1,4 @@
 import { CopyButton } from "./copy-button";
-
 import { shortenIdentifier } from "./identifier-format";
 
 export function IdentifierText({
@@ -13,7 +12,7 @@ export function IdentifierText({
 }) {
   return (
     <span
-      className={`inline-block max-w-full min-w-0 truncate align-bottom font-mono text-xs ${className}`}
+      className={`inline-block max-w-full min-w-0 truncate align-bottom font-mono text-xs tracking-[-0.015em] tabular-nums ${className}`}
       title={value}
       aria-label={`${label}: ${value}`}
     >

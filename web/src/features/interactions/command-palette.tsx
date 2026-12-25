@@ -99,7 +99,7 @@ export function CommandPalette({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
-        className="top-[12vh] max-h-[min(72vh,42rem)] -translate-y-0 gap-0 overflow-hidden p-0 shadow-2xl motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-reduce:animate-none sm:top-[16vh]"
+        className="top-[12vh] max-h-[min(76dvh,40rem)] -translate-y-0 gap-0 overflow-hidden rounded-xl p-0 shadow-overlay motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-reduce:animate-none sm:top-[16vh]"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocusRef.current?.focus();
@@ -156,7 +156,7 @@ export function CommandPalette({
           ) : (
             [...grouped].map(([category, items]) => (
               <div key={category} role="group" aria-label={category} className="mb-2 last:mb-0">
-                <p className="px-2.5 py-2 text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="px-2.5 py-2 text-xs font-medium tracking-tight text-muted-foreground">
                   {category}
                 </p>
                 {items.map((command) => {
@@ -177,7 +177,7 @@ export function CommandPalette({
                       aria-selected={selected}
                       onMouseMove={() => setActiveIndex(index)}
                       onClick={() => execute(command)}
-                      className={`flex min-h-12 w-full items-center gap-3 rounded-md px-2.5 py-2 text-left outline-none transition-colors motion-reduce:transition-none ${selected ? "bg-accent text-accent-foreground" : "text-foreground hover:bg-accent/60"}`}
+                      className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left outline-none transition-colors motion-reduce:transition-none ${selected ? "bg-accent text-accent-foreground" : "text-foreground hover:bg-accent/60"}`}
                     >
                       <span className="grid size-8 shrink-0 place-items-center rounded border border-border bg-background text-muted-foreground">
                         <Icon aria-hidden="true" className="size-4" />

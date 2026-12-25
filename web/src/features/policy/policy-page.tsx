@@ -82,10 +82,7 @@ function PolicyWorkspace({ sessionId }: { sessionId: string }) {
         title="Policy Intelligence"
         description="Explore the authorized policy library and retrieve source passages. Retrieved text is evidence, not an eligibility decision."
       />
-      <div
-        className="mb-7 rounded-xl border border-border bg-card p-4 sm:p-5"
-        aria-label="Policy index readiness"
-      >
+      <div className="mb-6 rounded-lg bg-muted/65 p-4 sm:p-5" aria-label="Policy index readiness">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-semibold">Policy retrieval availability</h2>
@@ -119,7 +116,7 @@ function PolicyWorkspace({ sessionId }: { sessionId: string }) {
           </Button>
         </div>
       </div>
-      <div className="grid min-w-0 gap-8 xl:grid-cols-[minmax(0,1.45fr)_minmax(20rem,0.85fr)]">
+      <div className="grid min-w-0 gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(18rem,0.85fr)] xl:gap-10">
         <div className="min-w-0">
           <PolicySearch
             documents={rows}
@@ -139,7 +136,7 @@ function PolicyWorkspace({ sessionId }: { sessionId: string }) {
             id="policy-filter"
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
-            className="mt-2 h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+            className="mt-2 h-10 w-full min-w-0 rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
             placeholder="Title, identifier, or category"
           />
           <div className="mt-4">
@@ -165,7 +162,7 @@ function PolicyWorkspace({ sessionId }: { sessionId: string }) {
             ) : (
               <ul className="space-y-2" aria-label="Policy documents">
                 {filtered.map((row) => (
-                  <li key={row.id} className="min-w-0 rounded-lg border border-border bg-card p-4">
+                  <li key={row.id} className="min-w-0 border-b border-border py-4">
                     <div className="flex gap-3">
                       <BookOpen
                         aria-hidden="true"
@@ -223,7 +220,7 @@ function PolicyWorkspace({ sessionId }: { sessionId: string }) {
               />
             </div>
           ) : document.data ? (
-            <div className="mt-6 min-w-0 space-y-6">
+            <div className="mt-6 min-w-0 space-y-7">
               <div>
                 <h3 className="wrap-anywhere text-xl font-semibold">{document.data.title}</h3>
                 <p className="mt-1 wrap-anywhere text-sm text-muted-foreground">

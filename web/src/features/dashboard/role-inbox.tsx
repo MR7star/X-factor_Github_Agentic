@@ -21,9 +21,9 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="min-w-0 rounded-lg border border-border bg-card" aria-label={title}>
-      <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <h2 className="font-semibold tracking-tight">{title}</h2>
+    <section className="min-w-0" aria-label={title}>
+      <header className="flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
         {action}
       </header>
       <div className="divide-y divide-border">{children}</div>
@@ -33,8 +33,8 @@ function Panel({
 
 function Message({ loading, error, empty }: { loading: boolean; error: boolean; empty: string }) {
   return (
-    <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
-      <Inbox aria-hidden="true" className="size-4" />
+    <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+      <Inbox aria-hidden="true" className="size-4 shrink-0" />
       {loading
         ? "Loading records…"
         : error
@@ -61,21 +61,21 @@ export function CustomerInbox({ sessionId }: { sessionId: string }) {
   );
   const recentOrders = orders.isSuccess && Array.isArray(orders.data) ? orders.data : [];
   return (
-    <div className="mb-5 space-y-4">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-card p-5">
-        <div>
+    <div className="grid min-w-0 items-start gap-6 @2xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] @2xl:grid-rows-[auto_1fr] @2xl:gap-x-10">
+      <section className="grid min-w-0 gap-5 rounded-lg bg-muted p-5 sm:p-6 @2xl:col-start-2 @2xl:row-start-1">
+        <div className="min-w-0">
           <h2 className="text-lg font-semibold tracking-tight">How can we help?</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Resolve an order, payment or product issue with your resolution agent.
+            Start a request about an order, payment or product. You’ll review it before sending.
           </p>
         </div>
-        <Button asChild>
+        <Button className="max-w-full justify-self-start whitespace-normal text-left" asChild>
           <Link to="/resolution">
             <Plus aria-hidden="true" /> New Resolution Request
           </Link>
         </Button>
       </section>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="contents @2xl:[&>section:first-child]:col-start-1 @2xl:[&>section:first-child]:row-span-2 @2xl:[&>section:first-child]:row-start-1">
         <Panel
           title="Recent requests"
           action={
@@ -87,7 +87,7 @@ export function CustomerInbox({ sessionId }: { sessionId: string }) {
           }
         >
           {attention.length > 0 && (
-            <p className="px-4 py-2 text-xs font-medium text-warning">
+            <p className="flex items-center gap-2 py-3 text-xs font-medium text-muted-foreground">
               {attention.length} of your recent requests may need attention
             </p>
           )}
@@ -98,7 +98,7 @@ export function CustomerInbox({ sessionId }: { sessionId: string }) {
                 <Link
                   key={row.execution_id}
                   to={`/resolution/executions/${row.execution_id}`}
-                  className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-muted/50"
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-4 transition-colors hover:bg-accent focus-visible:-outline-offset-2"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{row.request}</span>
@@ -134,10 +134,10 @@ export function CustomerInbox({ sessionId }: { sessionId: string }) {
               <Link
                 key={row.id}
                 to={`/enterprise/orders/${row.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-muted/50"
+                className="flex flex-wrap items-center justify-between gap-2 py-3.5 transition-colors hover:bg-accent focus-visible:-outline-offset-2"
               >
                 <div>
-                  <p className="text-sm font-medium">{row.order_number}</p>
+                  <p className="mb-1 text-sm font-medium">{row.order_number}</p>
                   <StatusBadge kind="order" status={row.status} />
                 </div>
                 <span className="text-sm font-medium tabular-nums">
@@ -168,11 +168,15 @@ export function ApproverInbox({ sessionId }: { sessionId: string }) {
           .sort((a, b) => Date.parse(a.expires_at) - Date.parse(b.expires_at))
       : [];
   return (
-    <div className="mb-5">
+    <div className="min-w-0 rounded-lg border border-border bg-card px-4 pt-4 shadow-card sm:px-6 sm:pt-5">
       <Panel
         title="Approval inbox"
         action={
-          <Button size="sm" asChild>
+          <Button
+            size="sm"
+            className="max-w-full justify-self-start whitespace-normal text-left"
+            asChild
+          >
             <Link to="/approvals">
               Open Human Approval Center <ArrowUpRight aria-hidden="true" />
             </Link>
@@ -183,7 +187,7 @@ export function ApproverInbox({ sessionId }: { sessionId: string }) {
           rows.slice(0, 5).map((row) => (
             <div
               key={row.approval_id}
-              className="grid min-w-0 gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center"
+              className="grid min-w-0 gap-3 py-5 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @lg:items-center"
             >
               <OperationSummary approval={row} compact />
               <div className="min-w-0 text-xs text-muted-foreground">

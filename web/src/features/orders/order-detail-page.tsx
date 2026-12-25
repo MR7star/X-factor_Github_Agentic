@@ -116,7 +116,7 @@ function OrderDetail({
         order && (
           <>
             <PageSection title="Order overview" className="mb-8">
-              <dl className="grid gap-5 rounded-lg border border-border bg-card p-5 text-sm sm:grid-cols-2">
+              <dl className="grid min-w-0 gap-x-8 gap-y-5 rounded-lg border border-border bg-card p-4 text-sm sm:grid-cols-2 sm:p-5 [&_dt]:mb-1 [&_dt]:text-xs">
                 <div className="min-w-0">
                   <dt className="mb-1 text-muted-foreground">Order ID</dt>
                   <dd className="flex flex-wrap items-center gap-2">

@@ -106,7 +106,7 @@ export function ResourceExplorer<Row>({
           </Button>
         }
       />
-      <div className="mb-4 flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-border bg-card p-4">
+      <div className="mb-5 flex min-w-0 flex-wrap items-end gap-4 rounded-lg border border-border bg-card p-4">
         <label className="grid min-w-0 flex-[2_1_16rem] gap-1.5 text-sm font-medium">
           Search loaded {label}
           <Input
@@ -142,7 +142,7 @@ export function ResourceExplorer<Row>({
       )}
       {rows && matches && (
         <>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <p role="status">
               Showing {matches.length} of {rows.length} loaded {recordLabel}
               {query.isFetching ? ". Refreshing…" : "."}
@@ -205,7 +205,7 @@ export function ResourceExplorer<Row>({
 
 export function RecordField({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid min-w-0 gap-1 py-3">
+    <div className="grid min-w-0 gap-1.5 py-4">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 wrap-anywhere">{children}</dd>
     </div>

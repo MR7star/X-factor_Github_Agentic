@@ -29,7 +29,7 @@ export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
           aria-label="Color theme"
           className={
             compact
-              ? "min-h-10 w-24 gap-1 bg-shell-header px-2 text-xs sm:w-28 sm:px-3 sm:text-sm"
+              ? "h-10 w-24 gap-1 border-transparent bg-transparent px-2 text-xs shadow-none hover:bg-accent sm:h-8 sm:w-24"
               : "w-36"
           }
         >

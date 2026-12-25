@@ -225,13 +225,11 @@ function ToastViewport({
           <article
             key={toast.id}
             role={toast.severity === "error" ? "alert" : "status"}
-            className="pointer-events-auto flex w-full items-start gap-3 rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-overlay motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-reduce:animate-none"
+            className="pointer-events-auto flex w-full items-start gap-3 rounded-lg border border-border bg-popover p-3.5 text-popover-foreground shadow-overlay motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-reduce:animate-none"
           >
             <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${color}`} />
             <div className="min-w-0 flex-1">
-              <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                {label}
-              </p>
+              <p className="text-xs font-medium text-muted-foreground">{label}</p>
               <h2 className="mt-0.5 text-sm font-semibold">{toast.title}</h2>
               {toast.description && (
                 <p className="mt-1 break-words text-sm text-muted-foreground">

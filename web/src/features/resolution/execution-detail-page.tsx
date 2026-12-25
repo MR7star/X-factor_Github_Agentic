@@ -116,7 +116,7 @@ function Detail({
         title="Execution record"
         description="The latest persisted status available to your account."
         actions={
-          <>
+          <div className="flex min-w-0 flex-wrap gap-2 [&_a]:min-h-9 [&_a]:px-3 [&_a]:text-[0.8125rem]">
             {history && (
               <Button asChild variant="outline">
                 <Link to={history.route}>{history.label}</Link>
@@ -137,7 +137,7 @@ function Detail({
                 {customer ? "Resolution workspace" : "Back to overview"}
               </Link>
             </Button>
-          </>
+          </div>
         }
       />
       {concealed ? (
@@ -166,12 +166,15 @@ function Detail({
         />
       )}
       {query.isSuccess && !concealed && !scopePending && (
-        <section aria-label="Resolution checkpoints" className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-lg border border-border bg-card p-4">
+        <section
+          aria-label="Resolution checkpoints"
+          className="my-6 grid min-w-0 divide-y divide-border overflow-hidden rounded-lg border border-border bg-muted/40 sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+        >
+          <div className="min-w-0 px-4 py-4 sm:px-5">
             <p className="mb-2 text-xs font-medium text-muted-foreground">Execution</p>
             <StatusBadge kind="execution" status={query.data.status} />
           </div>
-          <div className="rounded-lg border border-border bg-card p-4">
+          <div className="min-w-0 px-4 py-4 sm:px-5">
             <p className="mb-2 text-xs font-medium text-muted-foreground">Human approval</p>
             <p className="text-sm font-medium">
               {approvalEvent
@@ -183,7 +186,7 @@ function Detail({
                     : "No approval reference recorded"}
             </p>
           </div>
-          <div className="rounded-lg border border-border bg-card p-4">
+          <div className="min-w-0 px-4 py-4 sm:px-5">
             <p className="mb-2 text-xs font-medium text-muted-foreground">
               Independent verification
             </p>
@@ -239,7 +242,7 @@ function Detail({
         </div>
       )}
       {query.isSuccess && !concealed && !scopePending && (
-        <div className="mt-6 space-y-6">
+        <div className="mt-7 space-y-7">
           {trace.isPending ? (
             <LoadingState label="Loading recorded activity" />
           ) : trace.isError ? (
@@ -251,10 +254,10 @@ function Detail({
             <>
               <RecordedStages events={trace.data.timeline} />
               <details
-                className="rounded-lg border border-border bg-card p-3"
+                className="rounded-lg border border-border bg-card px-4 py-4 sm:px-5"
                 open={trace.data.timeline.length <= 6}
               >
-                <summary className="cursor-pointer text-sm font-medium">
+                <summary className="cursor-pointer text-sm font-medium transition-colors hover:text-muted-foreground focus-visible:outline-2">
                   Agent activity and technical log
                 </summary>
                 <div className="mt-3">

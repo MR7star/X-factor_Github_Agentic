@@ -30,8 +30,8 @@ export function AppSidebar({
     <div className="flex min-h-0 flex-1 flex-col">
       <div
         className={cn(
-          "flex h-14 shrink-0 items-center border-b border-border",
-          collapsed ? "justify-center" : "justify-between px-4",
+          "flex h-[var(--toolbar-height,3.5rem)] shrink-0 items-center",
+          collapsed ? "justify-center" : "justify-between gap-2 px-4",
         )}
       >
         <Link
@@ -43,7 +43,7 @@ export function AppSidebar({
           <BrandMark label={false} className="brand-tile" />
           {!collapsed && (
             <span className="min-w-0">
-              <span className="block text-sm font-semibold tracking-tight">X-Factor</span>
+              <span className="block text-base font-semibold tracking-[-0.045em]">X-Factor</span>
               <span className="block text-[0.6875rem] text-muted-foreground">
                 {roleWorkspaces[account.role].section}
               </span>
@@ -74,19 +74,19 @@ export function AppSidebar({
 
       <nav
         aria-label="Application"
-        className={cn("flex-1 space-y-4 overflow-auto py-4", collapsed ? "px-2" : "px-3")}
+        className="flex-1 space-y-5 overflow-auto px-2.5 py-4 [scrollbar-width:thin]"
       >
         {groups.map((group) => (
           <div key={group}>
             <p
               className={cn(
-                "mb-2 px-3 text-[0.6875rem] font-semibold uppercase tracking-[0.13em] text-muted-foreground",
+                "mb-1.5 px-2.5 text-[0.6875rem] font-medium tracking-[0.02em] text-muted-foreground",
                 collapsed && "sr-only",
               )}
             >
               {group}
             </p>
-            <ul className="space-y-1">
+            <ul className="space-y-0.5">
               {entries
                 .filter((entry) => entry.group === group)
                 .map(({ id, route, label, icon }) => {
@@ -98,12 +98,14 @@ export function AppSidebar({
                       aria-label={collapsed ? label : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        "shell-nav-item relative flex min-h-10 min-w-0 items-center gap-3 overflow-hidden rounded-md border border-transparent text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2",
-                        collapsed ? "justify-center" : "px-3",
+                        "shell-nav-item flex min-h-9 min-w-0 items-center gap-2.5 rounded-lg border border-transparent text-[0.8125rem] font-[450] text-foreground/80 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2",
+                        collapsed ? "justify-center" : "px-2.5",
                       )}
                     >
-                      <Icon aria-hidden="true" className="size-[1.125rem] shrink-0" />
-                      {!collapsed && <span className="min-w-0 truncate">{label}</span>}
+                      <Icon aria-hidden="true" className="size-4 shrink-0" />
+                      {!collapsed && (
+                        <span className="min-w-0 py-1 leading-5 wrap-anywhere">{label}</span>
+                      )}
                     </NavLink>
                   );
                   return (
@@ -124,7 +126,7 @@ export function AppSidebar({
         ))}
       </nav>
 
-      <div className="shrink-0 border-t border-border p-2.5">
+      <div className="shrink-0 border-t border-border p-3">
         <Tooltip>
           <TooltipTrigger asChild>
             <Link
@@ -147,7 +149,7 @@ export function AppSidebar({
                   </span>
                   <ArrowUpRight
                     aria-hidden="true"
-                    className="size-3.5 shrink-0 text-muted-foreground"
+                    className="size-3 shrink-0 text-muted-foreground"
                   />
                 </>
               )}

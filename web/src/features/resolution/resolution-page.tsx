@@ -1,3 +1,4 @@
+import { ArrowRight, PackageOpen, Truck, CreditCard, ClipboardList, ScanLine } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
@@ -216,7 +217,7 @@ function Workspace({
       <PageHeader
         section="Customer workspace"
         title="New Resolution"
-        description="Describe an issue for the enterprise resolution agent. It may inspect authorized records and perform authorized operations; sensitive actions may pause for human approval."
+        description="Describe your issue. The agent can review authorized records and take permitted actions. Sensitive actions may pause for human approval."
       />
       {authorizationLost ? (
         <ErrorState
@@ -225,7 +226,7 @@ function Workspace({
         />
       ) : (
         <>
-          <div className="grid min-w-0 gap-8 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,0.85fr)]">
+          <div className="grid min-w-0 gap-7 xl:grid-cols-[minmax(0,1fr)_minmax(14rem,.38fr)] xl:gap-10">
             <div className="min-w-0 space-y-7">
               {submission.kind === "result" ? (
                 <>
@@ -270,18 +271,21 @@ function Workspace({
               ) : (
                 <PageSection
                   title="Describe the issue"
-                  description="Only the confirmed text is submitted. Selecting an order adds its visible reference to that text; it does not restrict the agent to that order."
+                  className="min-w-0 rounded-xl border border-border bg-card p-4 shadow-card sm:p-6 lg:p-7"
+                  description="Review the exact message before sending. An order reference adds context without limiting the agent to that order."
                 >
                   {submission.kind === "rejected" && (
                     <ErrorState title="Request rejected" description={submission.message} />
                   )}
-                  <div className="mt-4 space-y-5 rounded-xl border border-border bg-card p-5">
-                    <div>
-                      <p className="text-sm font-medium">Customer context</p>
+                  <div className="mt-5 space-y-5">
+                    <div className="grid min-w-0 gap-1 rounded-md bg-muted/60 px-3 py-2.5 text-muted-foreground sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+                      <p className="inline-flex items-center gap-2 text-xs font-medium">
+                        <ScanLine aria-hidden="true" className="size-4" /> Customer context
+                      </p>
                       {profile.isPending ? (
                         <p className="text-sm text-muted-foreground">Loading linked customer…</p>
                       ) : profile.isSuccess && !identityMismatch ? (
-                        <p className="text-sm wrap-anywhere">
+                        <p className="min-w-0 text-sm wrap-anywhere">
                           {profile.data.name} · {profile.data.email}
                         </p>
                       ) : (
@@ -293,15 +297,16 @@ function Workspace({
                     </div>
                     <div className="space-y-2">
                       <p className="text-sm font-medium">What do you need help with?</p>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {[
-                          "Damaged or defective item",
-                          "Missing delivery",
-                          "Refund or payment issue",
-                          "Order information",
-                        ].map((category) => (
+                          { category: "Damaged or defective item", icon: PackageOpen },
+                          { category: "Missing delivery", icon: Truck },
+                          { category: "Refund or payment issue", icon: CreditCard },
+                          { category: "Order information", icon: ClipboardList },
+                        ].map(({ category, icon: Icon }) => (
                           <Button
                             key={category}
+                            className="min-h-11 justify-start whitespace-normal rounded-lg bg-muted/40 px-3 py-2 text-left text-[0.8125rem] font-medium shadow-none transition-colors hover:border-input"
                             type="button"
                             variant="outline"
                             size="sm"
@@ -310,7 +315,7 @@ function Workspace({
                               setError(null);
                             }}
                           >
-                            {category}
+                            <Icon aria-hidden="true" className="text-muted-foreground" /> {category}
                           </Button>
                         ))}
                       </div>
@@ -321,7 +326,7 @@ function Workspace({
                       </label>
                       <select
                         id="resolution-order"
-                        className="mt-2 h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+                        className="mt-2 h-11 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
                         value={selectedId}
                         onChange={(event) => setSelectedId(event.target.value)}
                       >
@@ -379,7 +384,7 @@ function Workspace({
                           error ? "resolution-issue-error" : "resolution-issue-help"
                         }
                         rows={5}
-                        className="mt-2 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+                        className="mt-2 min-h-40 w-full min-w-0 resize-y rounded-lg border border-input bg-background px-4 py-4 text-base leading-7 shadow-card placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
                         placeholder="Describe what happened and what help you need."
                       />
                       {error ? (
@@ -406,15 +411,20 @@ function Workspace({
                         ready.
                       </p>
                     )}
-                    <Button
-                      type="button"
-                      disabled={
-                        unavailable || (!!selectedId && !selected) || submission.kind === "pending"
-                      }
-                      onClick={beginReview}
-                    >
-                      Review request
-                    </Button>
+                    <div className="flex justify-end pt-1">
+                      <Button
+                        type="button"
+                        disabled={
+                          unavailable ||
+                          (!!selectedId && !selected) ||
+                          submission.kind === "pending"
+                        }
+                        onClick={beginReview}
+                        className="w-full sm:w-auto"
+                      >
+                        Review request <ArrowRight aria-hidden="true" />
+                      </Button>
+                    </div>
                   </div>
                 </PageSection>
               )}
@@ -456,8 +466,11 @@ function Workspace({
                 </PageSection>
               )}
             </div>
-            <aside className="min-w-0 space-y-4" aria-label="Resolution service context">
-              <section className="rounded-xl border border-border bg-card p-5">
+            <aside
+              className="grid min-w-0 content-start gap-5 self-start rounded-lg bg-muted/60 p-5 [&>section:first-child]:border-0 [&>section:first-child]:pt-0 [&_h2]:text-sm [&_p]:leading-relaxed"
+              aria-label="Resolution service context"
+            >
+              <section className="border-t border-border pt-4">
                 <h2 className="font-semibold">Agent availability</h2>
                 <p className="mt-2 text-sm">
                   {runtime.isPending
@@ -470,7 +483,7 @@ function Workspace({
                   LIVE configuration does not verify provider connectivity.
                 </p>
               </section>
-              <section className="rounded-xl border border-border bg-card p-5">
+              <section className="border-t border-border pt-4">
                 <h2 className="font-semibold">Policy index</h2>
                 <p className="mt-2 text-sm">
                   {policy.isPending
@@ -485,7 +498,7 @@ function Workspace({
                   An available index does not guarantee a successful agent outcome.
                 </p>
               </section>
-              <section className="rounded-xl border border-border bg-card p-5">
+              <section className="border-t border-border pt-4">
                 <h2 className="font-semibold">Service readiness</h2>
                 <p className="mt-2 text-sm">
                   {readiness.isPending

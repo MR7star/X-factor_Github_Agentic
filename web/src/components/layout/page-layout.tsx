@@ -9,9 +9,7 @@ export function PageContainer({
   className?: string;
 }) {
   return (
-    <div
-      className={cn("mx-auto w-full max-w-[86rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-8", className)}
-    >
+    <div className={cn("workspace-frame workspace-page min-w-0 py-6 sm:py-8", className)}>
       {children}
     </div>
   );
@@ -29,13 +27,15 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-      <div className="min-w-0 space-y-1.5">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{section}</p>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-[1.875rem]">{title}</h1>
-        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
+    <header className="mb-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+      <div className="grid min-w-0 flex-[1_1_20rem] gap-1.5">
+        <p className="sr-only">{section}</p>
+        <h1 className="text-[1.625rem] leading-tight font-semibold tracking-[-0.045em] wrap-anywhere sm:text-[1.875rem]">
+          {title}
+        </h1>
+        <p className="max-w-[78ch] text-sm leading-[1.55] text-muted-foreground">{description}</p>
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
 }
@@ -56,16 +56,16 @@ export function PageSection({
   const titleId = useId();
   return (
     <section aria-labelledby={titleId} className={className}>
-      <header className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h2 id={titleId} className="text-lg font-semibold tracking-tight">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-[1_1_16rem]">
+          <h2 id={titleId} className="text-[0.975rem] font-semibold tracking-tight">
             {title}
           </h2>
           {description && (
             <p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>
           )}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
       </header>
       {children}
     </section>
