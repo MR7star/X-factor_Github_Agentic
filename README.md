@@ -1,77 +1,96 @@
 # X-Factor
 
-X-Factor is an autonomous enterprise resolution agent for customer order, inventory and payment issues. It brings investigation, policy retrieval, controlled enterprise tools, human approval and independent verification into one role-aware application. The React workspace is the primary frontend; FastAPI owns every business decision and data access check.
+X-Factor is a support workspace for customer issues involving orders, stock, and payments. A customer describes a problem in plain language. X-Factor checks the order, looks up the relevant policy, and shows what can happen next. If an action needs approval, the app records who decided, what was approved, and whether the action worked.
 
-Customer support issues often cross several systems. A replacement needs an eligible order, policy support, available stock and approval before inventory changes. X-Factor records those steps and exposes the result to the customer, assigned approver and administrator. Financial actions in this repository are **simulated database operations**, not payment settlement.
+**Example:** A customer reports a damaged headset. X-Factor finds the order and checks the replacement policy and available stock. If the request is eligible, an assigned approver reviews it. After approval, the customer resumes the request. The app reserves stock and independently checks that the reservation was saved.
 
-## What it does
+[Follow the replacement workflow](#how-a-request-works) · [Run the demo](#run-the-demo) · [See the architecture](#how-its-built)
 
-- Customer resolution requests run through a bounded LangGraph workflow. DEMO mode uses deterministic reasoning; LIVE mode can select OpenAI or Gemini when separately configured and verified.
-- Policy ingestion stores source documents and embeddings in SQLite, then publishes a compatibility-checked FAISS index. Retrieval is evidence for the agent, never an authorization grant.
-- Enterprise tools read scoped records and propose replacement reservations or simulated refunds. The server validates identity, ownership, arguments, current state and approval payloads.
-- Human approval pauses a sensitive operation. An assigned approver or administrator decides; the owning customer explicitly resumes. Approval alone does not execute or verify an operation.
-- SQLite persists executions, checkpoints, leases, idempotency keys, audit events and independent verification attempts. Recovery avoids replaying committed effects under the tested single-node behavior.
-- React provides customer, approver and administrator dashboards, resource explorers, Execution History, Human Approval Center, Verification Center, Audit Center, Settings and Help.
+## How a request works
 
-## Architecture
+This diagram follows the replacement example. Some requests only need an answer. Others need more information or end because the requested action is ineligible.
 
 ```mermaid
-flowchart LR
-    Browser[Browser] --> Nginx[React assets and same-origin proxy]
-    Nginx --> API[FastAPI]
-    API --> DB[(SQLite)]
-    API --> Agent[LangGraph]
-    Agent --> Tools[Enterprise tools]
-    Agent --> RAG[Policy retrieval]
-    RAG --> DB
-    RAG --> FAISS[(FAISS index)]
-    Agent --> Provider[DEMO or configured LIVE provider]
+flowchart TD
+    Submit["Customer submits a request"] --> Check["X-Factor checks the order, stock and policy"]
+    Check -->|Replacement eligible| Review{"Human approval?"}
+    Check -->|More information needed or ineligible| Explain["Explain the outcome to the customer"]
+    Review -->|Rejected, expired or cancelled| Stop["Record the outcome without reserving stock"]
+    Review -->|Approved| Resume["Customer resumes the request"]
+    Resume --> Reserve["Server rechecks eligibility and reserves stock"]
+    Reserve --> Verify["Independently verify and show the audit trail"]
 ```
 
-Only the React proxy is published to the host by Compose. The backend, database volume and policy index volume remain on the application network. See [architecture](docs/ARCHITECTURE.md) and [deployment](docs/DEPLOYMENT.md).
+Approval records a decision. **The customer must resume** before an approved replacement can reserve stock. At resume, changed stock or policy can still block the replacement. An independent check reports whether the saved records confirm the action, fail the check, or leave the result inconclusive.
 
-## Repository
+### What each person does
 
-| Path | Purpose |
+| Role | What they can do |
 | --- | --- |
-| `backend/app/` | FastAPI, agent, enterprise services, authorization, policy and audit |
-| `backend/seed_demo.py`, `backend/policy_ingest.py` | Fictional data and explicit policy ingestion |
-| `alembic/` | Database migrations |
-| `web/` | React application and browser tests |
-| `docker/`, `Dockerfile.*`, `compose.yaml` | Local release packaging and proxy |
-| `agent/`, `tools/`, `main.py` | Preserved original hackathon CLI |
-| `frontend/`, `app.py` | Deprecated Streamlit interface retained for legacy tests |
+| **Customer** | Submit a request, view their own orders and request history, and resume an approved request or cancel an eligible one. |
+| **Approver** | Review the exact action and approve or reject pending requests for assigned customers. |
+| **Administrator** | Monitor the workspace, review enterprise records, and inspect approvals and evidence across customer accounts. |
 
-## Prerequisites
+Open **Execution History** to find a request, **Verification Center** to see what was independently checked, and **Audit Center** to follow the recorded events and decisions.
 
-For Compose: Docker Desktop with a running Linux container engine and Docker Compose. For local development: Python 3.12, Node.js 22.22 or newer, npm and a Chromium browser for Playwright. F12 built and exercised both containers in an isolated local Compose project; this does not establish internet-facing production readiness.
+## Run the demo
 
-## Quick start: local DEMO with Compose
+The demo uses fictional records and runs locally with Docker. It needs no OpenAI or Gemini key. Refunds are simulated database operations.
 
-From the repository root in PowerShell, supply a unique secret in your current session and use a distinct Compose project name. Do not place passwords or provider keys in this repository.
+Start Docker with the Linux engine running. With Python 3.12 installed, run these commands from the repository root in PowerShell on a **fresh demo project**:
 
 ```powershell
 $env:AUTH_SIGNING_KEY = (python -c "import secrets; print(secrets.token_urlsafe(48))")
 $env:EXECUTION_MODE = "DEMO"
-docker compose -p xfactor-demo build
-docker compose -p xfactor-demo up -d
-docker compose -p xfactor-demo ps
+$env:CUSTOMER_SIGNUP_MODE = "DEMO_ONLY"
+docker compose -p xfactor-demo up -d --build --wait
 ```
 
-The backend startup applies Alembic migrations, inserts missing fictional enterprise records and initializes a **fresh** DEMO policy index with fake embeddings. A restart validates an existing index; it refuses to overwrite an incomplete, stale or incompatible one. Startup never creates login accounts. Provision them interactively after the backend is healthy:
+Open [the local app](http://127.0.0.1:8080/). Startup creates the database schema, seeds fictional orders, and builds the demo policy index if the store is new. Keep the original signing key when reusing a project. [Deployment and backup guide](docs/DEPLOYMENT.md)
 
-```powershell
-$customerIds = (docker compose -p xfactor-demo exec -T backend python -c "from backend.seed_demo import DEMO_CUSTOMER_IDS; print(*DEMO_CUSTOMER_IDS)") -split '\s+'
-$riverId, $averyId = $customerIds[0], $customerIds[1]
-docker compose -p xfactor-demo exec backend python -m backend.provision_account --email river@example.test --role CUSTOMER --customer-id $riverId
-docker compose -p xfactor-demo exec backend python -m backend.provision_account --email avery@example.test --role CUSTOMER --customer-id $averyId
-docker compose -p xfactor-demo exec backend python -m backend.provision_account --email reviewer@example.test --role APPROVER --scope-customer-id $riverId --scope-customer-id $averyId
-docker compose -p xfactor-demo exec backend python -m backend.provision_account --email admin@example.test --role ADMIN
+### Try a workflow
+
+- **Try signup.** Use **Sign up** to create a customer account with an empty workspace. You’ll return to login to sign in with your new password.
+- **Try a replacement.** Provision the seeded River customer and an approver assigned to River using the [account setup commands](docs/DEPLOYMENT.md#fictional-accounts). Demo orders belong to the seeded customer. Submit the following through **New Resolution** as River:
+
+  > A damaged product needs replacement on DEMO-ORDER-REPLACE.
+
+  Review the proposed replacement as the approver in **Human Approval Center**. Then sign back in as River, open the same request, and select **Resume execution**. Check the resulting entry in **Verification Center** and **Audit Center**. [Step-by-step demo guide](docs/DEMO_GUIDE.md)
+
+## How it’s built
+
+```mermaid
+flowchart TD
+    User["Customer, approver or administrator"] --> Web["React workspace via Nginx"]
+    Web --> API["FastAPI checks access and coordinates services"]
+    API --> Agent["LangGraph plans the next step"]
+    Agent --> Search["Policy search"]
+    Search --> Index[("FAISS index")]
+    API --> Services["Business actions, approval and verification"]
+    Services --> DB[("SQLite business records and audit history")]
 ```
 
-The provisioner prompts for passwords without echoing them. The example identities are local fictional accounts, never production credentials. Open `http://127.0.0.1:8080`, then check `http://127.0.0.1:8080/health` and `/health/ready`. The host port can be changed with `WEB_PORT`. For an isolated release verification use a different project name and never attach an existing development volume. See [deployment](docs/DEPLOYMENT.md) for initialization, logs, shutdown and recovery.
+FastAPI controls access and checks business rules before any action. The agent can use passages from the FAISS search index as evidence. SQLite holds the source policies, business records, execution history, and verification results. The two Docker services share a local application network, with only the React proxy published to the host.
 
-## Local development
+| Mode | How it works |
+| --- | --- |
+| **DEMO** | Deterministic reasoning and local test embeddings. Suitable for the fictional walkthrough. |
+| **LIVE** | OpenAI or Gemini requires server credentials, a compatible policy index, and separate connectivity checks before use. |
+
+## Developer guide
+
+- [Architecture and data model](docs/ARCHITECTURE.md)
+- [Deployment, account provisioning, and backups](docs/DEPLOYMENT.md)
+- [API routes](docs/API.md) and [React workspace setup](web/README.md)
+- [Testing](docs/TESTING.md) and [end-to-end verification](docs/END_TO_END_VERIFICATION.md)
+- [Security and deployment limits](docs/SECURITY.md)
+
+The last complete local regression run recorded **278 backend tests**, **257 frontend unit tests**, and **85 browser tests**. The subsequent login and signup animation update was checked with 26 authentication tests and local Docker browser checks.
+
+The React application lives in [web/](web/), the backend in [backend/app/](backend/app/), and database migrations in [alembic/](alembic/). The original hackathon CLI remains available through `main.py`, alongside the legacy Streamlit code.
+
+<details>
+<summary>Run the development servers without Docker</summary>
 
 ```powershell
 python -m venv .venv
@@ -86,18 +105,6 @@ python -m backend.seed_demo
 python -m backend.policy_ingest --provider fake
 ```
 
-Run `uvicorn backend.app.main:app --reload --port 8000` and `npm --prefix web run dev` in separate terminals. The Vite development proxy serves same-origin `/api` and `/health` requests. For the original CLI, run `python main.py`; it is independent of the React application.
+Run `uvicorn backend.app.main:app --reload --port 8000` and `npm --prefix web run dev` in separate terminals. The Vite development proxy serves same-origin `/api` and `/health` requests.
 
-## Demonstration
-
-Sign in as River, submit `A damaged product needs replacement on DEMO-ORDER-REPLACE.`, and inspect the paused execution. Sign in as the assigned reviewer, inspect and approve its exact recorded operation, then sign back in as River and explicitly resume. Confirm the replacement, inventory change, independent verification attempt, Execution History and Audit Center. The separate `DEMO-ORDER-OOS` scenario can follow the simulated refund path. Follow the [demonstration guide](docs/DEMO_GUIDE.md); policy and approval rules still determine actual outcomes.
-
-## DEMO and optional LIVE configuration
-
-DEMO uses fictional records, fake embeddings and deterministic reasoning without an external AI key. LIVE requires a selected reasoning and embedding provider, valid credentials, a compatible separately initialized index and additional operational review. OpenAI and Gemini support are implemented, but genuine provider connectivity was **not** verified in F12. Neither mode performs real payment settlement. Use [`.env.example`](.env.example) and the [deployment guide](docs/DEPLOYMENT.md) for supported server variables. Keep credentials out of browser assets and Git.
-
-## Testing and security
-
-The latest complete pre-F12 baseline was **262 backend tests**, **251 frontend unit tests** and **78 browser cases** across two serial shards. F12 additionally verified a packaged DEMO replacement through React and Compose with persisted inventory, verification and audit evidence; see [testing](docs/TESTING.md) and [deployment](docs/DEPLOYMENT.md). The application enforces server-side role scope, exact monetary storage and explicit approval. The proxy adds browser security headers, but local HTTP is not TLS. SQLite concurrency, in-process login throttling, prompt injection resistance, production monitoring, backup/restore and formal accessibility assessment need further validation. See [security assessment](docs/SECURITY_ASSESSMENT.md).
-
-Streamlit remains only as deprecated legacy code because existing backend tests still exercise it. It is absent from the primary Compose runtime and the project’s core runtime dependency list. Future work may remove it after those tests are migrated; no new implementation stage is included here.
+</details>
