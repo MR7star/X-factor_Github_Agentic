@@ -1091,6 +1091,24 @@ export type RuntimeInfoResponse = {
 };
 
 /**
+ * SignupRequest
+ */
+export type SignupRequest = {
+  /**
+   * Email
+   */
+  email: string;
+  /**
+   * Password
+   */
+  password: string;
+  /**
+   * Name
+   */
+  name: string;
+};
+
+/**
  * TokenResponse
  */
 export type TokenResponse = {
@@ -1347,6 +1365,33 @@ export type ReadinessCheckHealthReadyGetResponses = {
 
 export type ReadinessCheckHealthReadyGetResponse =
   ReadinessCheckHealthReadyGetResponses[keyof ReadinessCheckHealthReadyGetResponses];
+
+export type SignupApiV1AuthSignupPostData = {
+  body: SignupRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/signup";
+};
+
+export type SignupApiV1AuthSignupPostErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type SignupApiV1AuthSignupPostError =
+  SignupApiV1AuthSignupPostErrors[keyof SignupApiV1AuthSignupPostErrors];
+
+export type SignupApiV1AuthSignupPostResponses = {
+  /**
+   * Successful Response
+   */
+  201: UserResponse;
+};
+
+export type SignupApiV1AuthSignupPostResponse =
+  SignupApiV1AuthSignupPostResponses[keyof SignupApiV1AuthSignupPostResponses];
 
 export type LoginApiV1AuthLoginPostData = {
   body: LoginRequest;

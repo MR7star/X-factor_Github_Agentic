@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
-import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { useAuth } from "@/features/auth/auth-context";
 import { loginDestination } from "@/features/auth/login-destination";
 import { AuthPageLayout } from "./auth-page-layout";
 
-type LoginNavigationState = { from?: unknown; expired?: unknown };
+type LoginNavigationState = { from?: unknown; expired?: unknown; registeredEmail?: unknown };
 
 function readNavigationState(value: unknown): LoginNavigationState {
   return value && typeof value === "object" ? (value as LoginNavigationState) : {};
@@ -26,7 +26,9 @@ export function LoginPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const navigationState = readNavigationState(location.state);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(
+    typeof navigationState.registeredEmail === "string" ? navigationState.registeredEmail : "",
+  );
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitError, setSubmitError] = useState<ApiError | null>(null);
@@ -78,6 +80,14 @@ export function LoginPage() {
           Sign in to your X-Factor workspace.
         </p>
       </div>
+      {typeof navigationState.registeredEmail === "string" && (
+        <p
+          role="status"
+          className="rounded-lg border border-success/40 bg-success/5 p-3 text-sm text-success"
+        >
+          Account created. Sign in with your new password to continue.
+        </p>
+      )}
       {(navigationState.expired === true || state.status === "session-expired") && (
         <p
           className="rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground"
@@ -161,13 +171,24 @@ export function LoginPage() {
           disabled={isSubmitting || retrySeconds > 0}
           aria-busy={isSubmitting}
         >
-          {isSubmitting ? "Signing inâ€¦" : retrySeconds > 0 ? `Wait ${retrySeconds}s` : "Sign in"}
+          {isSubmitting ? "Signing in…" : retrySeconds > 0 ? `Wait ${retrySeconds}s` : "Sign in"}
           {!isSubmitting && retrySeconds === 0 && <ArrowRight aria-hidden="true" />}
         </Button>
       </form>
-      <p className="mx-auto max-w-[38ch] text-center text-xs leading-5 text-muted-foreground">
-        Access is managed by your organization. Contact your administrator if you need an account.
-      </p>
+      <div className="grid gap-2 pt-1">
+        <p className="text-center text-sm text-muted-foreground">
+          New customer?{" "}
+          <Link
+            to="/signup"
+            className="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            Sign up
+          </Link>
+        </p>
+        <p className="mx-auto max-w-[38ch] text-center text-xs leading-5 text-muted-foreground">
+          Approver and administrator access is managed by your organization.
+        </p>
+      </div>
     </AuthPageLayout>
   );
 }

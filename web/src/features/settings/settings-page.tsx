@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Check, CircleHelp, LogOut, Monitor, Moon, RefreshCw, Sun, UserRound } from "lucide-react";
 import { Link } from "react-router";
 import type { AuthenticatedAccount } from "@/api/auth";
 import { apiRequest, publicStatusRequest } from "@/api/client";
@@ -11,11 +12,12 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-context";
 import { RuntimeInfoPanel } from "@/features/dashboard/runtime-info-panel";
 
-const themes: { value: ThemePreference; label: string; detail: string }[] = [
-  { value: "dark", label: "Dark", detail: "Use the dark color scheme." },
-  { value: "light", label: "Light", detail: "Use the light color scheme." },
-  { value: "system", label: "System", detail: "Follow this device's color scheme." },
-];
+const themes = [
+  { value: "dark", label: "Dark", detail: "Use the dark color scheme.", icon: Moon },
+  { value: "light", label: "Light", detail: "Use the light color scheme.", icon: Sun },
+  { value: "system", label: "System", detail: "Follow this device's color scheme.", icon: Monitor },
+] satisfies { value: ThemePreference; label: string; detail: string; icon: typeof Moon }[];
+const panelStyle = "min-w-0 border-t border-border py-5";
 
 export default function SettingsPage() {
   const { state, logout } = useAuth();
@@ -62,31 +64,32 @@ function Settings({
       <PageHeader
         section="Preferences"
         title="Settings"
-        description="Review your current account and adjust the appearance of this browser."
+        description="Manage how your workspace looks and review your account."
       />
-      <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-x-12">
         <PageSection
           title="Signed-in account"
-          description="Identity and role are supplied by the current authenticated session."
+          description="Your account and access level."
+          className={panelStyle}
         >
-          <dl className="space-y-3 text-sm">
+          <dl className="grid gap-3 divide-y divide-border text-sm [&>div]:pb-3 [&>div:last-child]:pb-0">
             <div>
               <dt className="text-muted-foreground">Email address</dt>
-              <dd className="font-medium break-all">{account.email}</dd>
+              <dd className="mt-1 font-medium wrap-anywhere">{account.email}</dd>
             </div>
             <div>
               <dt className="text-muted-foreground">Role</dt>
-              <dd className="font-medium">{roleLabels[account.role]}</dd>
+              <dd className="mt-1 font-medium">{roleLabels[account.role]}</dd>
             </div>
             {account.customer_id && (
               <div>
                 <dt className="text-muted-foreground">Linked customer ID</dt>
-                <dd className="font-mono wrap-anywhere">{account.customer_id}</dd>
+                <dd className="mt-1 font-mono text-xs wrap-anywhere">{account.customer_id}</dd>
               </div>
             )}
             <div>
               <dt className="text-muted-foreground">Session expiry</dt>
-              <dd>
+              <dd className="mt-1">
                 {Number.isNaN(expiry.valueOf())
                   ? "Not available"
                   : `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(expiry)} UTC`}
@@ -95,84 +98,111 @@ function Settings({
           </dl>
           <div className="mt-5 flex flex-wrap gap-2">
             <Button asChild variant="outline">
-              <Link to="/account">Account details</Link>
+              <Link to="/account">
+                <UserRound aria-hidden="true" /> Account details
+              </Link>
             </Button>
             <Button type="button" variant="outline" onClick={() => void logout()}>
-              Sign out
+              <LogOut aria-hidden="true" /> Sign out
             </Button>
           </div>
         </PageSection>
         <PageSection
           title="Appearance"
-          description="This non-sensitive choice is saved only in this browser."
+          description="Choose a theme. Your selection is saved on this device."
+          className={panelStyle}
         >
-          <div
-            role="group"
-            aria-label="Appearance preference"
-            className="grid gap-2 sm:grid-cols-3"
-          >
-            {themes.map(({ value, label, detail }) => (
+          <div role="group" aria-label="Appearance preference" className="grid gap-3">
+            {themes.map(({ value, label, detail, icon: Icon }) => (
               <Button
                 key={value}
                 type="button"
-                variant={theme === value ? "default" : "outline"}
+                variant="outline"
                 aria-pressed={theme === value}
                 onClick={() => setTheme(value)}
-                className="h-auto min-h-16 flex-col items-start whitespace-normal text-left"
+                className="grid h-auto min-h-16 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 whitespace-normal px-4 py-3 text-left aria-pressed:border-primary aria-pressed:bg-accent"
               >
-                <span>{label}</span>
-                <span className="text-xs font-normal opacity-80">{detail}</span>
+                <span className="grid size-8 place-items-center text-muted-foreground">
+                  <Icon aria-hidden="true" />
+                </span>
+                <span className="grid gap-1">
+                  <span>{label}</span>
+                  <span className="text-xs font-normal text-muted-foreground">{detail}</span>
+                </span>
+                <Check
+                  aria-hidden="true"
+                  className={theme === value ? "opacity-100" : "opacity-0"}
+                />
               </Button>
             ))}
           </div>
         </PageSection>
-      </div>
-      <PageSection
-        title="Service readiness"
-        description="A fresh database readiness check is performed when this page needs one; it does not test AI-provider connectivity."
-      >
-        <p role="status" className="text-sm">
-          {readiness.isPending
-            ? "Checking service readiness"
-            : readiness.isSuccess
-              ? "Database ready"
-              : "Service readiness unavailable"}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={readiness.isFetching}
-          onClick={() => void readiness.refetch()}
-        >
-          Refresh readiness
-        </Button>
-      </PageSection>
-      {account.role === "ADMIN" && (
         <PageSection
-          title="Runtime information"
-          description="Configured provider names and status are reported by the existing administrator-only endpoint. This does not establish live connectivity."
+          title="Service status"
+          description="Check whether the database is available. This check covers database access only."
+          className={panelStyle}
         >
-          <div className="space-y-2 text-sm">
-            <RuntimeInfoPanel
-              loading={runtime.isPending}
-              error={runtime.isError}
-              data={runtime.data}
-            />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p role="status" className="flex items-center gap-2 text-sm font-medium">
+              <span
+                aria-hidden="true"
+                className={`size-2 rounded-full ${readiness.isPending ? "bg-muted-foreground" : readiness.isSuccess ? "bg-success" : "bg-warning"}`}
+              />
+              {readiness.isPending
+                ? "Checking service readiness"
+                : readiness.isSuccess
+                  ? "Database ready"
+                  : "Service readiness unavailable"}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={readiness.isFetching}
+              onClick={() => void readiness.refetch()}
+            >
+              <RefreshCw aria-hidden="true" /> Refresh readiness
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={runtime.isFetching}
-            onClick={() => void runtime.refetch()}
-          >
-            Refresh runtime information
+        </PageSection>
+        <PageSection
+          title="Account support"
+          description="For account changes or access problems, contact your organization’s administrator."
+          className={panelStyle}
+        >
+          <p className="text-sm leading-6 text-muted-foreground">
+            Profile and password changes are managed outside this workspace.
+          </p>
+          <Button asChild variant="outline" className="mt-4">
+            <Link to="/help">
+              <CircleHelp aria-hidden="true" /> Open Help Center
+            </Link>
           </Button>
         </PageSection>
-      )}
-      <p className="text-sm text-muted-foreground">
-        Account profile edits, password changes, and server-managed preferences are not available in
-        this application.
-      </p>
+        {account.role === "ADMIN" && (
+          <PageSection
+            title="Runtime information"
+            description="Review configured AI providers and reported runtime status. Live connectivity must be verified separately."
+            className={`${panelStyle} lg:col-span-2`}
+          >
+            <div className="space-y-2 text-sm">
+              <RuntimeInfoPanel
+                loading={runtime.isPending}
+                error={runtime.isError}
+                data={runtime.data}
+              />
+            </div>
+            <Button
+              className="mt-4"
+              type="button"
+              variant="outline"
+              disabled={runtime.isFetching}
+              onClick={() => void runtime.refetch()}
+            >
+              <RefreshCw aria-hidden="true" /> Refresh runtime information
+            </Button>
+          </PageSection>
+        )}
+      </div>
     </PageContainer>
   );
 }

@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
 import { startIsolatedSession } from "./global-setup.mjs";
+import { openActivityLog } from "./fixtures";
 import type { isolatedSession as defaultSession } from "./fixtures";
 
 type Session = ReturnType<typeof defaultSession>;
@@ -213,12 +214,7 @@ test("operator and customer complete an authorized replacement with a lost resum
   await capture(page, "20-resume-response-lost");
   await page.getByRole("button", { name: "Refresh approval and execution" }).click();
   await expect(page.getByText("Verified", { exact: true })).toBeVisible();
-  const log = page.getByText("Agent activity and technical log", { exact: true });
-  await expect(log).toBeVisible();
-  if (!(await page.getByRole("heading", { name: "Recorded activity" }).isVisible())) {
-    await log.press("Enter");
-  }
-  await expect(page.getByRole("heading", { name: "Recorded activity" })).toBeVisible();
+  await openActivityLog(page, "Operation committed");
   await expect(page.getByText("Operation committed", { exact: true }).first()).toBeVisible();
   await capture(page, "21-independently-verified");
   const after = await state(request);

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, isolatedSession, test } from "./fixtures";
+import { expect, isolatedSession, openActivityLog, test } from "./fixtures";
 
 test.use({ screenshot: "off" });
 
@@ -209,13 +209,7 @@ test("customer workspace confirms once, shows persisted paused and completed out
   const executionLink = page.getByRole("link", { name: "View execution record" });
   await executionLink.click();
   await expect(page.getByRole("heading", { name: "Execution record" })).toBeVisible();
-  // Longer recorded workflows keep the technical log collapsed on entry.
-  const technicalLog = page.getByText("Agent activity and technical log", { exact: true });
-  await expect(technicalLog).toBeVisible();
-  if (!(await page.getByRole("heading", { name: "Recorded activity" }).isVisible())) {
-    await technicalLog.press("Enter");
-  }
-  await expect(page.getByRole("heading", { name: "Recorded activity" })).toBeVisible();
+  await openActivityLog(page, "Approval requested");
   await expect(page.getByText("Approval requested", { exact: true })).toBeVisible();
   await capture(page, "execution-detail");
   expect(statusReads).toBeGreaterThanOrEqual(1);

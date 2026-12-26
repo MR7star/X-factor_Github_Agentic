@@ -10,6 +10,8 @@ FastAPI serves interactive OpenAPI documentation at `/docs` when the API is runn
 
 `POST /api/v1/auth/login` accepts `{ "email": "river@example.test", "password": "..." }` and returns an access token plus expiry. Login failures use a generic message; throttling returns `429` and `Retry-After`. `GET /api/v1/auth/me` returns the authenticated account. `POST /api/v1/auth/logout` invalidates all existing tokens for that account by increasing its token version.
 
+`POST /api/v1/auth/signup` creates a new customer account and its own customer record atomically; the request contains `name`, `email`, and `password` (12–1024 characters). It returns `201 UserResponse` and the user signs in separately. Existing account or customer emails return `409`; registration cannot link or claim existing enterprise records. The server assigns `CUSTOMER`, rejects extra fields, and throttles registration attempts per client host (`429` with `Retry-After`). `CUSTOMER_SIGNUP_MODE=DEMO_ONLY` is the default; set `DISABLED` to prevent all public registration or `ENABLED` to opt in for LIVE use. Email ownership verification is not currently implemented, so provision existing customers and privileged roles through the trusted operator workflow.
+
 Example:
 
 ```powershell

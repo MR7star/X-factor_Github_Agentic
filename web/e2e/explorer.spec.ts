@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, isolatedSession, test } from "./fixtures";
+import { expect, isolatedSession, navigateInSession, test } from "./fixtures";
 
 const path = "/enterprise/orders";
 const resources = "/api/v1/resources";
@@ -149,6 +149,8 @@ test("admin and approver see their authorized orders and only navigation command
   await capture(page, "administrator-orders-dark");
   const bPath = (await page.getByRole("link", { name: view + b }).getAttribute("href"))!;
   await login(page, "ADMIN", "/enterprise/profile");
+  await expect(page.getByRole("heading", { name: "Operations Overview" })).toBeVisible();
+  await navigateInSession(page, "/enterprise/profile");
   await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
   await logout(page);
   await login(page, "APPROVER", bPath);

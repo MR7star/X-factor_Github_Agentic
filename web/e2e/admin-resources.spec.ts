@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, isolatedSession, test } from "./fixtures";
+import { expect, isolatedSession, navigateInSession, test } from "./fixtures";
 
 const pages = ["products", "inventory", "warehouses"] as const;
 const photo = "test-results/f5.2/";
@@ -12,6 +12,15 @@ async function signIn(page: Page, role: "CUSTOMER" | "APPROVER" | "ADMIN", path 
   await page.getByRole("textbox", { name: "Password" }).fill(account.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
+}
+
+async function checkRestrictedResource(page: Page, role: "CUSTOMER" | "APPROVER", path: string) {
+  await signIn(page, role, path);
+  await expect(page).toHaveURL(/\/$/);
+  const heading = role === "CUSTOMER" ? "My Overview" : "Approval Overview";
+  await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+  await navigateInSession(page, path);
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
 }
 
 async function signOut(page: Page) {
@@ -184,8 +193,7 @@ test("leaving the administrator session protects all resource routes and preserv
   await signOut(page);
   operator = false;
   for (const role of ["CUSTOMER", "APPROVER"] as const) {
-    await signIn(page, role, "/enterprise/products");
-    await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+    await checkRestrictedResource(page, role, "/enterprise/products");
     await expect(page.getByText("Desk cable organizer")).toHaveCount(0);
     for (const resource of ["Products", "Inventory", "Warehouses"]) {
       await expect(sidebar(page).getByRole("link", { name: resource, exact: true })).toHaveCount(0);
@@ -208,8 +216,7 @@ test("leaving the administrator session protects all resource routes and preserv
     await expect(page.getByRole("table", { name: "Order items" }).getByText("19.99")).toBeVisible();
     await signOut(page);
     for (const resource of ["inventory", "warehouses"]) {
-      await signIn(page, role, "/enterprise/" + resource);
-      await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+      await checkRestrictedResource(page, role, "/enterprise/" + resource);
       await signOut(page);
     }
   }

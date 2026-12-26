@@ -81,6 +81,8 @@ test("audit center reads real ordered records with role scope and no N+1 calls",
   await login(page, "CUSTOMER", "/audit");
   await expect(page.getByText("No execution selected")).toBeVisible();
   expect(started.filter((entry) => entry.includes("/audit/executions/"))).toHaveLength(0);
+  // Finish the initial scoped read before the fixture starts writing a workflow.
+  await expect(page.getByText(/loaded on this page/)).toBeVisible();
   const submitted = await request.post("/api/v1/executions", {
     headers: customer,
     data: { request: "A damaged product needs replacement on E2E-A-0." },

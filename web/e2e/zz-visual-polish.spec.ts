@@ -128,11 +128,11 @@ test("complete role and viewport visual review uses isolated persisted workflows
   await navigate(page, "/help");
   await capture(page, 11, "customer-help");
   await page.setViewportSize({ width: 375, height: 900 });
-  expect(
-    await page
-      .getByRole("navigation", { name: "Breadcrumb" })
-      .evaluate((element) => element.getBoundingClientRect().width),
-  ).toBeLessThanOrEqual(1);
+  const mobileBreadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+  const currentPage = mobileBreadcrumb.locator('[aria-current="page"]');
+  await expect(currentPage).toBeInViewport();
+  await expect(currentPage).toHaveText("Help");
+  await expect(mobileBreadcrumb.getByRole("link")).toHaveCount(0);
   await page.getByRole("button", { name: "Open navigation" }).click();
   await capture(page, 12, "mobile-navigation");
   await page.keyboard.press("Escape");

@@ -63,6 +63,15 @@ async function stopChild(child) {
       clearTimeout(timer);
       resolve();
     });
+    // The Windows venv launcher can own a second process with the fixture's
+    // working directory open. Stop only this test-owned tree before cleanup.
+    if (process.platform === "win32") {
+      const stopped = spawnSync("taskkill.exe", ["/pid", String(child.pid), "/t", "/f"], {
+        windowsHide: true,
+        timeout: 5000,
+      });
+      if (stopped.status === 0) return;
+    }
     child.kill();
   });
 }
@@ -98,7 +107,8 @@ export async function startIsolatedSession({
     if (path.dirname(target) !== temporaryRoot || !path.basename(target).startsWith(prefix)) {
       throw new Error("Unexpected isolated browser-test directory.");
     }
-    rmSync(target, { recursive: true, force: true });
+    // Windows may briefly retain handles after the fixture processes exit.
+    rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 
   try {

@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, isolatedSession, test } from "./fixtures";
+import { expect, isolatedSession, openActivityLog, test } from "./fixtures";
 
 test.use({ screenshot: "off" });
 
@@ -108,6 +108,7 @@ test("actual approved replacement exposes persisted policy, operation and indepe
   await expect(page.getByRole("heading", { name: "Independent verification" })).toBeVisible();
   await expect(page.getByText("Verified", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Historical policy references" })).toBeVisible();
+  await openActivityLog(page, "Operation committed");
   await expect(page.getByText("Operation committed", { exact: true }).first()).toBeVisible();
   await capture(page, "01-evidence-overview-dark");
   await capture(page, "03-completed-summary");
@@ -186,6 +187,7 @@ test("paused, missing, failed and scoped evidence views distinguish actual recor
   await capture(page, "07-missing-policy-evidence-controlled");
   await page.unroute(auditPattern);
   await page.getByRole("button", { name: "Refresh status" }).click();
+  await openActivityLog(page, "Approval requested");
   await expect(page.getByText("Approval requested", { exact: true })).toBeVisible();
 
   const baseRecord = {

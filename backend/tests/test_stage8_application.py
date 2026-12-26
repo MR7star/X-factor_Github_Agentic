@@ -348,7 +348,8 @@ def test_approval_openapi_declares_explicit_queue_detail_and_decision_schemas(tm
     assert queue["items"]["$ref"].endswith("/ApprovalQueueView")
     assert detail["$ref"].endswith("/ApprovalQueueView")
     assert decision["$ref"].endswith("/ApprovalDecisionView")
-    assert len([operation for path in paths.values() for operation in path if operation in {"get", "post", "put", "patch", "delete"}]) == 33
+    assert paths["/api/v1/auth/signup"]["post"]["responses"]["201"]["content"]["application/json"]["schema"]["$ref"].endswith("/UserResponse")
+    assert len([operation for path in paths.values() for operation in path if operation in {"get", "post", "put", "patch", "delete"}]) == 34
 
 
 def test_approval_queue_detail_decision_resume_and_cancel_scope_matrix(tmp_path: Path) -> None:

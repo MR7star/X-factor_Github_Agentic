@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { Link, useMatches } from "react-router";
 import { useAuth } from "@/features/auth/auth-context";
+import { cn } from "@/lib/utils";
 import { navigationFor } from "./navigation";
 
 export type BreadcrumbHandle = {
@@ -32,8 +33,8 @@ export function Breadcrumbs() {
       ? [{ ...crumbs[0], breadcrumb: roleOverview }, ...crumbs.slice(1)]
       : crumbs;
   return (
-    <nav aria-label="Breadcrumb" className="min-w-0 max-sm:sr-only">
-      <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+    <nav aria-label="Breadcrumb" className="min-w-0">
+      <ol className="flex min-w-0 items-center gap-2 text-xs sm:text-sm">
         {displayCrumbs.map(({ id, breadcrumb, destination, roleBreadcrumbs }, index) => {
           const current = index === displayCrumbs.length - 1;
           const label =
@@ -41,11 +42,17 @@ export function Breadcrumbs() {
               ? (roleBreadcrumbs?.[state.account.role] ?? breadcrumb)
               : breadcrumb;
           return (
-            <li key={id} className="flex min-w-0 items-center gap-1.5">
+            <li
+              key={id}
+              className={cn(
+                "min-w-0 items-center gap-2",
+                current ? "flex sm:shrink-[0.5]" : "hidden sm:flex",
+              )}
+            >
               {index > 0 && (
                 <ChevronRight
                   aria-hidden="true"
-                  className="size-3.5 shrink-0 text-muted-foreground"
+                  className="hidden size-3 shrink-0 text-muted-foreground sm:block"
                 />
               )}
               {current || !destination ? (

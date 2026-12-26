@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     AUTH_SIGNING_KEY: SecretStr | None = None
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, ge=1, le=1440)
     EXECUTION_MODE: str = Field(default="LIVE", pattern="^(DEMO|LIVE)$")
+    CUSTOMER_SIGNUP_MODE: str = Field(default="DEMO_ONLY", pattern="^(DEMO_ONLY|ENABLED|DISABLED)$")
     AI_PROVIDER: str = Field(default="openai", pattern="^(openai|gemini)$")
     EMBEDDING_PROVIDER: str = Field(default="openai", pattern="^(openai|gemini)$")
     OPENAI_API_KEY: SecretStr | None = None

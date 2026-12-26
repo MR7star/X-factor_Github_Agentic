@@ -21,6 +21,7 @@ import { PublicOnlyRoute, RequireAuth, RequireRole } from "@/features/auth/route
 const LoginPage = lazy(() =>
   import("@/features/auth/login-page").then(({ LoginPage }) => ({ default: LoginPage })),
 );
+const SignupPage = lazy(() => import("@/features/auth/signup-page"));
 const AccessDeniedPage = lazy(() =>
   import("@/features/auth/access-denied-page").then(({ AccessDeniedPage }) => ({
     default: AccessDeniedPage,
@@ -109,6 +110,14 @@ export const appRoutes: RouteObject[] = [
     element: (
       <PublicOnlyRoute>
         <LoginPage />
+      </PublicOnlyRoute>
+    ),
+  },
+  {
+    path: "/signup",
+    element: (
+      <PublicOnlyRoute>
+        <SignupPage />
       </PublicOnlyRoute>
     ),
   },

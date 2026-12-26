@@ -2,6 +2,7 @@ import type {
   LoginApiV1AuthLoginPostData,
   MeApiV1AuthMeGetData,
   LogoutApiV1AuthLogoutPostData,
+  SignupApiV1AuthSignupPostData,
   TokenResponse,
   UserResponse,
 } from "@/api/generated";
@@ -14,10 +15,12 @@ const authPaths: {
   login: LoginApiV1AuthLoginPostData["url"];
   me: MeApiV1AuthMeGetData["url"];
   logout: LogoutApiV1AuthLogoutPostData["url"];
+  signup: SignupApiV1AuthSignupPostData["url"];
 } = {
   login: "/api/v1/auth/login",
   me: "/api/v1/auth/me",
   logout: "/api/v1/auth/logout",
+  signup: "/api/v1/auth/signup",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -51,6 +54,19 @@ export function parseAuthenticatedAccount(value: unknown): AuthenticatedAccount 
 }
 
 export const authApi = {
+  signup(
+    account: SignupApiV1AuthSignupPostData["body"],
+    signal?: AbortSignal,
+  ): Promise<UserResponse> {
+    return apiRequest<UserResponse>(authPaths.signup, {
+      method: "POST",
+      body: account,
+      auth: "none",
+      signal,
+      timeoutMs: 15_000,
+    });
+  },
+
   login(
     credentials: LoginApiV1AuthLoginPostData["body"],
     signal?: AbortSignal,

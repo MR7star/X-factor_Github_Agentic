@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
 
 type Fixture = {
   baseURL: string;
@@ -40,4 +40,26 @@ export const test = base.extend({
   // eslint-disable-next-line no-empty-pattern
   baseURL: async ({}, provide) => provide(isolatedSession().baseURL),
 });
-export { expect } from "@playwright/test";
+
+// A document reload clears the in-memory session. Exercise the route guard
+// in the current session, even for destinations missing from the role's menu.
+export async function navigateInSession(page: Page, path: string) {
+  await page.evaluate((destination) => {
+    window.history.pushState(null, "", destination);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, path);
+}
+
+export async function openActivityLog(page: Page, eventName: string) {
+  // The workspace collapses longer histories on entry.
+  const log = page.getByText("Agent activity and technical log", { exact: true });
+  await expect(log).toBeVisible();
+  // Refresh may still be displaying the previous, empty timeline.
+  const event = page.getByText(eventName, { exact: true }).first();
+  await expect(event).toBeAttached();
+  const activity = page.getByRole("heading", { name: "Recorded activity", exact: true });
+  if (!(await activity.isVisible())) await log.press("Enter");
+  await expect(activity).toBeVisible();
+}
+
+export { expect };

@@ -2,6 +2,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 import logging
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -17,6 +19,7 @@ from backend.app.api.routes.runtime import router as runtime_router
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.logging import setup_logging
 from backend.app.db.session import Database
+from backend.app.auth.rate_limit import LoginRateLimiter
 from backend.app.exceptions.base import AppException
 from backend.app.providers import build_agent_provider, build_embedding_provider
 from backend.app.policy.availability import PolicyIndexAvailabilityCache
@@ -93,6 +96,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.agent_provider = build_agent_provider(resolved_settings)
     application.state.embedding_provider = build_embedding_provider(resolved_settings)
     application.state.policy_index_availability = PolicyIndexAvailabilityCache()
+    application.state.signup_rate_limiter = LoginRateLimiter(max_failures=5, window_seconds=900)
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_error_handler(request: Request, exc: RequestValidationError):
+        if request.url.path in {"/api/v1/auth/login", "/api/v1/auth/signup"}:
+            # Pydantic's default input field can contain the submitted password.
+            return JSONResponse(status_code=422, content={"detail": [
+                {"loc": list(error["loc"]), "msg": error["msg"], "type": error["type"]}
+                for error in exc.errors()
+            ]})
+        return await request_validation_exception_handler(request, exc)
 
     @application.exception_handler(AppException)
     async def app_exception_handler(

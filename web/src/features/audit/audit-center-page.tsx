@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
+import { ArrowRight, Check, ClipboardList, RefreshCw, RotateCcw, Search } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { historyDestination } from "@/components/layout/navigation";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
 import { RecordTable, type RecordColumn } from "@/components/shared/record-table";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { requestPreview } from "@/features/execution-history/history-filters";
 import { IdentifierText, IdentifierWithCopy } from "@/components/shared/identifier";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
@@ -29,6 +32,7 @@ import {
 import { categories, eventCategory, matchesAudit } from "./audit-filters";
 
 const pageSize = 10;
+const panelStyle = "min-w-0 rounded-lg border border-border bg-card p-4 sm:p-5";
 
 function utc(value: string | null): string {
   if (!value) return "Timestamp not recorded";
@@ -144,26 +148,44 @@ function Center({
   const columns: RecordColumn<ExecutionListItem>[] = [
     {
       label: "Execution",
-      render: (row) => <IdentifierText value={row.execution_id} label="execution ID" />,
+      render: (row) => (
+        <div className="grid min-w-0 gap-1 text-left">
+          <p className="font-medium wrap-anywhere">
+            {requestPreview(row.request) || "No request recorded"}
+          </p>
+          <span className="text-muted-foreground">
+            <IdentifierText value={row.execution_id} label="execution ID" />
+          </span>
+        </div>
+      ),
     },
-    { label: "Status", render: (row) => row.status },
+    { label: "Status", render: (row) => <StatusBadge kind="execution" status={row.status} /> },
     {
       label: "Audit",
       render: (row) => (
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant={selected === row.execution_id ? "default" : "outline"}
+          aria-pressed={selected === row.execution_id}
+          aria-label={`Select execution ${row.execution_id}`}
+          className="max-w-full whitespace-normal text-left"
           onClick={() => selectExecution(row.execution_id)}
         >
-          Select execution<span className="sr-only"> {row.execution_id}</span>
+          {selected === row.execution_id ? (
+            <Check aria-hidden="true" />
+          ) : (
+            <ArrowRight aria-hidden="true" />
+          )}
+          {selected === row.execution_id ? "Selected" : "Select execution"}
+          <span className="sr-only"> {row.execution_id}</span>
         </Button>
       ),
     },
   ];
 
   return (
-    <PageContainer>
+    <PageContainer className="@container">
       <PageHeader
         section="Recorded activity"
         title={
@@ -173,10 +195,12 @@ function Center({
               ? "Scoped Audit Center"
               : "Audit Center"
         }
-        description="Inspect recorded audit events for one authorized execution. This is not a complete enterprise audit history."
+        description="Follow the recorded actions, decisions and outcomes for an individual request, from start to finish."
         actions={
           <Button asChild variant="outline">
-            <Link to={historyLink}>Execution History</Link>
+            <Link to={historyLink}>
+              <ClipboardList aria-hidden="true" /> Execution History
+            </Link>
           </Button>
         }
       />
@@ -204,10 +228,11 @@ function Center({
           description="Sign in again before viewing audit events."
         />
       ) : (
-        <div className="min-w-0 space-y-7">
+        <div className="grid min-w-0 gap-6">
           <PageSection
-            title="Authorized execution discovery"
-            description="Select one execution to load its recorded audit events."
+            title="Choose a request"
+            description="Choose a request to view its recorded activity."
+            className={panelStyle}
             actions={
               <Button
                 type="button"
@@ -215,7 +240,7 @@ function Center({
                 disabled={discovery.isFetching}
                 onClick={() => void discovery.refetch()}
               >
-                Refresh discovery
+                <RefreshCw aria-hidden="true" /> Refresh requests
               </Button>
             }
           >
@@ -249,7 +274,7 @@ function Center({
                 )}
                 <nav
                   aria-label="Execution discovery pagination"
-                  className="flex flex-wrap items-center gap-3"
+                  className="flex flex-wrap items-center gap-2"
                 >
                   <Button
                     type="button"
@@ -273,7 +298,7 @@ function Center({
                   >
                     Next page
                   </Button>
-                  <span className="text-sm text-muted-foreground">
+                  <span className="min-w-0 flex-[1_1_12rem] text-sm text-muted-foreground sm:text-right">
                     {visibleList.items.length} loaded on this page · {visibleList.total} executions
                     in scope
                   </span>
@@ -283,7 +308,8 @@ function Center({
           </PageSection>
           <PageSection
             title="Selected execution"
-            description="Counts and filters below cover only loaded events for this execution."
+            description="This timeline shows events returned for this request only. It is not a complete enterprise audit history."
+            className={panelStyle}
           >
             {!rawSelection ? (
               <EmptyState
@@ -296,8 +322,8 @@ function Center({
                 description="Select an authorized execution from the list."
               />
             ) : (
-              <div className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
-                <p className="min-w-0">
+              <div className="grid min-w-0 gap-4">
+                <p className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm font-medium">
                   Execution ID:{" "}
                   <IdentifierWithCopy value={selected} label="execution ID" sessionId={sessionId} />
                 </p>
@@ -315,7 +341,7 @@ function Center({
                     disabled={trace.isFetching}
                     onClick={() => void trace.refetch()}
                   >
-                    Refresh audit
+                    <RefreshCw aria-hidden="true" /> Refresh audit
                   </Button>
                   <Button
                     type="button"
@@ -341,28 +367,77 @@ function Center({
                         description="Previously loaded events may be out of date."
                       />
                     )}
-                    <p role="status" className="text-sm">
+                    <p
+                      role="status"
+                      className="rounded-lg border border-border bg-muted/40 p-3 text-sm font-medium"
+                    >
                       {records.length} loaded audit event(s) for this execution · {displayed.length}{" "}
                       matching loaded events
                     </p>
                     {records.length ? (
                       <>
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <div className="space-y-1">
+                        <ul
+                          aria-label="Loaded audit event summary"
+                          className="grid gap-3 @lg:grid-cols-2 @4xl:grid-cols-4"
+                        >
+                          {[
+                            { label: "Recorded events", count: records.length },
+                            {
+                              label: "Committed operation events",
+                              count: records.filter(
+                                (event) => event.event_type === "OPERATION_COMMITTED",
+                              ).length,
+                            },
+                            {
+                              label: "Approval events",
+                              count: records.filter(
+                                (event) => eventCategory(event.event_type) === "Approval",
+                              ).length,
+                            },
+                            {
+                              label: "Verification events",
+                              count: records.filter(
+                                (event) => eventCategory(event.event_type) === "Verification",
+                              ).length,
+                            },
+                          ].map(({ label, count }) => (
+                            <li
+                              key={label}
+                              className="grid min-w-0 gap-1 border-s-2 border-border ps-4"
+                            >
+                              <span className="text-2xl leading-8 font-semibold tabular-nums">
+                                {count}
+                              </span>
+                              <span className="text-xs leading-5 font-medium text-muted-foreground">
+                                {label}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="grid gap-4 rounded-lg border border-border p-4 @xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto]">
+                          <div className="grid min-w-0 gap-2">
                             <Label htmlFor="audit-search">Search loaded events</Label>
-                            <Input
-                              id="audit-search"
-                              type="search"
-                              autoComplete="off"
-                              value={search}
-                              onChange={(event) => setSearch(event.target.value)}
-                            />
+                            <div className="relative">
+                              <Search
+                                aria-hidden="true"
+                                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                              />
+                              <Input
+                                className="pl-9"
+                                id="audit-search"
+                                type="search"
+                                autoComplete="off"
+                                placeholder="Search event, actor or ID"
+                                value={search}
+                                onChange={(event) => setSearch(event.target.value)}
+                              />
+                            </div>
                           </div>
-                          <div className="space-y-1">
+                          <div className="grid min-w-0 gap-2">
                             <Label htmlFor="audit-category">Event category</Label>
                             <select
                               id="audit-category"
-                              className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+                              className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
                               value={category}
                               onChange={(event) => setCategory(event.target.value)}
                             >
@@ -374,39 +449,50 @@ function Center({
                               ))}
                             </select>
                           </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="self-end"
+                            onClick={() => {
+                              setSearch("");
+                              setCategory("");
+                            }}
+                          >
+                            <RotateCcw aria-hidden="true" /> Reset filters
+                          </Button>
                         </div>
                         {displayed.length ? (
                           <section aria-label="Recorded audit event timeline" className="space-y-3">
-                            <p className="text-sm text-muted-foreground">
-                              Events retain the order returned by the audit service, including
-                              repeated events and equal timestamps. A tool invocation alone does not
-                              prove an operation was committed.
+                            <h3 className="text-base font-semibold">Activity timeline</h3>
+                            <p className="text-sm leading-6 text-muted-foreground">
+                              Events appear in the recorded order, including repeats. A tool
+                              invocation alone does not prove an operation was committed.
                             </p>
-                            <ol className="space-y-3">
+                            <ol className="grid gap-3 border-s border-border ps-3 sm:ps-5">
                               {displayed.map((event) => (
                                 <li
                                   key={event.event_id}
-                                  className="min-w-0 rounded-md border border-border p-4 text-sm"
+                                  className="relative min-w-0 border-b border-border pb-4 text-sm before:absolute before:top-5 before:-start-[1.0625rem] before:size-2 before:rounded-full before:bg-muted-foreground sm:before:-start-[1.5625rem]"
                                 >
                                   <div className="flex flex-wrap items-start justify-between gap-2">
-                                    <div>
+                                    <div className="grid min-w-0 gap-1">
                                       <p className="font-semibold">
                                         {eventLabel(event.event_type)}
                                       </p>
-                                      <p className="text-muted-foreground">
+                                      <p className="text-xs leading-5 text-muted-foreground">
                                         {eventCategory(event.event_type)} · Sequence{" "}
                                         {event.sequence_number}
                                       </p>
                                     </div>
-                                    <time className="text-muted-foreground">
+                                    <time className="text-xs leading-5 text-muted-foreground">
                                       {utc(event.occurred_at)}
                                     </time>
                                   </div>
-                                  <p className="mt-1 text-muted-foreground">
+                                  <p className="mt-2 text-xs text-muted-foreground">
                                     Recorded actor: {event.actor_category}
                                   </p>
-                                  <details className="mt-3 rounded-md border border-border p-3">
-                                    <summary className="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-ring">
+                                  <details className="mt-2 rounded-md bg-muted/40 px-3 py-2">
+                                    <summary className="cursor-pointer rounded font-medium transition-colors hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
                                       Inspect recorded event{" "}
                                       <span className="sr-only">{event.event_id}</span>
                                     </summary>

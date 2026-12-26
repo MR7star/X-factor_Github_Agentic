@@ -40,6 +40,8 @@ Set `AUTH_SIGNING_KEY` to a unique random secret at least 32 characters long. Pr
 
 The repository does not create a default admin account. Use `backend.provision_account` after migration and seed. Provision passwords interactively; do not use the CLI `--password` option in recorded terminal sessions.
 
+Self-service signup assigns only the CUSTOMER role and always creates a fresh customer record. It cannot claim existing records, roles, or customer scopes. Registration is DEMO-only by default, can be disabled completely, and uses an atomic five-attempt per-client-host limit per 15-minute window. It does not verify email ownership or provide distributed abuse prevention; LIVE use requires an explicit setting and an appropriate trusted deployment policy.
+
 ## SQLite and rate-limit limitations
 
 SQLite foreign keys are enabled per connection and mutation paths serialize writers before business reads. This protects local single-node operations but SQLite does not supply distributed row locks and concurrent write throughput is limited. The login limiter is also in-memory per process; multiple workers have independent counters and restarts reset the window. Do not expose multiple workers as a brute-force defense. A future multi-instance deployment needs a shared limiter and a server database/locking design.

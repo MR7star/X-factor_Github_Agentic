@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
+import { ArrowRight, Check, ClipboardList, RefreshCw, RotateCcw, Search } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { historyDestination } from "@/components/layout/navigation";
 import { PageContainer, PageHeader, PageSection } from "@/components/layout/page-layout";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { RecordTable, type RecordColumn } from "@/components/shared/record-table";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { requestPreview } from "@/features/execution-history/history-filters";
 import { IdentifierText, IdentifierWithCopy } from "@/components/shared/identifier";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,8 +29,9 @@ import { VerificationEvidence } from "@/features/resolution/resolution-evidence"
 import { matchesVerification } from "./verification-filters";
 
 const pageSize = 10;
+const panelStyle = "min-w-0 rounded-lg border border-border bg-card p-4 sm:p-5";
 const selectStyle =
-  "h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+  "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 const outcomes = ["VERIFIED", "FAILED", "INCONCLUSIVE", "NOT_APPLICABLE"] as const;
 const labels: Record<string, string> = {
   VERIFIED: "Verified",
@@ -35,6 +39,15 @@ const labels: Record<string, string> = {
   INCONCLUSIVE: "Inconclusive",
   NOT_APPLICABLE: "Not applicable",
 };
+const outcomeDetails = {
+  VERIFIED: { description: "The verifier recorded a successful check.", tone: "text-success" },
+  FAILED: { description: "The recorded verification did not pass.", tone: "text-destructive" },
+  INCONCLUSIVE: { description: "The available evidence was insufficient.", tone: "text-warning" },
+  NOT_APPLICABLE: {
+    description: "Verification did not apply to this attempt.",
+    tone: "text-muted-foreground",
+  },
+} as const;
 
 function denied(error: unknown) {
   return error instanceof ApiError && [403, 404].includes(error.status ?? 0);
@@ -141,26 +154,44 @@ function Center({
   const columns: RecordColumn<ExecutionListItem>[] = [
     {
       label: "Execution",
-      render: (row) => <IdentifierText value={row.execution_id} label="execution ID" />,
+      render: (row) => (
+        <div className="grid min-w-0 gap-1 text-left">
+          <p className="font-medium wrap-anywhere">
+            {requestPreview(row.request) || "No request recorded"}
+          </p>
+          <span className="text-muted-foreground">
+            <IdentifierText value={row.execution_id} label="execution ID" />
+          </span>
+        </div>
+      ),
     },
-    { label: "Status", render: (row) => row.status },
+    { label: "Status", render: (row) => <StatusBadge kind="execution" status={row.status} /> },
     {
       label: "Verification",
       render: (row) => (
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant={selected === row.execution_id ? "default" : "outline"}
+          aria-pressed={selected === row.execution_id}
+          aria-label={`Select execution ${row.execution_id}`}
+          className="max-w-full whitespace-normal text-left"
           onClick={() => selectExecution(row.execution_id)}
         >
-          Select execution<span className="sr-only"> {row.execution_id}</span>
+          {selected === row.execution_id ? (
+            <Check aria-hidden="true" />
+          ) : (
+            <ArrowRight aria-hidden="true" />
+          )}
+          {selected === row.execution_id ? "Selected" : "Select execution"}
+          <span className="sr-only"> {row.execution_id}</span>
         </Button>
       ),
     },
   ];
 
   return (
-    <PageContainer>
+    <PageContainer className="@container">
       <PageHeader
         section="Independent assurance"
         title={
@@ -170,10 +201,12 @@ function Center({
               ? "Scoped Verification Center"
               : "Verification Center"
         }
-        description="Inspect persisted independent verification attempts for one authorized execution at a time. Execution and approval status are separate from verification outcomes."
+        description="Choose a request to see whether its recorded operation was independently verified, and inspect the evidence behind each attempt."
         actions={
           <Button asChild variant="outline">
-            <Link to={historyLink}>Execution History</Link>
+            <Link to={historyLink}>
+              <ClipboardList aria-hidden="true" /> Execution History
+            </Link>
           </Button>
         }
       />
@@ -201,10 +234,11 @@ function Center({
           description="Sign in again before viewing verification records."
         />
       ) : (
-        <div className="min-w-0 space-y-7">
+        <div className="grid min-w-0 gap-6">
           <PageSection
-            title="Authorized execution discovery"
-            description="This page uses the authorized execution list. Select one execution to load its verification attempts."
+            title="Choose a request"
+            description="Choose a request to view its verification records."
+            className={panelStyle}
             actions={
               <Button
                 type="button"
@@ -212,7 +246,7 @@ function Center({
                 disabled={discovery.isFetching}
                 onClick={() => void discovery.refetch()}
               >
-                Refresh discovery
+                <RefreshCw aria-hidden="true" /> Refresh requests
               </Button>
             }
           >
@@ -246,7 +280,7 @@ function Center({
                 )}
                 <nav
                   aria-label="Execution discovery pagination"
-                  className="flex flex-wrap items-center gap-3"
+                  className="flex flex-wrap items-center gap-2"
                 >
                   <Button
                     type="button"
@@ -270,7 +304,7 @@ function Center({
                   >
                     Next page
                   </Button>
-                  <span className="text-sm text-muted-foreground">
+                  <span className="min-w-0 flex-[1_1_12rem] text-sm text-muted-foreground sm:text-right">
                     {visibleList.items.length} loaded on this page · {visibleList.total} executions
                     in scope
                   </span>
@@ -280,7 +314,8 @@ function Center({
           </PageSection>
           <PageSection
             title="Selected execution"
-            description="Verification counts and filters below cover only the selected execution."
+            description="Verification outcomes refer to this request only. Completion or approval alone does not prove verification passed."
+            className={panelStyle}
           >
             {!rawSelection ? (
               <EmptyState
@@ -293,8 +328,8 @@ function Center({
                 description="Select an authorized execution from the list."
               />
             ) : (
-              <div className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
-                <p className="min-w-0">
+              <div className="grid min-w-0 gap-4">
+                <p className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm font-medium">
                   Execution ID:{" "}
                   <IdentifierWithCopy value={selected} label="execution ID" sessionId={sessionId} />
                 </p>
@@ -312,7 +347,7 @@ function Center({
                     disabled={verification.isFetching}
                     onClick={() => void verification.refetch()}
                   >
-                    Refresh verification
+                    <RefreshCw aria-hidden="true" /> Refresh verification
                   </Button>
                   <Button
                     type="button"
@@ -338,37 +373,66 @@ function Center({
                         description="Previously loaded attempts may be out of date."
                       />
                     )}
-                    <p role="status" className="text-sm">
+                    <p
+                      role="status"
+                      className="rounded-lg border border-border bg-muted/40 p-3 text-sm font-medium"
+                    >
                       {records.length} loaded attempt(s) for this execution · {displayed.length}{" "}
                       matching loaded attempts
                     </p>
                     <ul
                       aria-label="Loaded verification outcomes"
-                      className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4"
+                      className="grid gap-5 @lg:grid-cols-2 @4xl:grid-cols-4"
                     >
                       {outcomes.map((outcome) => (
-                        <li key={outcome} className="rounded-md border border-border p-3 text-sm">
-                          <strong>
+                        <li
+                          key={outcome}
+                          className="grid min-w-0 content-start gap-2 border-s-2 border-border ps-4 text-sm"
+                        >
+                          <strong
+                            className={`text-2xl leading-8 font-semibold tabular-nums ${outcomeDetails[outcome].tone}`}
+                          >
                             {records.filter((record) => record.status === outcome).length}
                           </strong>{" "}
-                          {labels[outcome].toLowerCase()} loaded attempts
+                          <span className="font-medium first-letter:uppercase">
+                            {labels[outcome].toLowerCase()} loaded attempts
+                          </span>
+                          <p className="text-xs leading-5 text-muted-foreground">
+                            {outcomeDetails[outcome].description}
+                          </p>
                         </li>
                       ))}
                     </ul>
+                    {records.some(
+                      (record) => !outcomes.some((outcome) => outcome === record.status),
+                    ) && (
+                      <p className="text-sm text-muted-foreground">
+                        Some attempts report an unfamiliar outcome. Review their recorded evidence
+                        below.
+                      </p>
+                    )}
                     {records.length ? (
                       <>
-                        <div className="grid gap-3 sm:grid-cols-3">
-                          <div className="space-y-1">
+                        <div className="grid gap-4 rounded-lg border border-border p-4 @2xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+                          <div className="grid min-w-0 gap-2">
                             <Label htmlFor="verification-search">Search loaded attempts</Label>
-                            <Input
-                              id="verification-search"
-                              type="search"
-                              autoComplete="off"
-                              value={search}
-                              onChange={(event) => setSearch(event.target.value)}
-                            />
+                            <div className="relative">
+                              <Search
+                                aria-hidden="true"
+                                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                              />
+                              <Input
+                                className="pl-9"
+                                id="verification-search"
+                                type="search"
+                                autoComplete="off"
+                                placeholder="Search evidence or ID"
+                                value={search}
+                                onChange={(event) => setSearch(event.target.value)}
+                              />
+                            </div>
                           </div>
-                          <div className="space-y-1">
+                          <div className="grid min-w-0 gap-2">
                             <Label htmlFor="verification-outcome">Outcome</Label>
                             <select
                               id="verification-outcome"
@@ -384,7 +448,7 @@ function Center({
                               ))}
                             </select>
                           </div>
-                          <div className="space-y-1">
+                          <div className="grid min-w-0 gap-2">
                             <Label htmlFor="verification-type">Verification type</Label>
                             <select
                               id="verification-type"
@@ -400,6 +464,18 @@ function Center({
                               ))}
                             </select>
                           </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="self-end"
+                            onClick={() => {
+                              setSearch("");
+                              setStatus("");
+                              setType("");
+                            }}
+                          >
+                            <RotateCcw aria-hidden="true" /> Reset filters
+                          </Button>
                         </div>
                         {displayed.length ? (
                           <VerificationEvidence

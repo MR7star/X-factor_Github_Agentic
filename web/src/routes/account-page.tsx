@@ -15,10 +15,7 @@ export function AccountPage() {
         title="Account details"
         description="Review the identity and role X-Factor confirmed for your current session."
       />
-      <section
-        aria-labelledby="identity-title"
-        className="max-w-2xl rounded-xl border border-border bg-card p-6"
-      >
+      <section aria-labelledby="identity-title" className="max-w-2xl border-b border-border pb-5">
         <h2 id="identity-title" className="flex items-center gap-2 text-base font-semibold">
           <ShieldCheck aria-hidden="true" className="size-5 text-primary" /> Signed-in identity
         </h2>

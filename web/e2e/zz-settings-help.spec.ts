@@ -63,7 +63,10 @@ test("settings and help respect roles, local appearance, and read-only contracts
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   await expect(page.getByRole("main").getByText(session().accounts.CUSTOMER.email)).toBeVisible();
   await expect(page.getByText("Database ready")).toBeVisible();
-  expect(requests.filter((item) => item.includes("/api/v1/runtime"))).toHaveLength(0);
+  // The shared toolbar reads runtime mode for every role. Settings must not expose
+  // the detailed configuration or initiate an additional runtime request for customers.
+  await expect(page.getByRole("heading", { name: "Runtime information" })).toHaveCount(0);
+  expect(requests.filter((item) => item === "GET /api/v1/runtime")).toHaveLength(1);
   await capture(page, "01-customer-settings-dark");
   await page.getByRole("button", { name: /Light Use the light/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");

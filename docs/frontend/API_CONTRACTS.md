@@ -4,11 +4,11 @@ F11.2 regenerated types for the typed audit and verification transport. Delibera
 
 ## Audit method and conventions
 
-The inventory below comes from all registered FastAPI routers and an OpenAPI schema generated with an isolated `sqlite:///:memory:` setting and demo mode. There are **33 method/path operations**. No API request was sent during contract generation. `application/json` is used for JSON bodies and responses unless a route returns `204`.
+The inventory below comes from all registered FastAPI routers and an OpenAPI schema generated with an isolated `sqlite:///:memory:` setting and demo mode. There are **34 method/path operations**. No API request was sent during contract generation. `application/json` is used for JSON bodies and responses unless a route returns `204`.
 
-All `/api/v1/*` operations except public `POST /api/v1/auth/login` require `Authorization: Bearer <access_token>` through `HTTPBearer`. `/health` and `/health/ready` are also public. Missing, expired, revoked, invalid, or inactive-user credentials return `401`. `require_roles` failures return `403`. Customer-scope misses are generally hidden as `404`. Request validation failures return FastAPI's `422` shape (`detail` list). Explicit `HTTPException` errors use `{"detail":"..."}`; application service exceptions handled globally use `{"error":{"code","message","details"}}`.
+All `/api/v1/*` operations except public `POST /api/v1/auth/login` and `POST /api/v1/auth/signup` require `Authorization: Bearer <access_token>` through `HTTPBearer`. `/health` and `/health/ready` are also public. Missing, expired, revoked, invalid, or inactive-user credentials return `401`. `require_roles` failures return `403`. Customer-scope misses are generally hidden as `404`. Request validation failures return FastAPI's `422` shape (`detail` list); authentication validation omits the submitted input. Explicit `HTTPException` errors use `{"detail":"..."}`; application service exceptions handled globally use `{"error":{"code","message","details"}}`.
 
-Unless stated otherwise, endpoints have no filtering or sorting parameters and no idempotency key. Pagination is absent except where noted. The current API does not expose separate product/customer/payment/refund/replacement mutation endpoints; operational mutations are agent tools behind authenticated execution submission and approval.
+Unless stated otherwise, endpoints have no filtering or sorting parameters and no idempotency key. Pagination is absent except where noted. Signup creates only a fresh customer profile and account; enterprise resource mutations are agent tools behind authenticated execution submission and approval.
 
 ## Health and readiness (2)
 
@@ -17,11 +17,12 @@ Unless stated otherwise, endpoints have no filtering or sorting parameters and n
 | `GET /health` | Process liveness; public | None | `200 {status:"healthy", application, version}` (`HealthResponse`) | No auth errors; no pagination/filter/sort | No; web-server health probe |
 | `GET /health/ready` | Database readiness; public | None | `200 {status:"ready", database:"connected"}` or `503 {status:"unhealthy", database:"unconfigured"|"disconnected"}` (`ReadinessResponse`) | `503` hides underlying exception details | Read-only; deployment health only, not customer overview |
 
-## Authentication (3)
+## Authentication (4)
 
 | Method and path | Purpose; auth / role | Request/parameters | Response and status | Expected errors / query features | Mutation / React consumer |
 |---|---|---|---|---|---|
 | `POST /api/v1/auth/login` | Sign in; public | `LoginRequest {email: string 3..320, password: string 1..1024}`; email normalized lowercase/trimmed | `200 TokenResponse {access_token, token_type:"bearer", expires_at}` | `401` invalid credentials, `429` rate limited (check `Retry-After`), `503` missing/invalid signing setup, `422` validation; no pagination | Creates stateless access token; Login page |
+| `POST /api/v1/auth/signup` | New customer registration; public when enabled | `SignupRequest {name: string 1..255, email: string 3..320, password: string 12..1024}` | `201 UserResponse` | `403` disabled, `409` existing email, `422` validation, `429` rate limited, `503` unavailable | Creates an isolated customer profile/account with server-assigned CUSTOMER role; Signup page redirects to login |
 | `GET /api/v1/auth/me` | Current profile; any active authenticated role | Bearer token | `200 UserResponse {id, email, role, customer_id|null}` | `401`; no pagination | No; boot/session identity |
 | `POST /api/v1/auth/logout` | Revoke all current user's tokens; any active authenticated role | Bearer token; no body | `204` empty body | `401`; no pagination | Yes, increments account `token_version`; logout action |
 

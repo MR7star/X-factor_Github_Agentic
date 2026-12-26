@@ -36,6 +36,17 @@ class LoginRateLimiter:
             self._failures.move_to_end(key)
             self._evict(now)
 
+    def reserve_attempt(self, key: str) -> int | None:
+        """Atomically count an attempt, including successful registrations."""
+        now = monotonic()
+        with self._lock:
+            attempts = self._prune(key, now)
+            if len(attempts) >= self.max_failures:
+                return max(1, ceil(self.window_seconds - (now - attempts[0])))
+            attempts.append(now)
+            self._evict(now)
+            return None
+
     def success(self, key: str) -> None:
         with self._lock:
             self._failures.pop(key, None)

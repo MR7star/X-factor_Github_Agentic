@@ -46,6 +46,8 @@ For a repeatable **isolated** packaged workflow check, choose a fresh `xfactor-f
 
 No password is embedded in an image or created by startup. Print the deterministic customer UUIDs, then provision accounts interactively; the provisioner prompts for a 12+ character password without echoing it. The approver must have an explicit customer assignment.
 
+New customers without existing enterprise records can instead choose **Sign up** on the React login page. `CUSTOMER_SIGNUP_MODE=DEMO_ONLY` permits self-service registration in DEMO deployments only. `DISABLED` prevents all self-service registration; `ENABLED` explicitly permits registration in LIVE mode as well. LIVE registration does not verify email ownership, so leave it disabled unless your deployment can accept self-asserted identities. Existing customer records and approver or administrator access must still be provisioned by an operator.
+
 ```powershell
 $customerIds = (docker compose -p xfactor-demo exec -T backend python -c "from backend.seed_demo import DEMO_CUSTOMER_IDS; print(*DEMO_CUSTOMER_IDS)") -split '\s+'
 $riverId, $averyId = $customerIds[0], $customerIds[1]

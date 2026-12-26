@@ -42,6 +42,8 @@ Runtime is authenticated and exposes only non-secret configuration: `DEMO` is de
 
 F2 connects `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, and `POST /api/v1/auth/logout`. Bearer tokens exist only in JavaScript memory. Browser refresh requires signing in again; there are no cookies, refresh tokens, or local/session-storage credentials. The profile and role come from `/me`. Role guards only control what the UI presents; FastAPI remains authoritative.
 
+The login page links to `/signup` for new customers. Registration creates a fresh customer profile, then returns to sign in with the email prefilled and no password or token in navigation state. Approver and administrator accounts remain operator-provisioned. The backend defaults to self-service signup in DEMO mode only; see `CUSTOMER_SIGNUP_MODE` in `.env.example`.
+
 The API client only accepts same-origin `/api/...` paths, attaches a bearer token only to those paths, supports cancellation and endpoint-specific timeouts, and never retries mutations. Login and logout use explicit timeout values; future long-running agent requests will not inherit a global timeout. Logging and telemetry do not receive credentials or raw response bodies. On logout the browser session and query cache are cleared immediately; if the service cannot confirm revocation, the login screen reports that limitation.
 
 Authenticated query keys include a unique session ID. Queries are cancelled and the in-memory TanStack Query cache is cleared on logout, expiry, unauthorized responses, or session replacement. No query-persistence adapter is installed.

@@ -1,5 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import {
+  ClipboardList,
+  Fingerprint,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ApiError } from "@/api/client";
@@ -28,7 +35,7 @@ import {
 } from "./history-filters";
 
 const selectStyle =
-  "h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+  "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 const utcTime = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
@@ -130,7 +137,7 @@ function History({
     {
       label: "Execution",
       render: ({ execution_id, customer_id, approval_id }) => (
-        <div className="space-y-1.5">
+        <div className="grid min-w-0 gap-2 text-left">
           <Link
             className="font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-ring"
             to={`/resolution/executions/${execution_id}`}
@@ -143,26 +150,43 @@ function History({
               Customer <IdentifierText value={customer_id} label="customer ID" />
             </p>
           )}
-          {operator && approval_id && (
-            <Link
-              className="inline-block text-xs text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
-              to={`${approvalsPath}/${approval_id}`}
+          <div className="flex flex-wrap gap-2">
+            {operator && approval_id && (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="h-auto whitespace-normal py-1.5 text-left"
+              >
+                <Link to={`${approvalsPath}/${approval_id}`}>
+                  <ClipboardList aria-hidden="true" />
+                  View related approval<span className="sr-only"> {approval_id}</span>
+                </Link>
+              </Button>
+            )}
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-auto whitespace-normal py-1.5 text-left"
             >
-              View related approval<span className="sr-only"> {approval_id}</span>
-            </Link>
-          )}
-          <Link
-            className="inline-block text-xs text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
-            to={`/verification?execution=${execution_id}`}
-          >
-            View verification<span className="sr-only"> for {execution_id}</span>
-          </Link>
-          <Link
-            className="inline-block text-xs text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
-            to={`/audit?execution=${execution_id}`}
-          >
-            View audit<span className="sr-only"> for {execution_id}</span>
-          </Link>
+              <Link to={`/verification?execution=${execution_id}`}>
+                <ShieldCheck aria-hidden="true" />
+                View verification<span className="sr-only"> for {execution_id}</span>
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-auto whitespace-normal py-1.5 text-left"
+            >
+              <Link to={`/audit?execution=${execution_id}`}>
+                <Fingerprint aria-hidden="true" />
+                View audit<span className="sr-only"> for {execution_id}</span>
+              </Link>
+            </Button>
+          </div>
         </div>
       ),
     },
@@ -184,7 +208,7 @@ function History({
   }
 
   return (
-    <PageContainer>
+    <PageContainer className="@container">
       <PageHeader
         section="Resolution records"
         title={title}
@@ -240,36 +264,63 @@ function History({
           )}
           <PageSection
             title="Loaded records"
-            description="Search and filters apply to this page only. The scoped total is reported by the service."
-            className="min-w-0"
+            description="Filters apply to this page. The total includes all requests you can access."
+            className="min-w-0 rounded-lg border border-border bg-card p-4 sm:p-5"
+            actions={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setFilters(emptyHistoryFilters)}
+              >
+                <RotateCcw aria-hidden="true" /> Reset filters
+              </Button>
+            }
           >
-            <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
-              <p role="status" className="text-sm leading-6">
-                <strong>{displayed.length} displayed</strong> · {loaded.length} loaded ·{" "}
-                {result.total} in scope
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Loaded counts · {loaded.filter((row) => row.status === "COMPLETED").length}{" "}
-                completed ·{" "}
-                {
-                  loaded.filter((row) =>
-                    ["PAUSED_FOR_APPROVAL", "REQUIRES_APPROVAL"].includes(row.status),
-                  ).length
-                }{" "}
-                awaiting approval · {loaded.filter((row) => row.status === "FAILED").length} failed
-              </p>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <div className="min-w-0 space-y-1.5">
+            <div className="grid gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 p-3">
+                <p role="status" className="text-sm leading-6">
+                  <strong>{displayed.length} displayed</strong> · {loaded.length} loaded ·{" "}
+                  {result.total} in scope
+                </p>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Loaded counts · {loaded.filter((row) => row.status === "COMPLETED").length}{" "}
+                  completed ·{" "}
+                  {
+                    loaded.filter((row) =>
+                      ["PAUSED_FOR_APPROVAL", "REQUIRES_APPROVAL"].includes(row.status),
+                    ).length
+                  }{" "}
+                  awaiting approval · {loaded.filter((row) => row.status === "FAILED").length}{" "}
+                  failed
+                </p>
+              </div>
+              <div
+                className={
+                  operator
+                    ? "grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]"
+                    : "grid gap-4 @lg:grid-cols-2 @3xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]"
+                }
+              >
+                <div className="grid min-w-0 gap-2">
                   <Label htmlFor="history-search">Search loaded executions</Label>
-                  <Input
-                    id="history-search"
-                    type="search"
-                    autoComplete="off"
-                    value={filters.search}
-                    onChange={(event) => updateFilter("search", event.target.value)}
-                  />
+                  <div className="relative">
+                    <Search
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                    />
+                    <Input
+                      id="history-search"
+                      type="search"
+                      autoComplete="off"
+                      className="pl-9"
+                      placeholder="Search request or ID"
+                      value={filters.search}
+                      onChange={(event) => updateFilter("search", event.target.value)}
+                    />
+                  </div>
                 </div>
-                <div className="min-w-0 space-y-1.5">
+                <div className="grid min-w-0 gap-2">
                   <Label htmlFor="history-status">Execution status</Label>
                   <select
                     id="history-status"
@@ -285,7 +336,7 @@ function History({
                     ))}
                   </select>
                 </div>
-                <div className="min-w-0 space-y-1.5">
+                <div className="grid min-w-0 gap-2">
                   <Label htmlFor="history-date">Created on (UTC)</Label>
                   <Input
                     id="history-date"
@@ -295,29 +346,24 @@ function History({
                   />
                 </div>
                 {operator && (
-                  <div className="min-w-0 space-y-1.5">
+                  <div className="grid min-w-0 gap-2">
                     <Label htmlFor="history-customer">Customer ID</Label>
                     <Input
                       id="history-customer"
                       autoComplete="off"
+                      placeholder="Filter by customer ID"
                       value={filters.customer}
                       onChange={(event) => updateFilter("customer", event.target.value)}
                     />
                   </div>
                 )}
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="mt-3"
-                onClick={() => setFilters(emptyHistoryFilters)}
-              >
-                Reset filters
-              </Button>
             </div>
           </PageSection>
-          <PageSection title="Execution records" className="min-w-0">
+          <PageSection
+            title="Execution records"
+            className="min-w-0 rounded-lg border border-border bg-card p-4 sm:p-5"
+          >
             {result.total === 0 ? (
               <EmptyState
                 title="No executions yet"

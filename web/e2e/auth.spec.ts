@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import type { DashboardAnalyticsResponse } from "../src/api/generated";
-import { expect, test } from "./fixtures";
+import { expect, navigateInSession, test } from "./fixtures";
 
 type Role = "CUSTOMER" | "APPROVER" | "ADMIN";
 type MockOptions = {
@@ -120,6 +120,19 @@ async function mockAuthApi(page: Page, options: MockOptions = {}) {
       body: JSON.stringify(emptyAnalytics()),
     }),
   );
+  await page.route("**/api/v1/executions?*", (route) => {
+    const { searchParams } = new URL(route.request().url());
+    return route.fulfill({
+      json: {
+        items: [],
+        total: 0,
+        limit: Number(searchParams.get("limit")),
+        offset: Number(searchParams.get("offset")),
+      },
+    });
+  });
+  await page.route("**/api/v1/resources/orders?*", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/approvals", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/v1/runtime", (route) =>
     route.fulfill({
       status: 200,
@@ -287,6 +300,8 @@ test("role routing denies customers and allows the backend-confirmed approver ro
   });
   await page.goto("/__auth-role-boundary");
   await signIn(page, "customer@example.invalid");
+  await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
+  await navigateInSession(page, "/__auth-role-boundary");
   await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
   await expect(page.getByText(/does not have permission/)).toBeVisible();
 
@@ -296,6 +311,8 @@ test("role routing denies customers and allows the backend-confirmed approver ro
   });
   await approverPage.goto("/__auth-role-boundary");
   await signIn(approverPage, "approver@example.invalid");
+  await expect(approverPage.getByRole("heading", { name: "Approval Overview" })).toBeVisible();
+  await navigateInSession(approverPage, "/__auth-role-boundary");
   await expect(approverPage.getByRole("heading", { name: "Approver role boundary" })).toBeVisible();
   await expect(approverPage.getByText(/grants no server permissions/)).toBeVisible();
 });
@@ -415,6 +432,8 @@ test("captures F3.2 collapsed navigation, tablet navigation, and access denial",
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/runtime");
   await signIn(page, "customer-denied@example.invalid");
+  await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
+  await navigateInSession(page, "/runtime");
   await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
   await page.screenshot({ path: "test-results/f3.2/access-denied.png", animations: "disabled" });
 });
@@ -577,6 +596,11 @@ test("session notifications follow real clipboard feedback and clear on account 
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await signIn(page, "reviewer-notice@example.invalid");
+  await expect(page.getByRole("heading", { name: "Approval Overview" })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Application" })
+    .getByRole("link", { name: "My Account" })
+    .click();
   await expect(page.getByRole("heading", { name: "Account details" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Signed-in identity" })).toContainText("Approver");
   await expect(page.getByRole("button", { name: "Notifications, 0 unread" })).toBeVisible();
@@ -661,6 +685,8 @@ test("captures F3.3 interaction acceptance views and checks mobile overflow", as
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/__interaction-preview");
   await signIn(page, "customer-interaction@example.invalid");
+  await expect(page.getByRole("heading", { name: "My Overview" })).toBeVisible();
+  await navigateInSession(page, "/__interaction-preview");
   await expect(page.getByRole("heading", { name: "Confirmation dialog preview" })).toBeVisible();
   await page.getByRole("button", { name: "Preview destructive confirmation" }).click();
   await expect(page.getByRole("dialog", { name: "Confirm sample action?" })).toBeVisible();
@@ -849,15 +875,15 @@ test("desktop shell retains layout across sessions and supports account navigati
   await expect(collapse).toBeFocused();
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
-  expect(
-    unexpectedRequests.every((path) =>
-      [
-        "/api/v1/dashboard/summary",
-        "/api/v1/dashboard/analytics",
-        "/api/v1/policy/readiness",
-      ].includes(path),
-    ),
-  ).toBe(true);
+  const workspaceReads = [
+    "/api/v1/dashboard/summary",
+    "/api/v1/dashboard/analytics",
+    "/api/v1/executions",
+    "/api/v1/policy/readiness",
+    "/api/v1/resources/orders",
+    "/api/v1/runtime",
+  ];
+  expect(unexpectedRequests.filter((path) => !workspaceReads.includes(path))).toEqual([]);
 });
 
 test("mobile drawer traps focus, restores it on Escape, and closes on navigation or desktop resize", async ({
