@@ -16,6 +16,12 @@ In 14 seconds, follow a fictional replacement from customer submission to human 
 
 ![Customer submits a replacement request, an approver approves it, and the customer resumes and opens the verified reservation evidence](docs/media/replacement-workflow.gif)
 
+### Simulated refund demo
+
+The replacement demo reserves one item. In this 16-second refund demo, the approver reviews the exact amount of **19.98** against the payment. The customer resumes the request, checks the verified amount, and finds the record in **My Refunds**. Stock stays unchanged and no money moves.
+
+![Customer requests a simulated refund, an approver reviews the payment and approves 19.98, and the customer resumes, checks verification, and opens My Refunds](docs/media/refund-workflow.gif)
+
 ### Customer dashboard
 
 Start a request, track its status, and review recent orders.
