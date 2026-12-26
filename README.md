@@ -10,6 +10,12 @@ X-Factor is a support workspace for customer issues involving orders, stock, and
 
 These dashboards use fictional demo data with the same production build as the deployed app.
 
+### Replacement request demo
+
+In 14 seconds, follow a fictional replacement from customer submission to human approval, customer resume, and independent verification.
+
+![Customer submits a replacement request, an approver approves it, and the customer resumes and opens the verified reservation evidence](docs/media/replacement-workflow.gif)
+
 ### Customer dashboard
 
 Start a request, track its status, and review recent orders.
