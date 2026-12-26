@@ -22,6 +22,12 @@ The replacement demo reserves one item. In this 16-second refund demo, the appro
 
 ![Customer requests a simulated refund, an approver reviews the payment and approves 19.98, and the customer resumes, checks verification, and opens My Refunds](docs/media/refund-workflow.gif)
 
+### Rejected request demo
+
+In this 12-second demo, the approver rejects a proposed replacement and records a reason. The customer sees **Escalated**, the recorded rejection, and a disabled **Resume execution** button. No stock is reserved, and the record shows no independent verification attempt.
+
+![Approver rejects a replacement request; the customer sees the escalated execution, recorded rejection, and disabled Resume execution button](docs/media/rejection-workflow.gif)
+
 ### Customer dashboard
 
 Start a request, track its status, and review recent orders.
