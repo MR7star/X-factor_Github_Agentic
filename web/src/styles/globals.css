@@ -360,6 +360,46 @@ body {
   stroke-width: 1.55;
 }
 
+/* Draw the two diagonals in opposite strand order, then leave the artwork static. */
+@media (prefers-reduced-motion: no-preference) {
+  .woven-strand path {
+    stroke-dasharray: 1 1;
+    animation: weave-arm 890ms cubic-bezier(0.33, 0.7, 0.67, 1) backwards;
+    animation-delay: calc((31 - var(--strand)) * 10ms);
+  }
+  .woven-strand path:first-child {
+    animation-name: weave-diagonal;
+    animation-delay: calc(var(--strand) * 10ms);
+  }
+}
+
+@keyframes weave-arm {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  24% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Each dash covers half of the unbroken diagonal, closing the gap in the middle. */
+@keyframes weave-diagonal {
+  from {
+    stroke-dasharray: 0 1 0 1;
+    opacity: 0;
+  }
+  24% {
+    opacity: 1;
+  }
+  to {
+    stroke-dasharray: 0.5 0 0.5 1;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   :is(
     [data-radix-menu-content],
