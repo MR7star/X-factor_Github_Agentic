@@ -6,6 +6,22 @@ X-Factor is a support workspace for customer issues involving orders, stock, and
 
 [Follow the replacement workflow](#how-a-request-works) · [Run the demo](#run-the-demo) · [See the architecture](#how-its-built)
 
+## App preview
+
+**Customer workspace** · Start a request, track its status, and review recent orders.
+
+![X-Factor customer dashboard showing recent requests, order summaries, and a New Resolution Request button](docs/media/customer-workspace.png)
+
+<details>
+<summary>See a completed replacement and its verification result</summary>
+
+![Replacement execution record showing stock reserved, human approval granted, and independent verification passed](docs/media/verified-replacement.png)
+
+</details>
+
+**Woven X on login and signup** · The animation below was captured from the deployed app. Workspace screenshots use fictional demo data with the same production build.
+
+![Woven X draws inward on the X-Factor login screen, followed by the signup screen](docs/media/woven-x.gif)
 ## How a request works
 
 This diagram follows the replacement example. Some requests only need an answer. Others need more information or end because the requested action is ineligible.
